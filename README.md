@@ -78,6 +78,8 @@ cmake --build build --config Release --target Hanwell_All Hanwell_CLAP
 
 `tools/hanwell_cli` renders a WAV through the amp offline (`hanwell_cli in.wav out.wav gain=6 jubilee=3 ...`); `--probe` prints distortion and compression at six input levels.
 
+**Tests.** `ctest --test-dir build -C Release` (or `build/hanwell_tests`) runs [`tests/hanwell_tests.cpp`](tests/hanwell_tests.cpp) on every CI build: golden input/output pairs (short plucked-string signals whose output must match [`tests/golden`](tests/golden) to -100 dB, so any change to the sound fails), a sensitivity check that every solver converges (a 1 ppm input change must move the output by no more than -95 dB), steady high notes that must stay free of subharmonics and inside an aliasing budget, the diode, grid and tube equations checked against their exact solutions, a knob move that must not click, and extreme settings that must stay finite and fall silent. When the sound is meant to change, `hanwell_tests --update` rewrites the goldens in the same commit.
+
 ## Credits
 
 Circuit references: the Marshall JTM45, 1959 Super Lead, JCM800 2203 and 2555 Silver Jubilee schematics collected at [drtube.com](https://www.drtube.com/schematics/marshall/). Tube models: [Norman Koren](https://www.normankoren.com/Audio/Tubemodspice_article.html). Wordmark set in [Michroma](https://github.com/googlefonts/Michroma-font) (SIL Open Font License, [resources/OFL-Michroma.txt](resources/OFL-Michroma.txt)). Built with [JUCE](https://juce.com) and [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions).

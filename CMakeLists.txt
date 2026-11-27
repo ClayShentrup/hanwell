@@ -44,6 +44,11 @@ target_link_libraries(hanwell_screenshot PRIVATE juce::juce_audio_utils juce::ju
 
 add_executable(hanwell_cli tools/hanwell_cli.cpp)
 
+# tests: tests/hanwell_tests.cpp (run with ctest, or hanwell_tests --update to rewrite the goldens on purpose)
+enable_testing()
+add_executable(hanwell_tests tests/hanwell_tests.cpp)
+add_test(NAME hanwell_tests COMMAND hanwell_tests)
+
 juce_add_binary_data(HanwellFonts SOURCES resources/Michroma-Regular.ttf)
 target_link_libraries(Hanwell PRIVATE HanwellFonts)
 target_link_libraries(hanwell_screenshot PRIVATE HanwellFonts)
