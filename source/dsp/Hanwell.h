@@ -7,6 +7,24 @@
 namespace hw {
 using namespace tk;
 
+// a smooth function on a uniform grid, read back with cubic (Catmull-Rom) interpolation; the exact function outside it
+struct Table {
+    std::vector<double> y; double x0 = 0, x1 = 1, inv = 1; std::function<double(double)> f;
+    void build(std::function<double(double)> fn, double a, double b, int n) {
+        f = fn; x0 = a; x1 = b; inv = (n - 1) / (b - a); y.resize((size_t)n + 2);
+        for (int i = -1; i <= n; ++i) y[(size_t)(i + 1)] = fn(a + i / inv);
+    }
+    inline double operator()(double x) const {
+#ifdef HW_EXACT_TABLES
+        return f(x);
+#endif
+        if (!(x > x0 && x < x1)) return f(x);
+        const double t = (x - x0) * inv; const int i = (int)t; const double u = t - i;
+        const double* p = &y[(size_t)i];   // p[0..3] = samples i-1 .. i+2
+        return p[1] + 0.5 * u * (p[2] - p[0] + u * (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3] + u * (3 * (p[1] - p[2]) + p[3] - p[0])));
+    }
+};
+
 // Koren pentode model, EL34 (MU 11, EX 1.35, KG1 650, KG2 4200, KP 60, KVB 24; normankoren.com)
 struct EL34 {
     static constexpr double MU = 11, EX = 1.35, KG1 = 650, KG2 = 4200, KP = 60, KVB = 24;
@@ -15,6 +33,13 @@ struct EL34 {
         const double a = KP * (1 / MU + vgk / vg2k);
         return vg2k / KP * (a > 30 ? a : std::log1p(std::exp(a)));
     }
+    // the plate current separates: ia = E(vg2k, vgk) * atan(vak / KVB). E holds every transcendental but the atan, and the
+    // grid and screen voltages are fixed while the output stage is solved, so E is computed once per tube per sample
+    static double E(double vg2k, double vgk) { const double e = e1(vg2k, vgk); return e > 0 ? 2 * std::pow(e, EX) / KG1 : 0; }
+    // E is homogeneous in the screen voltage: E = vg2k^EX T(vgk / vg2k), T(u) = 2/KG1 (softplus(KP (1/MU + u)) / KP)^EX
+    static double Tu(double u) { const double a = KP * (1 / MU + u), sp = a > 30 ? a : std::log1p(std::exp(a)); return 2 * std::pow(sp / KP, EX) / KG1; }
+    static double iaE(double E, double vak) { return vak > 0 && E > 0 ? E * std::atan(vak / KVB) : 0; }
+    static double diaE(double E, double vak) { return vak > 0 && E > 0 ? E / KVB / (1 + vak * vak / (KVB * KVB)) : 0; }
     static double ia(double vg2k, double vgk, double vak) {
         if (vak <= 0) return 0;
         const double e = e1(vg2k, vgk);
@@ -30,6 +55,7 @@ struct EL34 {
         return x > 0 ? std::pow(x, EX) / KG2 : 0;
     }
     // grid conduction, ~1k once conducting
+    static constexpr double IGR = 1000, IGC = 0.5;
     static double ig(double v) { return v > 0 ? v * v / (1000 * (v + 0.5)) : 0; }
     static double dig(double v) { return v > 0 ? (v * v + v) / (1000 * (v + 0.5) * (v + 0.5)) : 0; }
 };
@@ -67,24 +93,27 @@ struct UnbypassedStage {
     inline double cathode(double vg) const { double vp, vk; at(vg / lam, vp, vk); return lam * vk; }
 };
 
-// a diode string to ground behind a Thevenin source: solve the string voltage x from vo = x + rt * I(x), I = Is (exp(x/nvt) - 1)
+// a diode string to ground behind a Thevenin source: the string voltage x solves vo = x + rt * Is (exp(x/nvt) - 1).
+// Exactly, x = vo + k - nvt W(z) with k = rt Is and ln z = ln(k/nvt) + (vo + k)/nvt (W: Lambert's function), so W is found
+// from w + ln w = ln z by Newton steps from the asymptotic guess. No memory between samples, nothing left unconverged.
 struct Clamp {
-    double isU = 1e-12, nvtU = 0.1, isD = 1e-12, nvtD = 0.1, mem = 0;
+    double isU = 1e-12, nvtU = 0.1, isD = 1e-12, nvtD = 0.1;
     void set(double vUp, double nvtUp, double vDn, double nvtDn) {   // vUp/vDn: string voltage at 1 mA
         nvtU = nvtUp; isU = 1e-3 / std::exp(vUp / nvtUp); nvtD = nvtDn; isD = 1e-3 / std::exp(vDn / nvtDn);
     }
-    inline double current(double vo, double rt) {
-        const bool up = vo >= 0; const double is = up ? isU : isD, nvt = up ? nvtU : nvtD, av = std::abs(vo);
-        double lo = 0, hi = av, x = std::abs(mem); if (x <= lo || x >= hi) x = 0.5 * av;
-        for (int it = 0; it < 12; ++it) {
-            const double ex = std::exp(std::min(x / nvt, 60.0)), f = av - x - rt * is * (ex - 1), df = -1 - rt * is * ex / nvt;
-            if (f > 0) lo = x; else hi = x;
-            double n = x - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
-            if (std::abs(n - x) < 1e-7) { x = n; break; }
-            x = n;
-        }
-        mem = up ? x : -x;
-        const double i = is * (std::exp(std::min(x / nvt, 60.0)) - 1);
+    static double lambertW(double lnz) {   // principal branch, from ln z
+        double w;
+        if (lnz < -2) { const double z = std::exp(lnz); w = z * (1 - z); }
+        else if (lnz < 1.5) w = 0.567 * std::exp(0.6 * (lnz));   // near W(e^0) = 0.567
+        else w = lnz - std::log(lnz);
+        for (int it = 0; it < 5; ++it) w = std::max(w * (1 + lnz - std::log(w)) / (1 + w), 1e-300);
+        return w;
+    }
+    inline double current(double vo, double rt) const {
+        const bool up = vo >= 0; const double is = up ? isU : isD, nvt = up ? nvtU : nvtD, av = std::abs(vo), k = rt * is;
+        const double w = lambertW(std::log(k / nvt) + (av + k) / nvt);
+        const double x = std::min(av + k - nvt * w, av);
+        const double i = x / nvt < 30 ? is * std::expm1(x / nvt) : (av - x) / rt;
         return up ? i : -i;
     }
 };
@@ -92,9 +121,23 @@ struct Clamp {
 // two EL34s, fixed bias, push-pull into a 3.4k primary; the supply sags through the rectifier and the Sag resistance
 struct PowerStage {
     double Raa = 3400, Vnl = 485, Rsup = 20, Cres = 100e-6, Rscreen = 1000, preI = 0.012, bias = -44;
-    double B = 460, V = 0, kb = 0, isc = 0;
+    double B = 460, V = 0, Vp = 0, kb = 0, isc = 0;
+    // the tube equations' transcendental parts, tabulated (cubic, ~1e-9 relative): T(u) for the plate, x^EX for the screen,
+    // atan for the plate's knee
+    Table tT, tPow, tAtan, tVs;
+    void tables() {
+        if (!tT.y.empty()) return;
+        tT.build(EL34::Tu, -1.0, 0.25, 40001);
+        tPow.build([](double x) { return x > 0 ? std::pow(x, EL34::EX) : 0.0; }, 0.0, 128.0, 65537);
+        tAtan.build([](double z) { return std::atan(z); }, 0.0, 64.0, 65537);
+        tVs.build([](double v) { return v > 0 ? std::pow(v, EL34::EX) : 0.0; }, 100.0, 600.0, 20001);
+    }
+    inline double Ef(double vsEX, double vs, double vgk) const { return vs > 1 ? vsEX * tT(vgk / vs) : 0; }
+    inline double iaT(double E, double vak) const { return vak > 0 && E > 0 ? E * tAtan(vak / EL34::KVB) : 0; }
+    inline double isT(double vs, double vgk) const { return tPow(vgk + vs / EL34::MU) / EL34::KG2; }
     void prepare(double fs) {
-        kb = 1 / (Cres * fs); B = Vnl - 0.08 * Rsup; V = 0;
+        tables();
+        kb = 1 / (Cres * fs); B = Vnl - 0.08 * Rsup; V = Vp = 0;
         for (int it = 0; it < 3000; ++it) {
             const double vs = B - Rscreen * isc;
             const double a = EL34::ia(vs, bias, B), s = EL34::is(vs, bias);
@@ -103,19 +146,20 @@ struct PowerStage {
     }
     inline double tick(double vga, double vgb) {   // grid-cathode voltages of the two tubes
         const double vs = B - Rscreen * isc, h = Raa / 2;
-        double v = V, lo = -2 * B, hi = 2 * B;
-        for (int it = 0; it < 8; ++it) {
+        const double vsEX = tVs(vs), Ea = Ef(vsEX, vs, vga), Eb = Ef(vsEX, vs, vgb);
+        double v = 2 * V - Vp, lo = -2 * B, hi = 2 * B;   // start from the straight-line prediction of the last two samples
+        for (int it = 0; it < 60; ++it) {   // f rises with v: Newton inside a shrinking bracket, halving when a step leaves it
             const double va = B - v / 2, vb = B + v / 2;
-            const double f = v - h * (EL34::ia(vs, vga, va) - EL34::ia(vs, vgb, vb));
-            const double df = 1 + h * 0.5 * (EL34::dia(vs, vga, va) + EL34::dia(vs, vgb, vb));
+            const double f = v - h * (iaT(Ea, va) - iaT(Eb, vb));
+            const double df = 1 + h * 0.5 * (EL34::diaE(Ea, va) + EL34::diaE(Eb, vb));
             if (f < 0) lo = v; else hi = v;
             double n = v - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
             if (std::abs(n - v) < 1e-6) { v = n; break; }
             v = n;
         }
-        V = v;
-        const double ia = EL34::ia(vs, vga, B - v / 2), ib = EL34::ia(vs, vgb, B + v / 2);
-        isc = 0.5 * (EL34::is(vs, vga) + EL34::is(vs, vgb));
+        Vp = V; V = v;
+        const double ia = iaT(Ea, B - v / 2), ib = iaT(Eb, B + v / 2);
+        isc = 0.5 * (isT(vs, vga) + isT(vs, vgb));
         B += kb * ((Vnl - B) / Rsup - (ia + ib + 2 * isc) - preI);
         return v;
     }
@@ -247,7 +291,10 @@ public:
     double supplyVolts() const { return pw.B; }
 
 private:
-    static constexpr int OS = 8;
+#ifndef HW_OS
+#define HW_OS 8
+#endif
+    static constexpr int OS = HW_OS;
     Params p;
     double fs = 48000, FSI = 384000;
     Butter8 aaup, aadn;
