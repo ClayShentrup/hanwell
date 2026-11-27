@@ -1,0 +1,55 @@
+{
+ "name": "Hanwell",
+ "cli": "build/hanwell_cli",
+ "io": "wav",
+ "fixed": {
+  "echo": 0,
+  "reverb": 0
+ },
+ "cab_on": {
+  "cab": 1
+ },
+ "cab_off": {
+  "cab": 0
+ },
+ "knobs": [
+  "gain",
+  "clip",
+  "bass",
+  "middle",
+  "treble",
+  "presence",
+  "feedback",
+  "sag",
+  "master"
+ ],
+ "base": {
+  "gain": 5,
+  "clip": 0,
+  "bass": 5,
+  "middle": 7,
+  "treble": 6,
+  "presence": 5,
+  "master": 4,
+  "sag": 3,
+  "feedback": 4
+ },
+ "gain_knobs": [
+  "gain",
+  "clip",
+  "master"
+ ],
+ "hot_context": [
+  "gain"
+ ],
+ "presets": [],
+ "level_free": [
+  "clip"
+ ],
+ "soft_thd_max_db": -6.0,
+ "alive_context": {
+  "presence": {
+   "feedback": 10
+  }
+ }
+}
