@@ -12,3 +12,6 @@ The installer puts Hanwell in the standard places, for every app that loads plug
   /Library/Audio/Plug-Ins/CLAP/Hanwell.clap           (Bitwig, REAPER)
   /Applications/Hanwell.app                            (plays without any recording app:
                                                          pick your interface in its Options)
+
+Or, with Homebrew (https://brew.sh), skip all of the above and run in Terminal:
+  brew install --cask clayshentrup/tap/hanwell

@@ -8,6 +8,8 @@ Named for Hanwell, in west London, where Jim Marshall opened his shop at 76 Uxbr
 
 **[Listen in your browser](https://clayshentrup.github.io/hanwell/#samples)** · **[Download for Mac or Windows](https://github.com/ClayShentrup/hanwell/releases/latest)**: `Hanwell.pkg` (Mac) or `Hanwell-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app.
 
+Or with [Homebrew](https://brew.sh) on a Mac: `brew install --cask clayshentrup/tap/hanwell`
+
 ## The circuit
 
 | Stage | What it is |
@@ -16,7 +18,7 @@ Named for Hanwell, in west London, where Jim Marshall opened his shop at 76 Uxbr
 | Gain | 1M log after a .022 µF cap and 470k ‖ 470 pF, with a 1 nF bright cap across its top (**Bright**) |
 | Cold clipper | 12AX7, 100k plate, 10k cathode unbypassed, as in a JCM800 2203 |
 | Jubilee clipper | right after the cold clipper: .022 µF and 47k into a red LED with two 1N4007s one way and one the other (as in the 1987 Silver Jubilee), behind the 470k **Jubilee** control, with 220 pF to ground |
-| Interstage | 470k ‖ 470 pF into 470k to ground, to the driver grid |
+| Interstage | 470k ‖ 470 pF into 150k to ground, as the 2555 pads its clipper, so the LEDs and not the next grid do the clipping |
 | Driver | 12AX7, 100k plate, 820 Ω unbypassed, DC-coupled to a cathode follower (100k) |
 | Tone stack | Marshall: 470 pF, 250k treble, 33k slope, .022 µF / .022 µF, 1M bass, 25k middle |
 | Master | 1M log into a long-tailed-pair phase inverter (82k / 100k, 470 Ω + 10k) |
@@ -27,7 +29,7 @@ Named for Hanwell, in west London, where Jim Marshall opened his shop at 76 Uxbr
 
 Every 12AX7 is solved from Norman Koren's model and every EL34 from Koren's pentode model, with grid conduction, bias shift and blocking at the coupling capacitors. The amp runs at 8x oversampling and is one header, [`source/dsp/Hanwell.h`](source/dsp/Hanwell.h).
 
-How much the gain knob distorts and compresses was measured against captures of real amps playing the same guitar, from a clean British combo through Plexi- and Astoria-style crunch to a cranked Friedman BE-100. Hanwell spans all of it with the one knob: 0.2% distortion at Gain 1, full saturation at 10.
+How much the gain knob distorts and compresses was measured against captures of real amps playing the same guitar, from a clean British combo through Plexi- and Astoria-style crunch to a cranked Friedman BE-100. Hanwell spans it with the one knob: under 0.5% distortion at Gain 1 and a cranked BE-100 at 10, with the Jubilee clipper adding more.
 
 ## Samples
 

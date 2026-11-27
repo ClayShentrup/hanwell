@@ -317,14 +317,14 @@ private:
         jN.C(0, 1, 0.022e-6);
         jN.R(1, 2, 47e3);
         jN.C(2, -1, 220e-12);
-        jN.R(2, -1, 940e3);                                         // the interstage that follows, as a load
+        jN.R(2, -1, 620e3);                                         // the interstage that follows, as a load
         jN.out = 2; jN.build(FSI);
-        rJ = (cold.rout + 47e3) * 940e3 / (cold.rout + 47e3 + 940e3);
-        intN.clear(); intN.rs = 1;                                  // driven from node J
-        intN.R(0, 1, 470e3); intN.C(0, 1, 470e-12);
-        intN.R(1, -1, 470e3);
+        rJ = (cold.rout + 47e3) * 620e3 / (cold.rout + 47e3 + 620e3);
+        intN.clear(); intN.rs = 1;                                  // driven from node J: 470k || 470p into 150k, as the 2555
+        intN.R(0, 1, 470e3); intN.C(0, 1, 470e-12);                 // pads its clipper (lead master + 47k) so the LEDs, not the
+        intN.R(1, -1, 150e3);                                       // next grid, do the clipping
         intN.out = 1; intN.build(FSI);
-        rInt = 235e3;
+        rInt = 470e3 * 150e3 / 620e3;
         // Jubilee: the LED string behind a 470k (rev log) control; 0 = switched out
         jubOn = p.jubilee >= 0.05;
         rj = 220 + 470e3 * taperA(1 - p.jubilee / 10);

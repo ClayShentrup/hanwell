@@ -1,10 +1,15 @@
-01 gain 1.5, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 6, sag 3, feedback 0, bright|gain=1.5 jubilee=0 bass=5 middle=6 treble=6 presence=5 master=6 sag=3 feedback=0 bright=1
-02 gain 1.5, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 6, sag 1, feedback 10, bright|gain=1.5 jubilee=0 bass=5 middle=6 treble=6 presence=5 master=6 sag=1 feedback=10 bright=1
-03 gain 3, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 4, feedback 3|gain=3 jubilee=0 bass=5 middle=7 treble=6 presence=6 master=7 sag=4 feedback=3
-04 gain 4.5, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 6, sag 3, feedback 4|gain=4.5 jubilee=0 bass=5 middle=6 treble=6 presence=5 master=6 sag=3 feedback=4
-05 gain 6, jubilee 0, bass 4, middle 6, treble 7, presence 6, master 6, sag 3, feedback 5|gain=6 jubilee=0 bass=4 middle=6 treble=7 presence=6 master=6 sag=3 feedback=5
-06 gain 6, jubilee 6, bass 5, middle 8, treble 6, presence 6, master 6, sag 3, feedback 5|gain=6 jubilee=6 bass=5 middle=8 treble=6 presence=6 master=6 sag=3 feedback=5
-07 gain 7.5, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 8, sag 6, feedback 3|gain=7.5 jubilee=0 bass=5 middle=7 treble=6 presence=5 master=8 sag=6 feedback=3
-08 gain 8.5, jubilee 0, bass 6, middle 5, treble 6, presence 6, master 6, sag 2, feedback 6|gain=8.5 jubilee=0 bass=6 middle=5 treble=6 presence=6 master=6 sag=2 feedback=6
-09 gain 10, jubilee 0, bass 6, middle 4, treble 6, presence 6, master 6, sag 2, feedback 6|gain=10 jubilee=0 bass=6 middle=4 treble=6 presence=6 master=6 sag=2 feedback=6
-10 gain 6.5, jubilee 4, bass 5, middle 7, treble 6, presence 5, master 6, sag 3, feedback 5, echo 3 at 380 ms, reverb 3|gain=6.5 jubilee=4 bass=5 middle=7 treble=6 presence=5 master=6 sag=3 feedback=5 echo=3 time=380 reverb=3
+01 gain 2, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 0, bright|gain=2 jubilee=0 bass=5 middle=6 treble=6 presence=5 master=4 sag=3 feedback=0 bright=1
+02 gain 4, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=4 jubilee=0 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+03 gain 4, jubilee 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=4 jubilee=5 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+04 gain 4, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=4 jubilee=10 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+05 gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 jubilee=0 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+06 gain 6, jubilee 3, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 jubilee=3 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+07 gain 6, jubilee 6, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 jubilee=6 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+08 gain 6, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 jubilee=10 bass=5 middle=7 treble=6 presence=5 master=4 sag=3 feedback=4
+09 gain 8, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 5|gain=8 jubilee=0 bass=5 middle=6 treble=6 presence=5 master=4 sag=3 feedback=5
+10 gain 8, jubilee 5, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 5|gain=8 jubilee=5 bass=5 middle=6 treble=6 presence=5 master=4 sag=3 feedback=5
+11 gain 8, jubilee 10, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 5|gain=8 jubilee=10 bass=5 middle=6 treble=6 presence=5 master=4 sag=3 feedback=5
+12 gain 10, jubilee 0, bass 6, middle 5, treble 6, presence 5, master 4, sag 3, feedback 5|gain=10 jubilee=0 bass=6 middle=5 treble=6 presence=5 master=4 sag=3 feedback=5
+13 gain 10, jubilee 10, bass 6, middle 5, treble 6, presence 5, master 4, sag 3, feedback 5|gain=10 jubilee=10 bass=6 middle=5 treble=6 presence=5 master=4 sag=3 feedback=5
+14 gain 6, jubilee 6, bass 5, middle 7, treble 6, presence 6, master 8, sag 6, feedback 3 (cranked master)|gain=6 jubilee=6 bass=5 middle=7 treble=6 presence=6 master=8 sag=6 feedback=3
+15 gain 7, jubilee 7, bass 5, middle 8, treble 6, presence 5, master 5, sag 3, feedback 5, echo 3 at 380 ms, reverb 3|gain=7 jubilee=7 bass=5 middle=8 treble=6 presence=5 master=5 sag=3 feedback=5 echo=3 time=380 reverb=3
