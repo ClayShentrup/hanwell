@@ -169,8 +169,10 @@ struct TriodeStage {
         rout = Ra * rp / (Ra + rp);
         kc = 1 / (Ck * fs);
     }
-    inline double plate(double vgk) const {   // bilinear lookup
-        const double gx = clampd((vgk - G0) / (G1 - G0) * (NG - 1), 0, NG - 1.001), kx = clampd(vk / K1 * (NK - 1), 0, NK - 1.001);
+    double lam = 1;   // supply / nominal supply: a stage on a sagging supply is, to ~1%, a scaled copy of itself
+    inline double plate(double vgk) const { return plateAt(vgk, vk); }
+    inline double plateAt(double vgk, double vkx) const {   // bilinear lookup
+        const double gx = clampd((vgk - G0) / (G1 - G0) * (NG - 1), 0, NG - 1.001), kx = clampd(vkx / K1 * (NK - 1), 0, NK - 1.001);
         const int gi = (int)gx, ki = (int)kx; const double gf = gx - gi, kf = kx - ki;
         const float* r0 = &tab[ki * NG]; const float* r1 = r0 + NG;
         const double a = r0[gi] + gf * (r0[gi + 1] - r0[gi]), b = r1[gi] + gf * (r1[gi + 1] - r1[gi]);
@@ -178,11 +180,11 @@ struct TriodeStage {
     }
     // vg: total grid voltage (DC 0); returns AC plate voltage
     inline double tick(double vg, double ig) {
-        const double vgk = vg - vk, vp = plate(vgk);
-        const double ip = std::max((B - vp) / Ra, 0.0);
-        const double iid = idle > 0 ? std::max((B - plate(-vk)) / Ra, 0.0) : 0;
+        const double l = lam, vks = vk / l, vgk = vg - vk, vp = l * plateAt(vgk / l, vks);
+        const double ip = std::max((l * B - vp) / Ra, 0.0);
+        const double iid = idle > 0 ? std::max((l * B - l * plateAt(-vks, vks)) / Ra, 0.0) : 0;
         vk += kc * (ip + iid + ig - vk / Rk);
-        return vp - vpq;
+        return vp - l * vpq;
     }
 };
 
@@ -198,7 +200,9 @@ struct CathodeFollower {
         return 0.5 * (lo + hi);
     }
     void build(double vgq) { tab.resize(NV); for (int i = 0; i < NV; ++i) tab[i] = (float)solve(B * i / (NV - 1)); vq = vgq; q = solve(vgq); }
-    inline double tick(double vac) const {   // AC in (around the quiescent plate), AC out
+    double lam = 1;
+    inline double tick(double vac) const { return lam * tick1(vac / lam); }
+    inline double tick1(double vac) const {   // AC in (around the quiescent plate), AC out, at the nominal supply
         const double x = clampd((vq + vac) / B * (NV - 1), 0, NV - 1.001); const int i = (int)x; const double f = x - i;
         return tab[i] + f * (tab[i + 1] - tab[i]) - q;
     }

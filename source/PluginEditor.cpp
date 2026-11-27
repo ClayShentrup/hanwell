@@ -77,7 +77,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         {"treble", "treble", 600, 214, 60, "Treble: the 250k treble control with its 470 pF cap. Like every Marshall stack, the three tone controls lean on each other."},
         {"presence", "presence", 700, 214, 60, "Presence: shunts the treble out of the speaker feedback, so the top end opens up. With Feedback at 0 it has nothing to act on."},
         {"master", "master", 850, 214, 60, "Master: how hard the phase inverter and the two EL34s are driven. Push it for power-amp compression and sag."},
-        {"sag", "sag", 950, 214, 60, "Sag: resistance in the power supply. At 0 the supply is stiff and punchy; turned up it gives way under a hard chord and swells back, like a valve rectifier and then some."},
+        {"sag", "sag", 950, 214, 60, "Sag: resistance in the power supply, from stiff silicon at 0 to a 1.2k sag resistor at 10. A hard chord pulls the supply down, the preamp and phase inverter follow a moment later, and the note gives way and swells back. Turned up it also browns the amp out: quieter, earlier breakup, softer attack."},
         {"feedback", "feedback", 1050, 214, 60, "Feedback: how much of the speaker signal returns to the phase inverter. At 0 the EL34s bloom and chime; turned up, the amp tightens and barks."},
         {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo after the speaker. One knob raises its level and its repeats together."},
         {"time", "time", 500, 370, 60, "Time: the echo's delay, 60 ms (slapback) to one second."},

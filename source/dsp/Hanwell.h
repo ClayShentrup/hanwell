@@ -62,8 +62,9 @@ struct UnbypassedStage {
         vp = tp[(size_t)i] + f * (tp[(size_t)i + 1] - tp[(size_t)i]);
         vk = tk_[(size_t)i] + f * (tk_[(size_t)i + 1] - tk_[(size_t)i]);
     }
-    inline double tick(double vg) const { double vp, vk; at(vg, vp, vk); return vp - vpq; }
-    inline double cathode(double vg) const { double vp, vk; at(vg, vp, vk); return vk; }
+    double lam = 1;   // supply / nominal supply
+    inline double tick(double vg) const { double vp, vk; at(vg / lam, vp, vk); return lam * (vp - vpq); }
+    inline double cathode(double vg) const { double vp, vk; at(vg / lam, vp, vk); return lam * vk; }
 };
 
 // a diode string to ground behind a Thevenin source: solve the string voltage x from vo = x + rt * I(x), I = Is (exp(x/nvt) - 1)
@@ -207,6 +208,9 @@ public:
         volN.reset(); jN.reset(); intN.reset(); stack.reset(); spk.reset(); fbN.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &piHP, &piLA, &piLB, &otLP, &otHP}) b->reset();
         pw.prepare(FSI); vfb = 0; vspkPrev = 0;
+        { PowerStage stiff = pw; stiff.Rsup = 20; stiff.prepare(FSI); bRef = stiff.B; }   // the supply at Sag 0 is "nominal"
+        lamPi = lamPre = pw.B / bRef; v1.lam = cold.lam = v2.lam = cf.lam = lamPre;
+        kPi = 1 / (0.08 * FSI); kPre = 1 / (0.16 * FSI);
     }
     void setParams(const Params& np) { if (!(np == p)) update(np, false); }
     const Params& params() const { return p; }
@@ -256,6 +260,7 @@ private:
     double gainA = 0.3, masA = 0.5, rWiper = 1e5, rj = 1e9, rInt = 235e3, rJ = 120e3;
     double vfb = 0, vspkPrev = 0, fbSign = 1, gOut = 1, tapScale = 1.0 / 20.6, spkScale = 1;
     bool jubOn = false;
+    double lamPi = 1, lamPre = 1, kPi = 0, kPre = 0, bRef = 483;
 
     inline double amp(double vin) {
         // V1a: 68k stopper, 1M leak
@@ -275,10 +280,15 @@ private:
         const double st = stack.process(cf.tick(p4));
         // master (1M log) -> .022u -> phase inverter, with the speaker feedback at its second input
         const double vm = piHP.process(st * masA);
-        double oa, ob; pi.tick(vm + fbSign * vfb, oa, ob);
+        double oa, ob; pi.tick((vm + fbSign * vfb) / lamPi, oa, ob); oa *= lamPi; ob *= lamPi;
         oa = piLA.process(oa); ob = piLB.process(ob);          // 47p across the PI plates, EL34 grid stoppers + Miller
         const double va = ga.tick(oa, -pw.bias, 0) + pw.bias, vb = gb.tick(ob, -pw.bias, 0) + pw.bias;
         const double v = pw.tick(va, vb);
+        // the rest of the supply hangs off B+ through RC filters (~10k / 16u each): the phase inverter's node follows in
+        // ~80 ms, the preamp's in ~160 ms, so a hard chord pulls the whole amp down a moment later and it swells back
+        lamPi += kPi * (pw.B / bRef - lamPi);
+        lamPre += kPre * (lamPi - lamPre);
+        v1.lam = cold.lam = v2.lam = cf.lam = lamPre;
         // speaker load: the EL34s drive the voice coil through their own plate resistance; feedback flattens that
         const double vp = spk.process(otLP.process(otHP.process(v))) * spkScale;   // output transformer: primary inductance, leakage L and winding C          // primary volts across the real speaker
         const double tap = vp * tapScale;                      // 8-ohm tap
@@ -346,7 +356,7 @@ private:
         piLA.lp1(45000, FSI); piLB.lp1(45000, FSI);   // ~40k source into 47p/2 + 5.6k stopper into ~50p Miller
         otLP.lp2(28000, 0.7, FSI); otHP.hp2(30, 0.6, FSI);
         // supply: Sag adds series resistance (0 = stiff silicon, 10 = a soft valve rectifier and then some)
-        pw.Rsup = 20 + 30 * p.sag;
+        if (pw.Rsup != 20 + 120 * p.sag) { pw.Rsup = 20 + 120 * p.sag; if (!force) { pw.prepare(FSI); lamPi = lamPre = pw.B / bRef; } }
         // speaker: Celestion Greenback-type 4x12 (Re 6.4, Le .35 mH, fs 75 Hz), driven through ~9x its impedance
         spk.clear(); spk.rs = 72;
         { const double Re = 6.4, Qms = 4.0, Qes = 0.6, w = 2 * kPi * 75, Res = Re * Qms / Qes;

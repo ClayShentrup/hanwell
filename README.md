@@ -22,7 +22,7 @@ Or with [Homebrew](https://brew.sh) on a Mac: `brew trust clayshentrup/tap`, the
 | Driver | 12AX7, 100k plate, 820 Ω unbypassed, DC-coupled to a cathode follower (100k) |
 | Tone stack | Marshall: 470 pF, 250k treble, 33k slope, .022 µF / .022 µF, 1M bass, 25k middle |
 | Master | 1M log into a long-tailed-pair phase inverter (82k / 100k, 470 Ω + 10k) |
-| Power | two EL34s, −44 V fixed bias, 3.4k primary, about 475 V; **Sag** adds supply resistance (stiff silicon at 0, softer than a valve rectifier at 10) |
+| Power | two EL34s, −44 V fixed bias, 3.4k primary, about 485 V. **Sag** puts 20 Ω to 1.2 kΩ in the supply; the phase inverter's and preamp's supplies hang off B+ through RC filters (about 80 ms and 160 ms), so a hard chord pulls the whole amp down a moment later and it swells back |
 | Feedback | from the 8 Ω tap to the phase inverter, 150k at full; **Presence** (5k + 0.1 µF) lets the top end out of it. At **Feedback** 0 the EL34s drive the speaker through their own plate resistance, so its impedance peak blooms like a no-feedback British combo |
 | Speaker | a 4x12 with Greenback-type speakers: voice-coil impedance in circuit, then the cabinet and mic fitted to captures of real Marshall-family amps (0.9 dB rms) |
 | Echo, Reverb | after the speaker: a tape-style echo (60 ms to 1 s, filtered repeats, a little wow) and a plate. Each is one knob that raises level and length together |
@@ -33,20 +33,35 @@ How much the gain knob distorts and compresses was measured against captures of 
 
 ## Samples
 
-One guitar part, the lead from Broken Ladder's *the puzzle remains* (a Gretsch Duo Jet, recorded straight in), through Hanwell at ten settings, each named by its knobs. Light compression after the amp (under 1 dB) and level matching, nothing else; only the last one uses the echo and reverb.
+**[Listen in your browser](https://clayshentrup.github.io/hanwell/#samples)**. One guitar part, the lead from Broken Ladder's *the puzzle remains* (a Gretsch Duo Jet, recorded straight in), through Hanwell, each file named by its knobs. They sweep the Jubilee clipper from 0 to 10 at four gain settings (Master at 4, where the preamp is the sound) and Sag from 0 to 10 with the power section working. Light compression after the amp and level matching, nothing else; only the last uses the echo and reverb. Level matching hides one thing Sag does: turned up, the amp also gets quieter.
 
 | | Knobs |
 |---|---|
-| 01 | [gain 1.5, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 6, sag 3, feedback 0, bright](docs/samples/01%20gain%201.5%2C%20jubilee%200%2C%20bass%205%2C%20middle%206%2C%20treble%206%2C%20presence%205%2C%20master%206%2C%20sag%203%2C%20feedback%200%2C%20bright.mp3) |
-| 02 | [gain 1.5, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 6, sag 1, feedback 10, bright](docs/samples/02%20gain%201.5%2C%20jubilee%200%2C%20bass%205%2C%20middle%206%2C%20treble%206%2C%20presence%205%2C%20master%206%2C%20sag%201%2C%20feedback%2010%2C%20bright.mp3) |
-| 03 | [gain 3, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 4, feedback 3](docs/samples/03%20gain%203%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%204%2C%20feedback%203.mp3) |
-| 04 | [gain 4.5, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 6, sag 3, feedback 4](docs/samples/04%20gain%204.5%2C%20jubilee%200%2C%20bass%205%2C%20middle%206%2C%20treble%206%2C%20presence%205%2C%20master%206%2C%20sag%203%2C%20feedback%204.mp3) |
-| 05 | [gain 6, jubilee 0, bass 4, middle 6, treble 7, presence 6, master 6, sag 3, feedback 5](docs/samples/05%20gain%206%2C%20jubilee%200%2C%20bass%204%2C%20middle%206%2C%20treble%207%2C%20presence%206%2C%20master%206%2C%20sag%203%2C%20feedback%205.mp3) |
-| 06 | [gain 6, jubilee 6, bass 5, middle 8, treble 6, presence 6, master 6, sag 3, feedback 5](docs/samples/06%20gain%206%2C%20jubilee%206%2C%20bass%205%2C%20middle%208%2C%20treble%206%2C%20presence%206%2C%20master%206%2C%20sag%203%2C%20feedback%205.mp3) |
-| 07 | [gain 7.5, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 8, sag 6, feedback 3](docs/samples/07%20gain%207.5%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%208%2C%20sag%206%2C%20feedback%203.mp3) |
-| 08 | [gain 8.5, jubilee 0, bass 6, middle 5, treble 6, presence 6, master 6, sag 2, feedback 6](docs/samples/08%20gain%208.5%2C%20jubilee%200%2C%20bass%206%2C%20middle%205%2C%20treble%206%2C%20presence%206%2C%20master%206%2C%20sag%202%2C%20feedback%206.mp3) |
-| 09 | [gain 10, jubilee 0, bass 6, middle 4, treble 6, presence 6, master 6, sag 2, feedback 6](docs/samples/09%20gain%2010%2C%20jubilee%200%2C%20bass%206%2C%20middle%204%2C%20treble%206%2C%20presence%206%2C%20master%206%2C%20sag%202%2C%20feedback%206.mp3) |
-| 10 | [gain 6.5, jubilee 4, bass 5, middle 7, treble 6, presence 5, master 6, sag 3, feedback 5, echo 3 at 380 ms, reverb 3](docs/samples/10%20gain%206.5%2C%20jubilee%204%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%206%2C%20sag%203%2C%20feedback%205%2C%20echo%203%20at%20380%20ms%2C%20reverb%203.mp3) |
+| | **Clean** |
+| 01 | [gain 2, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 0, bright](docs/samples/01%20gain%202%2C%20jubilee%200%2C%20bass%205%2C%20middle%206%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%200%2C%20bright.mp3) |
+| | **Jubilee from 0 to 10 at gain 4** |
+| 02 | [gain 4, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/02%20gain%204%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 03 | [gain 4, jubilee 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/03%20gain%204%2C%20jubilee%205%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 04 | [gain 4, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/04%20gain%204%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| | **Jubilee at gain 6** |
+| 05 | [gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/05%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 06 | [gain 6, jubilee 3, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/06%20gain%206%2C%20jubilee%203%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 07 | [gain 6, jubilee 6, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/07%20gain%206%2C%20jubilee%206%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 08 | [gain 6, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/08%20gain%206%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| | **Jubilee at gain 8** |
+| 09 | [gain 8, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/09%20gain%208%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 10 | [gain 8, jubilee 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/10%20gain%208%2C%20jubilee%205%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 11 | [gain 8, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/11%20gain%208%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| | **Jubilee at gain 10** |
+| 12 | [gain 10, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/12%20gain%2010%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| 13 | [gain 10, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4](docs/samples/13%20gain%2010%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.mp3) |
+| | **Sag from 0 to 10, master 7** |
+| 14 | [gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 0, feedback 3](docs/samples/14%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%200%2C%20feedback%203.mp3) |
+| 15 | [gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 4, feedback 3](docs/samples/15%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%204%2C%20feedback%203.mp3) |
+| 16 | [gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 7, feedback 3](docs/samples/16%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%207%2C%20feedback%203.mp3) |
+| 17 | [gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 10, feedback 3](docs/samples/17%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%2010%2C%20feedback%203.mp3) |
+| | **With the echo and reverb** |
+| 18 | [gain 7, jubilee 7, bass 5, middle 8, treble 6, presence 5, master 5, sag 5, feedback 5, echo 3 at 380 ms, reverb 3](docs/samples/18%20gain%207%2C%20jubilee%207%2C%20bass%205%2C%20middle%208%2C%20treble%206%2C%20presence%205%2C%20master%205%2C%20sag%205%2C%20feedback%205%2C%20echo%203%20at%20380%20ms%2C%20reverb%203.mp3) |
 
 ## The controls
 
