@@ -1,5 +1,5 @@
 """Render docs/samples from docs/samples/permutations.txt: the puzzle-remains lead DI through hanwell_cli, light compression,
--18 LUFS, MP3. Needs numpy, soundfile, pyloudnorm and ffmpeg; the DI lives in work/src (not in the repo)."""
+-18 LUFS, Opus (128 kbps VBR, encoded straight from the float WAV). Needs numpy, soundfile, pyloudnorm and ffmpeg; the DI lives in work/src (not in the repo)."""
 import numpy as np, soundfile as sf, pyloudnorm as pl, subprocess, os
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W = f"{R}/work"
 def comp(y, sr, thr_db, ratio=2.5, att=0.008, rel=0.18):
@@ -18,5 +18,5 @@ for line in open(f"{R}/docs/samples/permutations.txt"):
     y *= 10 ** ((-18 - pl.Meter(sr).integrated_loudness(y)) / 20)
     if np.abs(y).max() > 0.89: y *= 0.89 / np.abs(y).max()
     sf.write(f"{W}/u.wav", y.astype(np.float32), sr, subtype="FLOAT")
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", f"{W}/u.wav", "-codec:a", "libmp3lame", "-b:a", "224k", f"{R}/docs/samples/{name}.mp3"], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", f"{W}/u.wav", "-c:a", "libopus", "-b:a", "128k", "-vbr", "on", "-compression_level", "10", "-application", "audio", f"{R}/docs/samples/{name}.opus"], check=True)
     print(name)
