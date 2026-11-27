@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.22)
+project(Hanwell VERSION 1.0.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
+
+add_subdirectory(JUCE)
+add_subdirectory(clap-juce-extensions EXCLUDE_FROM_ALL)
+
+juce_add_plugin(Hanwell
+    COMPANY_NAME "Hanwell"
+    COMPANY_WEBSITE "https://github.com/ClayShentrup/hanwell"
+    BUNDLE_ID com.hanwell.amp
+    PLUGIN_MANUFACTURER_CODE Hnwl
+    PLUGIN_CODE Hn50
+    FORMATS VST3 AU Standalone
+    PRODUCT_NAME "Hanwell"
+    DESCRIPTION "A 50-watt EL34 amp in the Marshall line, solved from its circuit: singing clean to Friedman-grade saturation"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_CATEGORIES Fx Distortion
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "The standalone app needs audio input to hear your guitar.")
+
+target_sources(Hanwell PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp)
+target_compile_definitions(Hanwell PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(Hanwell
+    PRIVATE juce::juce_audio_utils
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+
+clap_juce_extensions_plugin(TARGET Hanwell
+    CLAP_ID "com.hanwell.amp"
+    CLAP_FEATURES audio-effect distortion mono)
+
+# tools
+juce_add_console_app(hanwell_screenshot PRODUCT_NAME "hanwell_screenshot")
+target_sources(hanwell_screenshot PRIVATE tools/screenshot.cpp source/PluginProcessor.cpp source/PluginEditor.cpp)
+target_compile_definitions(hanwell_screenshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 HANWELL_NO_PLUGIN_ENTRY=1)
+target_link_libraries(hanwell_screenshot PRIVATE juce::juce_audio_utils juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags)
+
+add_executable(hanwell_cli tools/hanwell_cli.cpp)
+
+juce_add_binary_data(HanwellFonts SOURCES resources/Michroma-Regular.ttf)
+target_link_libraries(Hanwell PRIVATE HanwellFonts)
+target_link_libraries(hanwell_screenshot PRIVATE HanwellFonts)

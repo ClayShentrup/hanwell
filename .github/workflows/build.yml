@@ -1,0 +1,85 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure (macOS, universal)
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target Hanwell_All Hanwell_CLAP
+      - name: Package (macOS installer)
+        if: runner.os == 'macOS'
+        run: |
+          A="build/Hanwell_artefacts/Release"
+          R="pkgroot"
+          mkdir -p "$R/Library/Audio/Plug-Ins/VST3" "$R/Library/Audio/Plug-Ins/Components" "$R/Library/Audio/Plug-Ins/CLAP" "$R/Applications" dist
+          ditto "$A/VST3/Hanwell.vst3" "$R/Library/Audio/Plug-Ins/VST3/Hanwell.vst3"
+          ditto "$A/AU/Hanwell.component" "$R/Library/Audio/Plug-Ins/Components/Hanwell.component"
+          ditto "$A/CLAP/Hanwell.clap" "$R/Library/Audio/Plug-Ins/CLAP/Hanwell.clap"
+          ditto "$A/Standalone/Hanwell.app" "$R/Applications/Hanwell.app"
+          for b in "$R"/Library/Audio/Plug-Ins/*/Hanwell.* "$R/Applications/Hanwell.app"; do codesign --force --deep -s - "$b"; done
+          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V="1.0.0";; esac
+          pkgbuild --root "$R" --install-location / --identifier com.hanwell.amp.pkg --version "$V" dist/Hanwell.pkg
+          mkdir -p "dist/Hanwell-macOS" && cp dist/Hanwell.pkg "dist/Hanwell-macOS/" && cp docs/INSTALL-macOS.txt "dist/Hanwell-macOS/INSTALL.txt"
+          cd dist && ditto -c -k --keepParent Hanwell-macOS Hanwell-macOS.zip
+      - name: Package (Windows installer)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = "$env:GITHUB_REF_NAME".TrimStart("v"); if ($v -notmatch '^[0-9]') { $v = "1.0.0" }
+          $env:HANWELL_VERSION = $v
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\hanwell.iss
+          New-Item -ItemType Directory -Force -Path dist/Hanwell-Windows | Out-Null
+          Copy-Item dist/Hanwell-Setup.exe dist/Hanwell-Windows/
+          Copy-Item docs/INSTALL-Windows.txt dist/Hanwell-Windows/INSTALL.txt
+          Compress-Archive -Path dist/Hanwell-Windows -DestinationPath dist/Hanwell-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hanwell-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/Hanwell.pkg
+            dist/Hanwell-Setup.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Hanwell.pkg
+            dist/Hanwell-Setup.exe
+            dist/Hanwell-macOS.zip
+            dist/Hanwell-Windows.zip
+          generate_release_notes: true

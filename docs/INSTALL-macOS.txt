@@ -1,0 +1,14 @@
+Hanwell for macOS (Apple Silicon and Intel)
+
+1. Double-click Hanwell.pkg.
+2. macOS will say it can't check the developer. Click Done (or OK).
+3. Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Hanwell.pkg.
+   Enter your password when asked, then click through the installer.
+4. Open your DAW and rescan plug-ins if it asks. Hanwell appears as an audio effect.
+
+The installer puts Hanwell in the standard places, for every app that loads plug-ins:
+  /Library/Audio/Plug-Ins/VST3/Hanwell.vst3          (Reason, Ableton Live, Cubase, REAPER, ...)
+  /Library/Audio/Plug-Ins/Components/Hanwell.component (Logic, GarageBand)
+  /Library/Audio/Plug-Ins/CLAP/Hanwell.clap           (Bitwig, REAPER)
+  /Applications/Hanwell.app                            (plays without any recording app:
+                                                         pick your interface in its Options)

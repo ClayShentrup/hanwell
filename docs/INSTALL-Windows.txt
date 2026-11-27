@@ -1,0 +1,11 @@
+Hanwell for Windows (64-bit)
+
+1. Double-click Hanwell-Setup.exe.
+2. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
+3. Click through the installer.
+4. Open your DAW and rescan plug-ins if it asks. Hanwell appears as an audio effect.
+
+The installer puts:
+  C:\Program Files\Common Files\VST3\Hanwell.vst3   (Reason, Ableton Live, Cubase, REAPER, ...)
+  C:\Program Files\Common Files\CLAP\Hanwell.clap   (Bitwig, REAPER)
+  Hanwell.exe in the Start menu                     (plays without any recording app)

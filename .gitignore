@@ -1,0 +1,7 @@
+build/
+.DS_Store
+*.f32
+tools/hanwell_cli
+work/
+tools/fit/*.json
+docs/screenshot_*.png
