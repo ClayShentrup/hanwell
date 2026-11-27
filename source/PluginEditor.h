@@ -39,14 +39,14 @@ public:
     void resized() override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
-    static constexpr int W = 1120, H = 400;
+    static constexpr int W = 1120, H = 520;
     void setStill(bool s) { still = s; }
     void setGlow(double g) { glow = g; }
 private:
     juce::AudioProcessorValueTreeState& apvts;
     std::atomic<float>* level;
     KnobLook look;
-    struct Knob { juce::String id, label, help; std::unique_ptr<juce::Slider> s; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a; int x = 0, d = 72; };
+    struct Knob { juce::String id, label, help; std::unique_ptr<juce::Slider> s; std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a; int x = 0, y = 0, d = 60; };
     std::vector<Knob> knobs;
     std::vector<std::unique_ptr<Toggle>> toggles;
     juce::String help;

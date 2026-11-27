@@ -25,8 +25,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HanwellProcessor::createLayo
     knob("master", "Master", 5.f);
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f, 0.1f), 0.f));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));
-    l.add(std::make_unique<AudioParameterBool>(ParameterID{"tight", 1}, "Tight", false));
-    l.add(std::make_unique<AudioParameterBool>(ParameterID{"saturation", 1}, "Saturation", false));
+    knob("echo", "Echo", 0.f);
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"time", 1}, "Echo time (ms)", NormalisableRange<float>(60.f, 1000.f, 1.f, 0.6f), 350.f));
+    knob("reverb", "Reverb", 0.f);
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"involts", 1}, "Input: volts at 0 dBFS", NormalisableRange<float>(0.1f, 4.f, 0.01f), 1.6f));
     return l;
 }
@@ -36,7 +37,7 @@ hw::Params HanwellProcessor::readParams() const {
     hw::Params p;
     p.gain = v("gain"); p.bass = v("bass"); p.middle = v("middle"); p.treble = v("treble"); p.presence = v("presence");
     p.feedback = v("feedback"); p.sag = v("sag"); p.jubilee = v("jubilee"); p.master = v("master");
-    p.bright = v("bright") > 0.5; p.tight = v("tight") > 0.5; p.saturation = v("saturation") > 0.5;
+    p.bright = v("bright") > 0.5; p.echo = v("echo"); p.echoMs = v("time"); p.reverb = v("reverb");
     p.trimDb = v("output"); p.inputVolts = v("involts");
     return p;
 }
@@ -44,7 +45,7 @@ hw::Params HanwellProcessor::readParams() const {
 void HanwellProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine.setParams(readParams());
     engine.prepare(sampleRate);
-    mono.assign((size_t)juce::jmax(1, samplesPerBlock), 0.f);
+    mono.assign((size_t)juce::jmax(1, samplesPerBlock), 0.f); outR.assign(mono.size(), 0.f);
     meterCoef = 1.0 - std::exp(-1.0 / (0.3 * sampleRate));
 }
 
@@ -64,11 +65,13 @@ void HanwellProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
         for (int c = 0; c < nin; ++c) s += buffer.getReadPointer(c)[i];
         mono[(size_t)i] = nin > 0 ? s / (float)nin : 0.f;
     }
+    if ((int)outR.size() < n) outR.resize((size_t)n);
     engine.setParams(readParams());
-    engine.process(mono.data(), n);
+    engine.process(mono.data(), mono.data(), outR.data(), n);   // left written over the input buffer
     for (int i = 0; i < n; ++i) meter += meterCoef * (std::abs((double)mono[(size_t)i]) - meter);
     level.store((float)meter);
-    for (int c = 0; c < nout; ++c) buffer.copyFrom(c, 0, mono.data(), n);
+    if (nout == 1) { for (int i = 0; i < n; ++i) buffer.getWritePointer(0)[i] = 0.5f * (mono[(size_t)i] + outR[(size_t)i]); }
+    else { buffer.copyFrom(0, 0, mono.data(), n); buffer.copyFrom(1, 0, outR.data(), n); for (int c = 2; c < nout; ++c) buffer.clear(c, 0, n); }
 }
 
 // ------------------------------------------------------------------ presets: the stations on the gain knob
@@ -76,13 +79,12 @@ namespace {
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 4}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"feedback", 5}, {"sag", 2}, {"jubilee", 0}, {"master", 5}, {"bright", 0}, {"tight", 0}, {"saturation", 0}}},
-        {"Singing Clean", {{"gain", 1.5f}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"feedback", 0}, {"sag", 3}, {"jubilee", 0}, {"master", 6}, {"bright", 1}, {"tight", 0}, {"saturation", 0}}},
-        {"Page", {{"gain", 5}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 6}, {"feedback", 3}, {"sag", 4}, {"jubilee", 0}, {"master", 7}, {"bright", 0}, {"tight", 0}, {"saturation", 0}}},
-        {"Plexi", {{"gain", 6}, {"bass", 4}, {"middle", 6}, {"treble", 7}, {"presence", 6}, {"feedback", 5}, {"sag", 3}, {"jubilee", 0}, {"master", 6}, {"bright", 1}, {"tight", 0}, {"saturation", 0}}},
-        {"Astoria", {{"gain", 6.5f}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 5}, {"feedback", 4}, {"sag", 3}, {"jubilee", 3}, {"master", 7}, {"bright", 0}, {"tight", 0}, {"saturation", 0}}},
-        {"Friedman", {{"gain", 7}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 6}, {"feedback", 6}, {"sag", 2}, {"jubilee", 0}, {"master", 6}, {"bright", 0}, {"tight", 1}, {"saturation", 0}}},
-        {"Soundgarden", {{"gain", 9}, {"bass", 6}, {"middle", 4}, {"treble", 6}, {"presence", 6}, {"feedback", 6}, {"sag", 2}, {"jubilee", 0}, {"master", 6}, {"bright", 0}, {"tight", 1}, {"saturation", 1}}},
+        {"Hanwell", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 2}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 6}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 6}, {"master", 7}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Crunch", {{"gain", 6}, {"jubilee", 0}, {"bass", 4}, {"middle", 6}, {"treble", 7}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+        {"Singing lead", {{"gain", 7}, {"jubilee", 6}, {"bass", 5}, {"middle", 8}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+        {"Full gain", {{"gain", 9.5f}, {"jubilee", 0}, {"bass", 6}, {"middle", 4}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 2}, {"feedback", 6}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
     };
     return p;
 }

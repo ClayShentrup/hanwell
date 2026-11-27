@@ -21,7 +21,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.2; }
+    double getTailLengthSeconds() const override { return 6.0; }
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return program; }
@@ -38,7 +38,7 @@ public:
 
 private:
     hw::Engine engine;
-    std::vector<float> mono;
+    std::vector<float> mono, outR;
     int program = 0;
     double meter = 0, meterCoef = 0.001;
     hw::Params readParams() const;

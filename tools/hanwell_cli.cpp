@@ -51,11 +51,11 @@ static hw::Params parse(int argc, char** argv, int from) {
     hw::Params p;
     std::map<std::string, double*> m = {{"gain", &p.gain}, {"bass", &p.bass}, {"middle", &p.middle}, {"treble", &p.treble},
         {"presence", &p.presence}, {"feedback", &p.feedback}, {"sag", &p.sag}, {"jubilee", &p.jubilee}, {"master", &p.master},
-        {"involts", &p.inputVolts}, {"trim", &p.trimDb}};
+        {"involts", &p.inputVolts}, {"trim", &p.trimDb}, {"reverb", &p.reverb}, {"echo", &p.echo}, {"time", &p.echoMs}};
     for (int i = from; i < argc; ++i) {
         std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;
         const std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
-        if (k == "bright") p.bright = v > 0.5; else if (k == "tight") p.tight = v > 0.5; else if (k == "saturation" || k == "sat") p.saturation = v > 0.5;
+        if (k == "bright") p.bright = v > 0.5;
         else if (k == "cab") p.cabOn = v > 0.5; else if (m.count(k)) *m[k] = v; else std::fprintf(stderr, "unknown param %s\n", k.c_str());
     }
     return p;
@@ -84,9 +84,9 @@ int main(int argc, char** argv) {
     if (!readWav(argv[1], x, sr)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     const hw::Params p = parse(argc, argv, 3);
     hw::Engine e; e.setParams(p); e.prepare(sr);
-    const size_t tail = (size_t)(sr * 1);
+    const size_t tail = (size_t)(sr * 4);
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
-    for (size_t i = 0; i < L.size(); ++i) { L[i] = R[i] = (float)e.tick(i < x.size() ? x[i] : 0.0); }
+    for (size_t i = 0; i < L.size(); ++i) { double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r; }
     writeWav(argv[2], L, R, sr);
     return 0;
 }

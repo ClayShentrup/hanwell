@@ -1,5 +1,5 @@
 // hanwell — a 50-watt EL34 amplifier in the Marshall line, solved from its circuit.
-// One gain knob runs from a singing clean through Plexi and Astoria crunch to Friedman-style saturation.
+// One continuous amp: the gain knob runs from a singing clean to full saturation. Echo and a plate follow the speaker.
 // Signals are in volts. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "TubeKit.h"
@@ -120,9 +120,68 @@ struct PowerStage {
     }
 };
 
+// ---------------------------------------------------------------- echo and plate (after the speaker, at the base rate)
+struct DelayLine {
+    std::vector<float> b; int w = 0, mask = 0;
+    void init(int minLen) { int n = 1; while (n < minLen + 4) n <<= 1; b.assign(n, 0.f); mask = n - 1; w = 0; }
+    void reset() { std::fill(b.begin(), b.end(), 0.f); }
+    inline void push(double x) { b[w] = (float)x; w = (w + 1) & mask; }
+    inline double tap(double d) const {   // d samples behind the newest (>= 1), cubic interpolation
+        const double p = w - d; int i = (int)std::floor(p); const double f = p - i;
+        const double y0 = b[(i - 1) & mask], y1 = b[i & mask], y2 = b[(i + 1) & mask], y3 = b[(i + 2) & mask];
+        const double c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        return ((c3 * f + c2) * f + c1) * f + y1;
+    }
+};
+
+// 8-line feedback delay network with input diffusion and slow modulation (set small and bright, it is a plate)
+struct Hall {
+    static constexpr int NL = 8;
+    DelayLine line[NL], pre, ap[4]; Biquad damp[NL]; double len[NL] = {}, g[NL] = {}, apd[4] = {}, ph = 0, fs = 48000;
+    void prepare(double s) {
+        fs = s;
+        for (auto& x : line) x.init((int)(0.25 * fs));
+        pre.init((int)(0.2 * fs));
+        const double a[4] = {5.3, 7.9, 11.3, 17.1};
+        for (int i = 0; i < 4; ++i) { apd[i] = a[i] * 1e-3 * fs; ap[i].init((int)apd[i] + 8); }
+    }
+    void reset() { for (auto& x : line) x.reset(); pre.reset(); for (auto& x : ap) x.reset(); for (auto& b : damp) b.reset(); }
+    void set(double decaySec, double size) {
+        const double base[NL] = {37.1, 41.9, 47.3, 53.3, 59.9, 67.7, 73.1, 83.9};
+        for (int i = 0; i < NL; ++i) {
+            len[i] = base[i] * size * 1e-3 * fs;
+            g[i] = std::pow(10.0, -3 * (len[i] / fs) / decaySec);
+            damp[i].lp1(6500, fs);
+        }
+    }
+    inline void tick(double x, double& oL, double& oR) {
+        pre.push(x);
+        double v = pre.tap(0.035 * fs);
+        for (int i = 0; i < 4; ++i) {   // allpass diffusers
+            const double dd = ap[i].tap(apd[i]), u = v + 0.62 * dd;
+            ap[i].push(u); v = dd - 0.62 * u;
+        }
+        ph += 0.13 / fs; if (ph >= 1) ph -= 1;
+        double y[NL];
+        for (int i = 0; i < NL; ++i) {
+            const double mod = (i & 1 ? 1 : -1) * 0.0004 * fs * std::sin(2 * kPi * (ph + i * 0.125));
+            y[i] = damp[i].process(line[i].tap(len[i] + (i < 4 ? mod : 0))) * g[i];
+        }
+        // 8x8 Hadamard (normalised)
+        double h[NL]; for (int i = 0; i < NL; ++i) h[i] = y[i];
+        for (int s = 1; s < NL; s <<= 1)
+            for (int i = 0; i < NL; i += 2 * s)
+                for (int j = i; j < i + s; ++j) { const double a = h[j], b = h[j + s]; h[j] = a + b; h[j + s] = a - b; }
+        for (int i = 0; i < NL; ++i) line[i].push(h[i] * 0.35355339 + v);
+        oL = y[0] + y[2] + y[4] + y[6]; oR = y[1] + y[3] + y[5] + y[7];
+        oL *= 0.5; oR *= 0.5;
+    }
+};
+
 struct Params {
     double gain = 4, bass = 5, middle = 5, treble = 6, presence = 5, feedback = 5, sag = 2, jubilee = 0, master = 5;
-    bool bright = false, tight = false, saturation = false;
+    bool bright = false;
+    double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
     bool cabOn = true;
     bool operator==(const Params&) const = default;
@@ -133,30 +192,26 @@ public:
     void prepare(double sampleRate) {
         fs = sampleRate; FSI = fs * OS;
         aaup.set(19000, FSI); aadn.set(19000, FSI);
-        v1.B = 300; v1.Ra = 100e3; v1.Rk = 2700; v1.Ck = p.tight ? 0.047e-6 : 0.68e-6; v1.build(FSI);
+        v1.B = 300; v1.Ra = 100e3; v1.Rk = 2700; v1.Ck = 0.68e-6; v1.build(FSI);
         cold.B = 300; cold.Ra = 100e3; cold.Rk = 10e3; cold.build();
-        v3.B = 300; v3.Ra = 100e3; v3.Rk = 1500; v3.Ck = 0.47e-6; v3.build(FSI);
         v2.B = 300; v2.Ra = 100e3; v2.Rk = 820; v2.build();
         cf.B = 300; cf.Rk = 100e3; cf.build(v2.vpq);
         pi.B = 340; pi.RaA = 82e3; pi.RaB = 100e3; pi.Rb = 470; pi.Rt = 10e3; pi.build();
         for (auto* g : {&ga, &gb}) { g->Rs = 40e3; g->C = 0.022e-6; g->Rg = 220e3; g->build(FSI); }
         jub.set(2.75, 0.13, 2.15, 0.12);      // red LED + 2x 1N4007 one way, red LED + 1x 1N4007 the other (2555)
-        zen.set(5.75, 0.05, 5.75, 0.05);      // back-to-back 5.1 V Zeners
+        echoL.init((int)(1.05 * fs)); plate.prepare(fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
         reset(); update(p, true);
     }
     void reset() {
-        aaup.reset(); aadn.reset(); v1.vk = v1.vkq; v3.vk = v3.vkq; ga.reset(); gb.reset();
-        volN.reset(); intN.reset(); satN.reset(); stack.reset(); spk.reset(); fbN.reset();
+        aaup.reset(); aadn.reset(); v1.vk = v1.vkq; ga.reset(); gb.reset();
+        volN.reset(); intN.reset(); stack.reset(); spk.reset(); fbN.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &piHP, &piLA, &piLB, &otLP, &otHP}) b->reset();
         pw.prepare(FSI); vfb = 0; vspkPrev = 0;
     }
-    void setParams(const Params& np) {
-        if (np.tight != p.tight) { p.tight = np.tight; v1.Ck = p.tight ? 0.047e-6 : 0.68e-6; v1.build(FSI); }
-        if (!(np == p)) update(np, false);
-    }
+    void setParams(const Params& np) { if (!(np == p)) update(np, false); }
     const Params& params() const { return p; }
 
-    inline double tick(double x) {
+    inline double tick(double x) {   // the amp alone, mono
         const double xin = x * p.inputVolts;
         double ydec = 0;
         for (int k = 0; k < OS; ++k) {
@@ -167,9 +222,24 @@ public:
         }
         return ydec * gOut;
     }
-    void process(float* buf, int n) { for (int i = 0; i < n; ++i) buf[i] = (float)tick(buf[i]); }
+    // the amp, then the echo and the plate: mono in, stereo out
+    inline void tick(double x, double& oL, double& oR) {
+        const double dry = tick(x);
+        double y = dry;
+        if (echoOn) {
+            ph += 0.27 / fs; if (ph >= 1) ph -= 1;
+            const double d = p.echoMs * 1e-3 * fs + 0.0004 * fs * std::sin(2 * kPi * ph);   // a little tape wow
+            const double e = echoL.tap(d);
+            echoL.push(dry + echoFb * std::tanh(echoHP.process(echoLP.process(e)) * 0.9) / 0.9);
+            y += echoMix * e;
+        }
+        oL = oR = y;
+        if (reverbOn) { double l, r; plate.tick(y, l, r); oL += reverbMix * l; oR += reverbMix * r; }
+    }
+    void process(const float* in, float* outL, float* outR, int n) { for (int i = 0; i < n; ++i) { double l, r; tick(in[i], l, r); outL[i] = (float)l; outR[i] = (float)r; } }
 
     double primaryVolts() const { return pw.V; }
+    int echoCap() const { return (int)(1.0 * fs); }
     double supplyVolts() const { return pw.B; }
 
 private:
@@ -177,11 +247,13 @@ private:
     Params p;
     double fs = 48000, FSI = 384000;
     Butter8 aaup, aadn;
-    TriodeStage v1, v3; UnbypassedStage cold, v2; CathodeFollower cf; LTP pi; PowerStage pw;
-    CoupledGrid<EL34> ga, gb; Clamp jub, zen;
-    Network<4> volN; Network<3> intN; Network<2> satN; Network<6> stack; Network<3> spk; Network<2> fbN;
-    Biquad cab0, cab1, cab2, cab3, cab4, cab5, cab6, piHP, piLA, piLB, otLP, otHP;
-    double gainA = 0.3, masA = 0.5, rWiper = 1e5, rj = 1e9, rInt = 235e3, rSat = 100e3, satDiv = 0.3;
+    TriodeStage v1; UnbypassedStage cold, v2; CathodeFollower cf; LTP pi; PowerStage pw;
+    CoupledGrid<EL34> ga, gb; Clamp jub;
+    Network<4> volN; Network<3> intN; Network<6> stack; Network<3> spk; Network<2> fbN;
+    Biquad cab0, cab1, cab2, cab3, cab4, cab5, cab6, piHP, piLA, piLB, otLP, otHP, echoLP, echoHP;
+    DelayLine echoL; Hall plate;
+    bool echoOn = false, reverbOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0;
+    double gainA = 0.3, masA = 0.5, rWiper = 1e5, rj = 1e9, rInt = 235e3;
     double vfb = 0, vspkPrev = 0, fbSign = 1, gOut = 1, tapScale = 1.0 / 20.6, spkScale = 1;
     bool jubOn = false;
 
@@ -196,17 +268,8 @@ private:
         // .022u -> 470k || 470p -> node Y (470k to ground): the Jubilee LEDs and the next grid hang here
         double y = intN.process(p2);
         if (jubOn) y -= jub.current(y, rInt + rj) * rInt;
-        double drive = y, rdrive = rInt;
-        if (p.saturation) {
-            // the extra stage: 1:3 divider, 12AX7 100k / 1.5k || .47u, then .022u -> 100k into back-to-back Zeners
-            const double g3 = y * satDiv;
-            const double p3 = v3.tick(g3, g3 > v3.vk ? Koren12AX7::ig(g3 - v3.vk) : 0);
-            double z = satN.process(p3);
-            z -= zen.current(z, rSat) * rSat;
-            drive = z; rdrive = rSat;
-        }
         // V2a (100k / 820 unbypassed) -> DC-coupled cathode follower -> tone stack
-        const double g4 = gridClamp(drive, rdrive, v2.cathode(drive));
+        const double g4 = gridClamp(y, rInt, v2.cathode(y));
         const double p4 = v2.tick(g4);
         const double st = stack.process(cf.tick(p4));
         // master (1M log) -> .022u -> phase inverter, with the speaker feedback at its second input
@@ -228,6 +291,11 @@ private:
         const bool tone = force || np.gain != p.gain || np.bright != p.bright || np.treble != p.treble || np.middle != p.middle || np.bass != p.bass
                        || np.presence != p.presence || np.feedback != p.feedback || np.jubilee != p.jubilee || np.sag != p.sag || np.master != p.master;
         p = np;
+        // echo: one knob raises the level and the repeats together; reverb: one knob raises the level and the length
+        echoOn = p.echo >= 0.05; echoMix = 0.075 * p.echo; echoFb = 0.055 * p.echo;
+        p.echoMs = clampd(p.echoMs, 60, 1000);
+        reverbOn = p.reverb >= 0.05; reverbMix = 0.075 * p.reverb;
+        plate.set(1.0 + 0.2 * p.reverb, 0.62);
         if (!tone) { gOut = std::pow(10.0, p.trimDb / 20) * kOut; return; }
         // gain pot network (2203): V1a plate (its output resistance) -> .022u -> 470k || 470p -> pot top -> 1M log -> ground;
         // the wiper feeds the cold clipper; Bright puts 1n across the pot's upper part
@@ -247,11 +315,6 @@ private:
         intN.R(2, -1, 470e3);
         intN.out = 2; intN.build(FSI);
         rInt = 235e3;
-        // Saturation: extra stage out through .022u and 100k into the Zeners (node Z), 1M to ground
-        satN.clear(); satN.rs = v3.rout + 100e3;
-        satN.C(0, 1, 0.022e-6); satN.R(1, -1, 1e6);
-        satN.out = 1; satN.build(FSI);
-        rSat = 100e3 + v3.rout;
         // Jubilee: LED string behind a 470k (rev log) pot; 0 = switched out
         jubOn = p.jubilee >= 0.05;
         rj = 220 + 470e3 * taperA(1 - p.jubilee / 10);

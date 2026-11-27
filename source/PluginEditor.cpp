@@ -68,24 +68,24 @@ static const char* kIdle = "Hover over any control to read what it does.";
 
 Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl) : apvts(state), level(lvl) {
     help = kIdle;
-    struct Def { const char* id; const char* label; const char* help; };
+    struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
-        {"gain", "gain", "Gain: the preamp's 1M volume control, ahead of a cold-biased clipper stage. Low, it cleans up and sings; in the middle it's Plexi and Page; up high it's an Astoria cranked, then Friedman."},
-        {"bass", "bass", "Bass: the low end of the Marshall tone stack (1M, .022 uF). It shapes the preamp, so turned up with high gain it thickens and loosens."},
-        {"middle", "middle", "Middle: the stack's 25k mid control. Pull it back for scooped heavy rhythm; push it for the voice of a classic lead."},
-        {"treble", "treble", "Treble: the 250k treble control with its 470 pF cap. Like every Marshall stack, the three tone controls lean on each other."},
-        {"presence", "presence", "Presence: shunts the treble out of the speaker feedback, so the top end opens up. Works with Feedback; with Feedback at 0 it has nothing to act on."},
-        {"feedback", "feedback", "Feedback: how much of the speaker signal returns to the phase inverter. At 0 the EL34s bloom and chime like a no-feedback British combo; turned up, the amp tightens into a barking Marshall."},
-        {"sag", "sag", "Sag: resistance in the power supply. At 0 the supply is stiff and punchy; turned up it gives way under a hard chord and swells back, like a valve rectifier and then some."},
-        {"jubilee", "jubilee", "Jubilee: the 1987 Silver Jubilee's red-LED clipper, asymmetric, before the tone stack. 0 switches it out; turned up it rounds the top of each note into a smooth, singing edge."},
-        {"master", "master", "Master: how hard the phase inverter and the two EL34s are driven. Push it for power-amp compression and sag."},
-        {"output", "output", "Output: the final level, in decibels. It doesn't change the tone."},
+        {"gain", "gain", 118, 214, 92, "Gain: the preamp's 1M volume control, ahead of a cold-biased clipper stage. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
+        {"jubilee", "jubilee", 250, 214, 60, "Jubilee: the 1987 Silver Jubilee's red-LED clipper, asymmetric, before the tone stack. 0 switches it out; turned up it rounds the top of each note into a smooth, singing edge."},
+        {"bass", "bass", 400, 214, 60, "Bass: the low end of the Marshall tone stack (1M, .022 uF). It sits after the distortion, so it shapes the sound without muddying the gain."},
+        {"middle", "middle", 500, 214, 60, "Middle: the stack's 25k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
+        {"treble", "treble", 600, 214, 60, "Treble: the 250k treble control with its 470 pF cap. Like every Marshall stack, the three tone controls lean on each other."},
+        {"presence", "presence", 700, 214, 60, "Presence: shunts the treble out of the speaker feedback, so the top end opens up. With Feedback at 0 it has nothing to act on."},
+        {"master", "master", 850, 214, 60, "Master: how hard the phase inverter and the two EL34s are driven. Push it for power-amp compression and sag."},
+        {"sag", "sag", 950, 214, 60, "Sag: resistance in the power supply. At 0 the supply is stiff and punchy; turned up it gives way under a hard chord and swells back, like a valve rectifier and then some."},
+        {"feedback", "feedback", 1050, 214, 60, "Feedback: how much of the speaker signal returns to the phase inverter. At 0 the EL34s bloom and chime; turned up, the amp tightens and barks."},
+        {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo after the speaker. One knob raises its level and its repeats together."},
+        {"time", "time", 500, 370, 60, "Time: the echo's delay, 60 ms (slapback) to one second."},
+        {"reverb", "reverb", 600, 370, 60, "Reverb: a plate after the echo. One knob raises its level and its length together."},
+        {"output", "output", 1050, 370, 60, "Output: the final level, in decibels. It doesn't change the tone."},
     };
-    // groups: gain | bass middle treble presence | feedback sag jubilee | master output
-    const int xs[] = {116, 262, 352, 442, 532, 672, 762, 852, 978, 1058};
-    for (int i = 0; i < 10; ++i) {
-        const auto& d = defs[i];
-        Knob k; k.id = d.id; k.label = d.label; k.help = d.help; k.x = xs[i]; k.d = i == 0 ? 100 : (i == 9 ? 54 : 66);
+    for (const auto& d : defs) {
+        Knob k; k.id = d.id; k.label = d.label; k.help = d.help; k.x = d.x; k.y = d.y; k.d = d.d;
         k.s = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
         k.s->setLookAndFeel(&look);
         k.s->setRotaryParameters(juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
@@ -98,9 +98,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     }
     struct T { const char* id; const char* label; const char* help; };
     const T ts[] = {
-        {"bright", "bright", "Bright: a 1 nF cap across the top of the gain control. Adds sparkle at low gain, where a Plexi's bright channel lives."},
-        {"tight", "tight", "Tight: shrinks the first stage's cathode bypass, so less low end is amplified before the distortion. For drop tunings and fast palm-muting."},
-        {"saturation", "saturation", "Saturation: an extra 12AX7 gain stage and a pair of 5.1 V Zener diodes, after the Pink Taco's. Turns the top of the gain knob into Friedman territory and past it."},
+        {"bright", "bright", "Bright: a 1 nF cap across the top of the gain control. Adds sparkle at low gain; it fades out of the picture as the gain comes up."},
     };
     for (auto& t : ts) {
         auto tg = std::make_unique<Toggle>(t.label);
@@ -119,7 +117,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
 }
 
 Panel::~Panel() {
-    for (auto id : {"bright", "tight", "saturation"}) apvts.removeParameterListener(id, this);
+    apvts.removeParameterListener("bright", this);
     for (auto& k : knobs) k.s->setLookAndFeel(nullptr);
 }
 
@@ -131,9 +129,8 @@ void Panel::timerCallback() {
 }
 
 void Panel::resized() {
-    for (auto& k : knobs) k.s->setBounds(k.x - k.d / 2 - 10, 208 - k.d / 2 - 10, k.d + 20, k.d + 20);
-    int x = W - 50;
-    for (int i = (int)toggles.size() - 1; i >= 0; --i) { const int w = i == 2 ? 132 : 92; x -= w; toggles[(size_t)i]->setBounds(x, 42, w, 30); x -= 10; }
+    for (auto& k : knobs) k.s->setBounds(k.x - k.d / 2 - 10, k.y - k.d / 2 - 10, k.d + 20, k.d + 20);
+    toggles[0]->setBounds(W - 50 - 100, 42, 100, 30);
 }
 
 // brushed graphite: a matte black ground with fine horizontal grain, drawn once
@@ -176,18 +173,23 @@ void Panel::paint(juce::Graphics& g) {
     g.setColour(kChampagne.withAlpha(0.16f)); g.drawHorizontalLine(122, 40, (float)W - 40);
     g.setFont(display(7.5f));
     auto group = [&](const juce::String& s, float x0, float x1) {
-        spaced(g, kMute, s, juce::Rectangle<float>(x0, 134, x1 - x0, 12), juce::Justification::horizontallyCentred, 2.6f);
+        spaced(g, kMute, s, juce::Rectangle<float>(x0, 140, x1 - x0, 12), juce::Justification::horizontallyCentred, 2.6f);
     };
-    group("DRIVE", 66, 166); group("TONE", 217, 577); group("POWER", 627, 897); group("LEVEL", 943, 1093);
+    auto group2 = [&](const juce::String& s, float x0, float x1) {
+        spaced(g, kMute, s, juce::Rectangle<float>(x0, 304, x1 - x0, 12), juce::Justification::horizontallyCentred, 2.6f);
+    };
+    group("DRIVE", 70, 300); group("TONE", 350, 750); group("POWER", 800, 1100);
+    group2("AIR", 350, 650); group2("LEVEL", 1000, 1100);
 
     // knob labels and values
     for (auto& k : knobs) {
-        const float y = 278;
+        const float y = (float)k.y + (k.id == "gain" ? 60.f : 44.f);
         g.setFont(display(8.f));
         spaced(g, kChampagne.withAlpha(0.88f), k.label.toUpperCase(), juce::Rectangle<float>((float)k.x - 70, y, 140, 14), juce::Justification::horizontallyCentred, 2.2f);
         g.setFont(text(11.f)); g.setColour(kMute);
         const double v = k.s->getValue();
-        juce::String val = k.id == "output" ? juce::String(v, 1) + " dB" : (k.id == "jubilee" && v < 0.05 ? "off" : (k.id == "feedback" && v < 0.2 ? "none" : juce::String(v, 1)));
+        juce::String val = k.id == "output" ? juce::String(v, 1) + " dB" : k.id == "time" ? juce::String((int)v) + " ms"
+                         : ((k.id == "jubilee" || k.id == "echo" || k.id == "reverb") && v < 0.05 ? "off" : (k.id == "feedback" && v < 0.2 ? "none" : juce::String(v, 1)));
         g.drawText(val, juce::Rectangle<float>((float)k.x - 60, y + 16, 120, 14), juce::Justification::centred);
     }
 
