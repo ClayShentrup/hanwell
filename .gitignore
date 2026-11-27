@@ -5,3 +5,4 @@ tools/hanwell_cli
 work/
 tools/fit/*.json
 docs/screenshot_*.png
+!tests/golden/*.f32
