@@ -8,7 +8,7 @@ Named for Hanwell, in west London, where Jim Marshall opened his shop at 76 Uxbr
 
 **[Listen in your browser](https://clayshentrup.github.io/hanwell/#samples)** · **[Download for Mac or Windows](https://github.com/ClayShentrup/hanwell/releases/latest)**: `Hanwell.pkg` (Mac) or `Hanwell-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app.
 
-Or with [Homebrew](https://brew.sh) on a Mac: `brew install --cask clayshentrup/tap/hanwell`
+Or with [Homebrew](https://brew.sh) on a Mac: `brew trust clayshentrup/tap`, then `brew install --cask clayshentrup/tap/hanwell`
 
 ## The circuit
 
