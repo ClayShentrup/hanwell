@@ -15,7 +15,7 @@ juce_add_plugin(Hanwell
     PLUGIN_CODE Hn50
     FORMATS VST3 AU Standalone
     PRODUCT_NAME "Hanwell"
-    DESCRIPTION "A 50-watt EL34 amp in the Marshall line, solved from its circuit: singing clean to Friedman-grade saturation"
+    DESCRIPTION "A 50-watt EL34 amp in the Marshall line, solved from its circuit: one gain knob from a singing clean to full saturation"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE

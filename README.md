@@ -15,7 +15,8 @@ Named for Hanwell, in west London, where Jim Marshall opened his shop at 76 Uxbr
 | Input | 12AX7, 100k plate, 2.7k cathode bypassed with 0.68 µF |
 | Gain | 1M log after a .022 µF cap and 470k ‖ 470 pF, with a 1 nF bright cap across its top (**Bright**) |
 | Cold clipper | 12AX7, 100k plate, 10k cathode unbypassed, as in a JCM800 2203 |
-| Interstage | .022 µF, 470k ‖ 470 pF, 470k to ground. The **Jubilee** clipper hangs here: a red LED with two 1N4007s one way and one the other, as in the 1987 Silver Jubilee, behind a 470k control |
+| Jubilee clipper | right after the cold clipper: .022 µF and 47k into a red LED with two 1N4007s one way and one the other (as in the 1987 Silver Jubilee), behind the 470k **Jubilee** control, with 220 pF to ground |
+| Interstage | 470k ‖ 470 pF into 470k to ground, to the driver grid |
 | Driver | 12AX7, 100k plate, 820 Ω unbypassed, DC-coupled to a cathode follower (100k) |
 | Tone stack | Marshall: 470 pF, 250k treble, 33k slope, .022 µF / .022 µF, 1M bass, 25k middle |
 | Master | 1M log into a long-tailed-pair phase inverter (82k / 100k, 470 Ω + 10k) |

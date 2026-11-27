@@ -204,7 +204,7 @@ public:
     }
     void reset() {
         aaup.reset(); aadn.reset(); v1.vk = v1.vkq; ga.reset(); gb.reset();
-        volN.reset(); intN.reset(); stack.reset(); spk.reset(); fbN.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset();
+        volN.reset(); jN.reset(); intN.reset(); stack.reset(); spk.reset(); fbN.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset();
         for (auto* b : {&cab0, &cab1, &cab2, &cab3, &cab4, &cab5, &cab6, &piHP, &piLA, &piLB, &otLP, &otHP}) b->reset();
         pw.prepare(FSI); vfb = 0; vspkPrev = 0;
     }
@@ -249,11 +249,11 @@ private:
     Butter8 aaup, aadn;
     TriodeStage v1; UnbypassedStage cold, v2; CathodeFollower cf; LTP pi; PowerStage pw;
     CoupledGrid<EL34> ga, gb; Clamp jub;
-    Network<4> volN; Network<3> intN; Network<6> stack; Network<3> spk; Network<2> fbN;
+    Network<4> volN; Network<3> jN; Network<2> intN; Network<6> stack; Network<3> spk; Network<2> fbN;
     Biquad cab0, cab1, cab2, cab3, cab4, cab5, cab6, piHP, piLA, piLB, otLP, otHP, echoLP, echoHP;
     DelayLine echoL; Hall plate;
     bool echoOn = false, reverbOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0;
-    double gainA = 0.3, masA = 0.5, rWiper = 1e5, rj = 1e9, rInt = 235e3;
+    double gainA = 0.3, masA = 0.5, rWiper = 1e5, rj = 1e9, rInt = 235e3, rJ = 120e3;
     double vfb = 0, vspkPrev = 0, fbSign = 1, gOut = 1, tapScale = 1.0 / 20.6, spkScale = 1;
     bool jubOn = false;
 
@@ -266,8 +266,9 @@ private:
         const double g2 = gridClamp(w, rWiper, cold.cathode(w));
         const double p2 = cold.tick(g2);
         // .022u -> 470k || 470p -> node Y (470k to ground): the Jubilee LEDs and the next grid hang here
-        double y = intN.process(p2);
-        if (jubOn) y -= jub.current(y, rInt + rj) * rInt;
+        double j = jN.process(p2);                                   // node J, open-circuit
+        if (jubOn) j -= jub.current(j, rJ + rj) * rJ;                // the Jubilee LEDs pull node J toward their knee
+        double y = intN.process(j);
         // V2a (100k / 820 unbypassed) -> DC-coupled cathode follower -> tone stack
         const double g4 = gridClamp(y, rInt, v2.cathode(y));
         const double p4 = v2.tick(g4);
@@ -309,13 +310,22 @@ private:
         volN.out = 3; volN.build(FSI);
         { const double top = 470e3 + 1e6 * (1 - gainA), bot = 1e6 * gainA + 1; rWiper = top * bot / (top + bot); }
         // interstage (2203): cold clipper plate -> .022u -> 470k || 470p -> node Y -> 470k to ground
-        intN.clear(); intN.rs = cold.rout;
-        intN.C(0, 1, 0.022e-6);
-        intN.R(1, 2, 470e3); intN.C(1, 2, 470e-12);
-        intN.R(2, -1, 470e3);
-        intN.out = 2; intN.build(FSI);
+        // cold clipper plate -> .022u -> 47k -> node J (the Jubilee clipper, 220p to ground) -> 470k || 470p -> node Y -> 470k to ground.
+        // As in the 2555, the LEDs sit where the plate still swings tens of volts, ahead of the next grid; 220p rather than the
+        // 2555's 1n keeps the amp's top end when the clipper is out.
+        jN.clear(); jN.rs = cold.rout;
+        jN.C(0, 1, 0.022e-6);
+        jN.R(1, 2, 47e3);
+        jN.C(2, -1, 220e-12);
+        jN.R(2, -1, 940e3);                                         // the interstage that follows, as a load
+        jN.out = 2; jN.build(FSI);
+        rJ = (cold.rout + 47e3) * 940e3 / (cold.rout + 47e3 + 940e3);
+        intN.clear(); intN.rs = 1;                                  // driven from node J
+        intN.R(0, 1, 470e3); intN.C(0, 1, 470e-12);
+        intN.R(1, -1, 470e3);
+        intN.out = 1; intN.build(FSI);
         rInt = 235e3;
-        // Jubilee: LED string behind a 470k (rev log) pot; 0 = switched out
+        // Jubilee: the LED string behind a 470k (rev log) control; 0 = switched out
         jubOn = p.jubilee >= 0.05;
         rj = 220 + 470e3 * taperA(1 - p.jubilee / 10);
         // Marshall tone stack (Fender topology): 470p treble cap, 250k lin treble, 33k slope, .022u bass, .022u mid, 1M log bass, 25k lin mid; load: 1M master

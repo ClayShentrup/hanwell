@@ -71,7 +71,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
         {"gain", "gain", 118, 214, 92, "Gain: the preamp's 1M volume control, ahead of a cold-biased clipper stage. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
-        {"jubilee", "jubilee", 250, 214, 60, "Jubilee: the 1987 Silver Jubilee's red-LED clipper, asymmetric, before the tone stack. 0 switches it out; turned up it rounds the top of each note into a smooth, singing edge."},
+        {"jubilee", "jubilee", 250, 214, 60, "Jubilee: the 1987 Silver Jubilee's red-LED clipper, asymmetric, right after the second gain stage. 0 switches it out; turned up it squeezes each note into a smooth, singing edge with more even harmonics. Clearest with Master low, where the preamp is the sound."},
         {"bass", "bass", 400, 214, 60, "Bass: the low end of the Marshall tone stack (1M, .022 uF). It sits after the distortion, so it shapes the sound without muddying the gain."},
         {"middle", "middle", 500, 214, 60, "Middle: the stack's 25k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
         {"treble", "treble", 600, 214, 60, "Treble: the 250k treble control with its 470 pF cap. Like every Marshall stack, the three tone controls lean on each other."},
