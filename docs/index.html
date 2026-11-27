@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hanwell</title>
-<meta name="description" content="A 50-watt EL34 amplifier in the Marshall line, solved from its circuit: one amp, one gain knob from a singing clean to full saturation.">
+<meta name="description" content="A solid-state guitar amplifier, JFETs and a class AB power amp, simulated from its circuit: one amp, one gain knob from a singing clean to full saturation.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@400;500&display=swap">
 <style>
 :root{--black:#0a0a0b;--graphite:#151517;--rule:#24221f;--champ:#e6d8b8;--brass:#a8885a;--mute:#7b766d;--amber:#ffb347;color-scheme:dark}
@@ -34,59 +34,66 @@ dt{font:400 10px/1.9 Michroma,sans-serif;letter-spacing:.16em;color:var(--champ)
 dd{margin:0;color:#bdb4a0;font-size:15px}
 footer{margin-top:56px;font:400 9px/1.8 Michroma,sans-serif;letter-spacing:.24em;color:var(--mute);text-align:right}
 @media (max-width:560px){dl{grid-template-columns:1fr}dt{margin-top:8px}}
+.small{font-size:12px;opacity:.6;margin-top:24px}
 </style></head><body><main>
 <div class="brand"><span class="jewel" aria-hidden="true"></span><h1>hanwell</h1></div>
-<div class="sub">FIFTY WATTS / TWO EL34</div>
+<div class="sub">JFET / CLASS AB / TWO SPEAKERS</div>
 <img src="screenshot.png" alt="The Hanwell plugin: a matte black panel with champagne lettering, ten black knobs with thin lit arcs, and an amber pilot light">
-<p>A 50-watt EL34 amplifier in the Marshall line, built as a circuit and simulated part by part. One amp with one sound: the gain knob runs continuously from a clean that sings to full saturation, and Sag, the Jubilee clipper, the tone stack, Feedback and Master shape that voice. An echo and a plate follow the speaker.</p>
+<p>A guitar amplifier built as a solid-state circuit, JFET gain stages and a class AB power amp, and simulated part by part. One amp with one sound: the gain knob runs continuously from a clean that sings to full saturation, and Clip, Sag, the tone stack, Feedback and Master shape that voice. An echo and a plate sit in its effects loop.</p>
 <div class="btns"><a class="btn main" href="https://github.com/ClayShentrup/hanwell/releases/latest">Download for Mac or Windows</a><a class="btn" href="#samples">Listen</a><a class="btn" href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></div>
 <p style="font-size:14px;color:var(--mute)">Mac: Hanwell.pkg. Windows: Hanwell-Setup.exe. VST3, AU, CLAP and a standalone app.</p>
-<p style="font-size:14px;color:var(--mute)">Or with Homebrew on a Mac: <code>brew trust clayshentrup/tap</code>, then <code>brew install --cask clayshentrup/tap/hanwell</code></p>
+<p style="font-size:14px;color:var(--mute)">Or with Homebrew on a Mac:<br><code>brew tap clayshentrup/tap</code><br><code>brew trust clayshentrup/tap</code><br><code>brew install --cask hanwell</code><br>The installer package asks for your Mac password, since it puts the plug-ins in the system-wide plug-in folders.</p>
 
 <section id="samples"><h2>SAMPLES</h2>
-<p>One guitar part, the lead from Broken Ladder's <i>the puzzle remains</i> (a Gretsch Duo Jet, straight in), through Hanwell, each named by its knobs. They sweep the Jubilee clipper from 0 to 10 at four gain settings, and Sag from 0 to 10 with the power section working. Level matched, so Sag's other effect, the amp getting quieter as it browns out, is evened out.</p>
+<p>One guitar part, the lead from Broken Ladder's <i>the puzzle remains</i> (a Gretsch Duo Jet, straight in), through Hanwell, each named by its knobs. They sweep Clip from 0 to 10 at four gain settings, and Sag from 0 to 10 with the power section working. Level matched, so Sag's other effect, the amp getting quieter as it browns out, is evened out.</p>
 <label><input type="checkbox" id="cont" checked> play the next one when one ends</label>
 <ol>
 <li class="g">Clean</li>
-<li><span class="n">01</span><div class="t"><div class="k2">gain 2, jubilee 0, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 0, bright</div><audio controls preload="none" src="samples/01%20gain%202%2C%20jubilee%200%2C%20bass%205%2C%20middle%206%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%200%2C%20bright.opus"></audio></div></li>
-<li class="g">Jubilee from 0 to 10 at gain 4</li>
-<li><span class="n">02</span><div class="t"><div class="k2">gain 4, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/02%20gain%204%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">03</span><div class="t"><div class="k2">gain 4, jubilee 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/03%20gain%204%2C%20jubilee%205%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">04</span><div class="t"><div class="k2">gain 4, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/04%20gain%204%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li class="g">Jubilee at gain 6</li>
-<li><span class="n">05</span><div class="t"><div class="k2">gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/05%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">06</span><div class="t"><div class="k2">gain 6, jubilee 3, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/06%20gain%206%2C%20jubilee%203%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">07</span><div class="t"><div class="k2">gain 6, jubilee 6, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/07%20gain%206%2C%20jubilee%206%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">08</span><div class="t"><div class="k2">gain 6, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/08%20gain%206%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li class="g">Jubilee at gain 8</li>
-<li><span class="n">09</span><div class="t"><div class="k2">gain 8, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/09%20gain%208%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">10</span><div class="t"><div class="k2">gain 8, jubilee 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/10%20gain%208%2C%20jubilee%205%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">11</span><div class="t"><div class="k2">gain 8, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/11%20gain%208%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li class="g">Jubilee at gain 10</li>
-<li><span class="n">12</span><div class="t"><div class="k2">gain 10, jubilee 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/12%20gain%2010%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
-<li><span class="n">13</span><div class="t"><div class="k2">gain 10, jubilee 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/13%20gain%2010%2C%20jubilee%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">01</span><div class="t"><div class="k2">gain 2, clip 0, bass 5, middle 6, treble 6, presence 5, master 4, sag 3, feedback 0, bright</div><audio controls preload="none" src="samples/01%20gain%202%2C%20clip%200%2C%20bass%205%2C%20middle%206%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%200%2C%20bright.opus"></audio></div></li>
+<li class="g">Clip from 0 to 10 at gain 4</li>
+<li><span class="n">02</span><div class="t"><div class="k2">gain 4, clip 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/02%20gain%204%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">03</span><div class="t"><div class="k2">gain 4, clip 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/03%20gain%204%2C%20clip%205%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">04</span><div class="t"><div class="k2">gain 4, clip 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/04%20gain%204%2C%20clip%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li class="g">Clip at gain 6</li>
+<li><span class="n">05</span><div class="t"><div class="k2">gain 6, clip 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/05%20gain%206%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">06</span><div class="t"><div class="k2">gain 6, clip 3, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/06%20gain%206%2C%20clip%203%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">07</span><div class="t"><div class="k2">gain 6, clip 6, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/07%20gain%206%2C%20clip%206%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">08</span><div class="t"><div class="k2">gain 6, clip 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/08%20gain%206%2C%20clip%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li class="g">Clip at gain 8</li>
+<li><span class="n">09</span><div class="t"><div class="k2">gain 8, clip 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/09%20gain%208%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">10</span><div class="t"><div class="k2">gain 8, clip 5, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/10%20gain%208%2C%20clip%205%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">11</span><div class="t"><div class="k2">gain 8, clip 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/11%20gain%208%2C%20clip%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li class="g">Clip at gain 10</li>
+<li><span class="n">12</span><div class="t"><div class="k2">gain 10, clip 0, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/12%20gain%2010%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
+<li><span class="n">13</span><div class="t"><div class="k2">gain 10, clip 10, bass 5, middle 7, treble 6, presence 5, master 4, sag 3, feedback 4</div><audio controls preload="none" src="samples/13%20gain%2010%2C%20clip%2010%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%205%2C%20master%204%2C%20sag%203%2C%20feedback%204.opus"></audio></div></li>
 <li class="g">Sag from 0 to 10, master 7</li>
-<li><span class="n">14</span><div class="t"><div class="k2">gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 0, feedback 3</div><audio controls preload="none" src="samples/14%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%200%2C%20feedback%203.opus"></audio></div></li>
-<li><span class="n">15</span><div class="t"><div class="k2">gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 4, feedback 3</div><audio controls preload="none" src="samples/15%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%204%2C%20feedback%203.opus"></audio></div></li>
-<li><span class="n">16</span><div class="t"><div class="k2">gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 7, feedback 3</div><audio controls preload="none" src="samples/16%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%207%2C%20feedback%203.opus"></audio></div></li>
-<li><span class="n">17</span><div class="t"><div class="k2">gain 6, jubilee 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 10, feedback 3</div><audio controls preload="none" src="samples/17%20gain%206%2C%20jubilee%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%2010%2C%20feedback%203.opus"></audio></div></li>
+<li><span class="n">14</span><div class="t"><div class="k2">gain 6, clip 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 0, feedback 3</div><audio controls preload="none" src="samples/14%20gain%206%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%200%2C%20feedback%203.opus"></audio></div></li>
+<li><span class="n">15</span><div class="t"><div class="k2">gain 6, clip 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 4, feedback 3</div><audio controls preload="none" src="samples/15%20gain%206%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%204%2C%20feedback%203.opus"></audio></div></li>
+<li><span class="n">16</span><div class="t"><div class="k2">gain 6, clip 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 7, feedback 3</div><audio controls preload="none" src="samples/16%20gain%206%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%207%2C%20feedback%203.opus"></audio></div></li>
+<li><span class="n">17</span><div class="t"><div class="k2">gain 6, clip 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 10, feedback 3</div><audio controls preload="none" src="samples/17%20gain%206%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%2010%2C%20feedback%203.opus"></audio></div></li>
 <li class="g">With the echo and reverb</li>
-<li><span class="n">18</span><div class="t"><div class="k2">gain 7, jubilee 7, bass 5, middle 8, treble 6, presence 5, master 5, sag 5, feedback 5, echo 3 at 380 ms, reverb 3</div><audio controls preload="none" src="samples/18%20gain%207%2C%20jubilee%207%2C%20bass%205%2C%20middle%208%2C%20treble%206%2C%20presence%205%2C%20master%205%2C%20sag%205%2C%20feedback%205%2C%20echo%203%20at%20380%20ms%2C%20reverb%203.opus"></audio></div></li>
+<li><span class="n">18</span><div class="t"><div class="k2">gain 7, clip 7, bass 5, middle 8, treble 6, presence 5, master 5, sag 5, feedback 5, echo 3 at 380 ms, reverb 3</div><audio controls preload="none" src="samples/18%20gain%207%2C%20clip%207%2C%20bass%205%2C%20middle%208%2C%20treble%206%2C%20presence%205%2C%20master%205%2C%20sag%205%2C%20feedback%205%2C%20echo%203%20at%20380%20ms%2C%20reverb%203.opus"></audio></div></li>
 </ol></section>
 
-<h2>THE CONTROLS</h2>
+<h2>THE KNOBS</h2>
 <dl>
-<dt>Gain</dt><dd>The preamp's 1M control, ahead of a cold-biased clipper stage. One continuous sweep from clean to full saturation.</dd>
-<dt>Jubilee</dt><dd>The 1987 Silver Jubilee's red-LED clipper, asymmetric, before the tone stack. Rounds each note into a smooth, singing edge.</dd>
-<dt>Bass / Middle / Treble</dt><dd>The Marshall tone stack, after the distortion.</dd>
-<dt>Presence</dt><dd>Lets the treble out of the speaker feedback.</dd>
-<dt>Master</dt><dd>How hard the phase inverter and the EL34s are driven.</dd>
-<dt>Sag</dt><dd>Resistance in the power supply: stiff and punchy at 0, giving and swelling when turned up.</dd>
-<dt>Feedback</dt><dd>At 0, the EL34s bloom and chime; turned up, the amp tightens and barks.</dd>
-<dt>Echo / Time / Reverb</dt><dd>A tape-style echo and a plate after the speaker; each knob raises level and length together.</dd>
-<dt>Bright</dt><dd>A small cap on the gain control that adds sparkle at low gain.</dd>
+<dt>Gain</dt><dd>One continuous sweep from a singing clean through crunch to full saturation. A 100k log pot between the first J201 stage and a second one biased to clip early.</dd>
+<dt>Clip</dt><dd>Flatter tops, more squash and sustain, and a thicker sound, because the clipping is asymmetric (one side clips harder). Red LED + 1N4007 strings behind a 100k reverse-log pot on the node after the early-clipping stage; 0 switches them out. It is the diode-clipping idea Marshall introduced in the JCM800 2205/2210 split-channel heads (1982) and carried into the Silver Jubilee 2555 (1987), which used LEDs.</dd>
+<dt>Bass</dt><dd>The low end, shaped after the distortion so it never muddies the gain. The tone stack's 100k log pot with its 220 nF cap.</dd>
+<dt>Middle</dt><dd>Pull it back for a scooped rhythm, push it for a voice that cuts. The tone stack's 2.5k pot.</dd>
+<dt>Treble</dt><dd>The top end of the tone stack: a 25k pot with a 4.7 nF cap. Bass, Middle and Treble lean on each other, as in any passive stack.</dd>
+<dt>Presence</dt><dd>Opens up the top end by taking treble out of the speaker feedback: 68 nF and a 10k pot on the feedback node. With Feedback at 0 it has nothing to act on.</dd>
+<dt>Master</dt><dd>How hard the power section works: push it for power-amp compression and sag. A 100k log pot after the tone stack, driving the JFET phase inverter, the power-character JFETs and the LM3886.</dd>
+<dt>Sag</dt><dd>From stiff and punchy at 0 to giving and swelling at 10: a hard chord pulls the supply down a moment later and the note swells back; turned up, the amp also browns out. A transconductor sinks current from the phase inverter's and power JFETs' supply in proportion to the power amp's current.</dd>
+<dt>Feedback</dt><dd>At 0 the power stage blooms and chimes and the speaker's impedance peak shows; turned up, the amp tightens and barks. A 100k pot sets how much of the speaker signal, through 1.5M, returns to the phase inverter's second gate.</dd>
+<dt>Bright</dt><dd>Sparkle at low gain that fades out as the gain comes up. A switch putting a 10 nF cap across the top of the gain pot.</dd>
+<dt>Echo</dt><dd>A tape-style echo with filtered repeats and a little wow; one knob raises level and repeats together. DSP in the effects loop, after the Master.</dd>
+<dt>Time</dt><dd>The echo's delay, from a 60 ms slapback to one second.</dd>
+<dt>Reverb</dt><dd>A plate; one knob raises level and length together. DSP after the echo in the effects loop; with either effect up, each speaker gets its own power stage, for stereo.</dd>
+<dt>Output</dt><dd>The final level in decibels, after the cabinet and mic. It doesn't change the tone.</dd>
 </dl>
-<footer>76 UXBRIDGE ROAD / HANWELL / 1960</footer>
+<p class="small">Marshall, JCM800 and Silver Jubilee are trademarks of their owner, named only to describe where the Clip idea comes from. Hanwell is not affiliated with Marshall.</p>
+<footer>LONDON</footer>
 </main>
 <script>
 document.addEventListener('play', e => { document.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); }); }, true);

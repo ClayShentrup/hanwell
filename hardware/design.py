@@ -1,0 +1,100 @@
+"""Hanwell, solid state: every part value in one place. Writes source/dsp/HanwellCircuit.h (the plug-in simulates these
+values) and builds the ngspice netlist of the same circuit for any knob setting (hanwell_cir()).
+
+The design translates each stage of a classic British valve preamp and a 50 W push-pull power section into J201 JFET stages with
+matching transfer curves (spice/candidates.json, spice/pi_match.json, spice/pwr_match.json), joined by networks whose
+ratios absorb each stage's level scale, then drives the speaker from a class AB power amp (LM3886) whose output
+impedance and feedback reproduce how a valve output stage works into a real speaker."""
+import json, os, math
+E24 = [1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1]
+E12C = [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2]
+def snap(v, series=E24): return min((m * 10 ** e for e in range(-12, 8) for m in series), key=lambda x: abs(math.log(x / v)))
+H = os.path.dirname(os.path.abspath(__file__))
+cand = json.load(open(f"{H}/spice/candidates.json"))
+PI = json.load(open(f"{H}/spice/pi_match.json"))
+PW = json.load(open(f"{H}/spice/pwr_match.json"))
+def pick(stage, vdd, rd, rs): return next(c for c in cand[stage] if c["vdd"] == vdd and c["rd"] == rd and c["rs"] == rs)
+V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 4700); V2A = pick("V2a", 30, 100e3, 2200)
+
+D = {}
+# supplies: +/-34.5 V unregulated from a 2 x 25 VAC toroid (0.4 ohm source, 10 mF per rail); +30 V regulated preamp rail
+# from its own winding; the "JFET rail" for the phase inverter and power-character stages fed from the + rail through
+# 470R into 220 uF, so it follows the power supply (and the Sag circuit) the way a valve amp's later stages do
+D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=220e-6, EMU_DIV=1.0, EMU_DIV_R=100.0, EMU_DIV_C=47e-6, EMU_DIV_LOAD=60e3)
+# sag: a transconductor sinks current from the JFET rail in proportion to the power amp's output current
+# (sensed in its supply leads, smoothed 2 ms); the Sag pot sets the gain, 0 (none) to GSAG_MAX amps per amp; its
+# transistor saturates at SAG_IMAX, so the JFET rail never falls below about 17 V
+D.update(GSAG_MAX=0.010, SAG_TAU=2e-3, SAG_IMAX=0.035)
+# input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
+D.update(RIN1=820e3, RIN2=120e3)
+# V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)
+D.update(V1_RD=V1["rd"], V1_RS=V1["rs"], V1_CS=1.5e-6)
+# Every potentiometer is 100k or less (so production units can take 100k digital pots for preset recall). Where the
+# valve-era network used bigger pots, the whole network is impedance-scaled by k (resistors / k, capacitors * k) and
+# driven from a JFET-input op-amp buffer (OPA2134) through a series resistor equal to the original stage's output
+# resistance / k, so its transfer function is unchanged; each gate it feeds gets (k - 1) x its input capacitance added,
+# so the Miller roll-off is unchanged too. Buffers swing +/-13.5 V around their bias (30 V single supply).
+D.update(BUF_SWING=13.5, R_BUFIN=10e6)   # each buffer's input: 100 uF in, biased through 10M
+# gain network, k = 10: V1 -> buffer -> 3.83k -> 220n -> 16k || 15n -> 100k log Gain pot (10n Bright across its upper part)
+# -> wiper -> cold clipper gate (+100p)
+K_G = 10.0
+D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=10e-9, C_GADD=100e-12)
+# cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
+D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
+# Clip (the asymmetric LED clipper). Node J swings b_cold (5.35) times less than the valve circuit's did, while LEDs
+# still need ~2 V, so the LEDs work on an amplified copy: a JFET-input op-amp senses J at x CLIP_G (= b_cold), the LED
+# strings conduct from its output through the Clip pot, and a current pump (Howland) returns their current / CLIP_M to
+# node J. M is chosen so node J then obeys exactly the valve circuit's clamp, scaled. The sense amp swings +/-13.5 V.
+# Network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n -> node Y,
+# 23.7k to ground; V2a's gate +120p. Sidechain, k = 4.7: five strings in parallel (each a red LED + 2 x 1N4007 up, a red
+# LED + 1N4007 down) behind 47R and a 100k reverse-log Clip pot.
+K_J = 4.7; NSTR = 5
+z_j = 1 / (1 / (14.3e3 + 10e3) + 1 / (100e3 + 23.7e3))          # node J's resistance at low frequencies
+rth_valve = 1 / (1 / (91e3 + 47e3) + 1 / 620e3)                 # the valve circuit's, at its node J
+D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e3, C_INT=2.2e-9, R_Y=23.7e3, R_JUB=100e3, R_JUB_MIN=47.0,
+         N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058, C_YADD=120e-12,
+         CLIP_G=COLD["b"], CLIP_M=z_j * COLD["b"] * K_J / rth_valve)
+# V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
+D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
+# tone stack and Master, k = 10: follower -> buffer -> 78R -> 4.7n, 25k lin treble, 3.3k slope, 220n, 220n, 100k log bass,
+# 2.5k lin middle; 100k log Master; its wiper -> 220n -> the phase inverter's gate 1 (100k leak to the tail junction, +330p)
+K_S = 10.0
+D.update(K_STACK=K_S, R_SSRC=78.0, C_TT=4.7e-9, R_TREB=25e3, R_SLOPE=3.3e3, C_TB=220e-9, C_TM=220e-9, R_BASS=100e3, R_MID=2.5e3, R_MIDMIN=5.0, R_MASTER=100e3,
+         C_PIIN=220e-9, R_PILEAK=100e3, C_PIADD=330e-12)
+g_pi = PI["a"] * V2A["b"]
+D.update(R_PIIN=0.0)
+# phase inverter: J201 pair, same topology as the valve original (self-biased tail)
+D.update(PI_RDA=PI["rda"], PI_RDB=PI["rdb"], PI_RB=PI["rb"], PI_RT=PI["rt"], PI_VDD=PI.get("vdd", 33.0), C_MILLER=10e-12)
+# PI -> power-character stage: coupling cap + series resistor + 220k leak to a +0.75 V bias, ratio a_pwr * b_PI
+g_pw = PW["a"] * PI["b"]
+r_pi = PI["rda"]   # approximate source impedance of each PI output
+r_ser = 220e3 * (1 / (g_pw * 220e3 / (220e3 + 40e3)) - 1) - r_pi   # the valve's 40k source / 220k leak, rescaled
+r_ser = snap(max(r_ser, 1e3))
+D.update(R_PWSER=r_ser, R_PWLEAK=220e3, PW_BIAS=PW["vbias"], C_PW=snap(0.022e-6 * (40e3 + 220e3) / (r_pi + r_ser + 220e3), E12C))
+# power-character stage: two J201s in antiphase on the JFET rail (through 100R / 47 uF), idling mid-range
+D.update(PW_RD=PW["rd"], PW_RS=PW["rs"])
+# class AB power amp: LM3886 with mixed (voltage + current) feedback: open-circuit gain GV, output impedance RO (the
+# valve stage's, about nine times the speaker's), closed-loop bandwidth 80 kHz, clipping 2.5 V inside each rail
+b_pw = PW["b"]
+D.update(GV=0.485 * b_pw * 0.7, RO=72.0, AMP_BW=80e3, AMP_DROP=2.5, R_SAT=0.1)
+# speaker: 8 ohm, Re 6.4, Le 0.35 mH, fs 75 Hz, Qms 4, Qes 0.6
+D.update(SPK_RE=6.4, SPK_LE=0.35e-3, SPK_FS=75.0, SPK_QMS=4.0, SPK_QES=0.6)
+# negative feedback: speaker -> 1.5M -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k;
+# Presence = 68n + (10k lin || 22k) + 68R to ground) -> 100k audio-taper Feedback pot as a divider -> its wiper -> 1u ->
+# the phase inverter's gate 2 (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the
+# speaker times the presence shape, the pot sets how much of it returns.
+D.update(R_NFB=1.5e6, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=10e3, R_PRESPAR=22e3, R_PRESMIN=68.0, C_FB2=1e-6, R_FB2LEAK=1e6)
+SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
+              err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
+
+def header():
+    out = ["// generated by hardware/design.py: every part value of the circuit the plug-in simulates. Do not edit by hand.",
+           "#pragma once", "namespace hwc {"]
+    for k, v in D.items(): out.append(f"constexpr double {k} = {v!r};")
+    out.append("}"); return "\n".join(out) + "\n"
+
+if __name__ == "__main__":
+    open(os.path.join(H, "..", "source", "dsp", "HanwellCircuit.h"), "w").write(header())
+    json.dump(dict(values=D, scales=SCALES), open(f"{H}/values.json", "w"), indent=1)
+    print("stage shape errors:", {k: f"{100*v:.2f}%" for k, v in SCALES["err"].items()})
+    print(f"gain-network ratio a_cold*b_V1 = {COLD['a']*V1['b']:.3f}; Y ratio a_V2a*b_cold = {V2A['a']*COLD['b']:.3f}; PI input divider {g_pi:.3f} (R {D['R_PIIN']/1e3:.0f}k); PI->power ratio {g_pw:.3f} (series {D['R_PWSER']/1e3:.0f}k, C {D['C_PW']*1e9:.2f} nF)")

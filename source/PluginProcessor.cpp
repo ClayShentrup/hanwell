@@ -21,7 +21,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HanwellProcessor::createLayo
     knob("presence", "Presence", 5.f);
     knob("feedback", "Feedback", 5.f);
     knob("sag", "Sag", 2.f);
-    knob("jubilee", "Jubilee", 0.f);
+    knob("jubilee", "Clip", 0.f);   // ID kept "jubilee" so saved sessions and presets load
     knob("master", "Master", 5.f);
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f, 0.1f), 0.f));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));
@@ -80,9 +80,9 @@ struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; 
 const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
         {"Hanwell", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 2}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 6}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
-        {"Edge of breakup", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 6}, {"master", 7}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Crunch", {{"gain", 6}, {"jubilee", 0}, {"bass", 4}, {"middle", 6}, {"treble", 7}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 4}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 3.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 6}, {"master", 4.5f}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4}, {"middle", 6}, {"treble", 7}, {"presence", 6}, {"master", 5}, {"sag", 3}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
         {"Singing lead", {{"gain", 7}, {"jubilee", 6}, {"bass", 5}, {"middle", 8}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
         {"Full gain", {{"gain", 9.5f}, {"jubilee", 0}, {"bass", 6}, {"middle", 4}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 2}, {"feedback", 6}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
     };

@@ -24,8 +24,8 @@ def spec(x, sr):
 def ref_spec(tag):
     y, sr = sf.read(f"{W}/refs/ref_{tag}.wav"); return spec(y.mean(1)[:int(42 * sr)], sr)
 def hw_spec(args):
-    subprocess.run([CLI, f"{W}/src/puzzle_lead_cut.wav", f"{W}/m.wav"] + args, check=True)
-    y, sr = sf.read(f"{W}/m.wav"); return spec(y.mean(1)[:int(42 * sr)], sr)
+    o = f"{W}/m_{os.getpid()}.wav"; subprocess.run([CLI, f"{W}/src/puzzle_lead_cut.wav", o] + args, check=True)
+    y, sr = sf.read(o); os.remove(o); return spec(y.mean(1)[:int(42 * sr)], sr)
 tag = sys.argv[1]
 R = ref_curve(tag); best = None
 for g, m in itertools.product(np.arange(1, 10.01, 0.5), [3, 4, 5, 6, 7, 8, 9]):
@@ -34,7 +34,9 @@ for g, m in itertools.product(np.arange(1, 10.01, 0.5), [3, 4, 5, 6, 7, 8, 9]):
     if best is None or d < best[0]: best = (d, g, m)
 d, g, m = best
 print(tag, "ref curve:", " ".join(f"{c:+.0f}/{t:.1f}%" for c, t in R))
-print(tag, f"best gain {g} master {m} (distance {d:.2f}):", " ".join(f"{c:+.0f}/{t:.1f}%" for c, t in hw_curve([f"gain={g}", f"master={m}", "feedback=5", "sag=3"])))
+print(tag, f"best gain {g} master {m} (distance {d:.2f}):", " ".join(f"{c:+.0f}/{t:.1f}%" for c, t in hw_curve([f"gain={g}", f"master={m}", "feedback=5", "sag=3"])), flush=True)
+if "--curve-only" in sys.argv:   # Gain/Master only; match_tone.py finds the tone knobs afterwards
+    json.dump({"tag": tag, "gain": float(g), "master": int(m), "curve_dist": float(d)}, open(f"{W}/match_{tag}.json", "w")); sys.exit()
 RS = ref_spec(tag); bt = None
 for tr, mi, ba, pr in itertools.product([3, 5, 7, 9], [3, 5, 7, 9], [3, 5, 7], [2, 5, 8]):
     a = [f"gain={g}", f"master={m}", "feedback=5", "sag=3", f"treble={tr}", f"middle={mi}", f"bass={ba}", f"presence={pr}"]

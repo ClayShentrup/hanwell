@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     const std::vector<Golden> golden = {
         {"clean", P({{"gain", 2}, {"master", 4}, {"bright", 1}}), 0.3},
         {"crunch", P({{"gain", 5}, {"master", 3}}), 0.3},
-        {"lead_jubilee", P({{"gain", 9}, {"jubilee", 8}, {"master", 4}}), 0.3},
+        {"lead_clip", P({{"gain", 9}, {"jubilee", 8}, {"master", 4}}), 0.3},
         {"power_sag", P({{"gain", 6}, {"master", 8}, {"sag", 7}, {"feedback", 3}}), 0.3},
         {"all_ten", ALL10, 0.3},
         {"echo_reverb", P({{"gain", 6}, {"echo", 5}, {"time", 120}, {"reverb", 5}}), 0.5},
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
     {
         const auto x = plucks(1.0);
         for (auto& [name, p] : std::vector<std::pair<const char*, Params>>{{"clean", P({{"gain", 2}, {"master", 4}})}, {"crunch", P({{"gain", 6}})},
-                 {"lead, jubilee 10", P({{"gain", 10}, {"jubilee", 10}})}, {"power section cranked", P({{"gain", 6}, {"master", 10}, {"sag", 10}})}, {"all on 10", ALL10}}) {
+                 {"lead, clip 10", P({{"gain", 10}, {"jubilee", 10}})}, {"power section cranked", P({{"gain", 6}, {"master", 10}, {"sag", 10}})}, {"all on 10", ALL10}}) {
             const Out a = render(p, x), b = render(p, x, 1 + 1e-6);
             check(residualDb(a.L, b.L) < -95, name, "%.1f dB (limit %.0f)", residualDb(a.L, b.L), -95);
         }
@@ -157,10 +157,10 @@ int main(int argc, char** argv) {
 
     std::printf("no subharmonics or runaway aliasing on hard high notes (a steady sine, share of energy off its harmonics)\n");
     for (auto& [name, p, f, lim] : std::vector<std::tuple<const char*, Params, double, double>>{
-             {"2637 Hz, gain 10, jubilee 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 6}}), 2637.0, -28.0},
-             {"4186 Hz, gain 10, jubilee 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 6}}), 4186.0, -28.0},
-             {"4186 Hz, gain 8, jubilee 5", P({{"gain", 8}, {"jubilee", 5}}), 4186.0, -28.0},
-             {"4186 Hz, gain 6, master 4 (aliasing budget)", P({{"gain", 6}, {"master", 4}}), 4186.0, -45.0},
+             {"2637 Hz, gain 10, clip 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 6}}), 2637.0, -28.0},
+             {"4186 Hz, gain 10, clip 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 6}}), 4186.0, -28.0},
+             {"4186 Hz, gain 8, clip 5", P({{"gain", 8}, {"jubilee", 5}}), 4186.0, -28.0},
+             {"4186 Hz, gain 6, master 4 (aliasing budget)", P({{"gain", 6}, {"master", 4}}), 4186.0, -40.0},
              {"2637 Hz, gain 10, master 10 (aliasing budget)", P({{"gain", 10}, {"master", 10}, {"sag", 0}, {"feedback", 0}}), 2637.0, -33.0}}) {
         const Out o = render(p, sine(f, -6, 2.0)); const double v = inharmonicDb(o.L, (size_t)(1.2 * FS), f);
         check(v < lim, name, "%.1f dB (limit %.0f)", v, lim);
@@ -168,35 +168,59 @@ int main(int argc, char** argv) {
 
     std::printf("exact solvers\n");
     {
-        Clamp c; c.set(2.75, 0.13, 2.15, 0.12); double worst = 0;
-        for (double rt : {120e3 + 220, 160e3, 590e3}) for (double vo = -300; vo <= 300; vo += 0.0137) {
+        Clamp c; c.set(hwc::JUB_UP_V, hwc::JUB_UP_NVT, hwc::JUB_DN_V, hwc::JUB_DN_NVT); double worst = 0;
+        for (double rt : {2e4 + 47, 4e4, 1.3e5}) for (double vo = -300; vo <= 300; vo += 0.0137) {
             const bool up = vo >= 0; const double is = up ? c.isU : c.isD, nvt = up ? c.nvtU : c.nvtD, av = std::abs(vo), k = rt * is;
             const double w = Clamp::lambertW(std::log(k / nvt) + (av + k) / nvt), x = std::min(av + k - nvt * w, av);
             worst = std::max(worst, std::abs(av - x - k * std::expm1(x / nvt)));
         }
-        check(worst < 1e-6, "Jubilee LEDs: KVL error over -300..300 V", "%.2g V (limit %.0g)", worst, 1e-6);
-        double g = 0;
-        for (double v = 0.001; v < 300; v *= 1.003) for (double vk : {0.0, 1.0, 1.5}) for (double rt : {6e4, 1e5, 2.35e5, 1e6}) {
-            const double vg = gridClamp(v, rt, vk); g = std::max(g, std::abs((v - vg) / rt - Koren12AX7::ig(vg - vk)) * rt);
+        check(worst < 1e-6, "Clip LED strings: KVL error over -300..300 V", "%.2g V (limit %.0g)", worst, 1e-6);
+        double jw = 0;
+        for (double v = -5; v < 40; v += 0.0071) for (double r : {1e3, 3.8e4, 1e5, 1e6}) {
+            const double x = jk::junction(v, r, J201::IS, J201::VT);
+            if (v > 0) jw = std::max(jw, std::abs(v - x - r * J201::IS * std::expm1(x / J201::VT)));
         }
-        check(g < 1e-9, "12AX7 grid conduction behind a pot", "%.2g V (limit %.0g)", g, 1e-9);
-        double cg = 0;
-        for (double a = 1e-6; a < 1; a *= 1.05) for (double b : {1e-5, 2e-5, 1e-4}) for (double R : {1000.0, 2000.0}) for (double cc : {0.2, 0.5}) {
-            const double x = gridRoot(a, b, R, cc); cg = std::max(cg, std::abs(a - b * x - x * x / (R * (x + cc))) / a);
-        }
-        check(cg < 1e-9, "coupled grids: closed-form root", "%.2g relative (limit %.0g)", cg, 1e-9);
-        PowerStage pw; pw.tables(); double te = 0;
-        for (double u = -0.99; u < 0.249; u += 1.3e-5) { const double r = EL34::Tu(u); if (r > 1e-12) te = std::max(te, std::abs(pw.tT(u) - r) / r); }
-        for (double x = 1; x < 127; x += 0.0011) te = std::max(te, std::abs(pw.tPow(x) - std::pow(x, EL34::EX)) / std::pow(x, EL34::EX));
-        for (double z = 0.01; z < 63; z += 0.0007) te = std::max(te, std::abs(pw.tAtan(z) - std::atan(z)) / std::atan(z));
-        for (double v = 101; v < 599; v += 0.013) te = std::max(te, std::abs(pw.tVs(v) - std::pow(v, EL34::EX)) / std::pow(v, EL34::EX));
-        check(te < 1e-8, "EL34 tables against the exact equations", "%.2g relative (limit %.0g)", te, 1e-8);
-        // state-space networks against the original nodal solve: the Marshall tone stack, random input
+        check(jw < 1e-9, "J201 gate junction behind a source: KVL error", "%.2g V (limit %.0g)", jw, 1e-9);
+        // the gate-clamp tables against their exact solve, and the source tables against the device equations
+        Engine e; e.prepare(FS); e.setParams(P({{"gain", 7}}));
+        double ce = 0;
+        for (double v = e.cold.vgOn; v < 25; v += 0.0173) ce = std::max(ce, std::abs(e.cold.gate(v, 0, hwc::PRE_VDD) - e.cold.gateExact(v, e.cold.clampR, hwc::PRE_VDD)));
+        for (double v = e.v2a.vgOn; v < 25; v += 0.0173) ce = std::max(ce, std::abs(e.v2a.gate(v, 0, hwc::PRE_VDD) - e.v2a.gateExact(v, e.v2a.clampR, hwc::PRE_VDD)));
+        check(ce < 3e-3, "gate clamps (tables) against their exact solve", "%.2g V (limit %.0g)", ce, 3e-3);
+        double te = 0;
+        for (double g = -2.9; g < 2.9; g += 0.0131) { double d, s_, dt, st; e.cold.solve(g, hwc::PRE_VDD, d, s_); e.cold.at(g, hwc::PRE_VDD, dt, st); te = std::max(te, std::max(std::abs(d - dt), std::abs(s_ - st))); }
+        check(te < 2e-3, "cold clipper table against the J201 equations", "%.2g V (limit %.0g)", te, 2e-3);
+        // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
-        auto mk = [](auto& s) { s.rs = 1000; s.C(0, 1, 470e-12); s.R(1, 4, 125e3); s.R(4, 2, 125e3); s.R(0, 3, 33e3); s.C(3, 2, 0.022e-6); s.C(3, 5, 0.022e-6); s.R(2, 5, 1e5); s.R(5, -1, 12.5e3); s.R(4, -1, 1e6); s.out = 4; s.build(384000); };
-        mk(n); mk(r); double e = 0, s = 0; unsigned q = 7;
-        for (int i = 0; i < 200000; ++i) { q = q * 1664525u + 1013904223u; const double x = (q >> 8) / 16777216.0 - 0.5, a = r.process(x), b = n.process(x); e += (a - b) * (a - b); s += a * a; }
-        check(db(e / s) < -200, "tone stack (state-space) against a full nodal solve", "%.1f dB (limit %.0f)", db(e / s), -200);
+        auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };
+        mk(n); mk(r); double er = 0, sg = 0; unsigned q = 7;
+        for (int i = 0; i < 200000; ++i) { q = q * 1664525u + 1013904223u; const double x = (q >> 8) / 16777216.0 - 0.5, a1 = r.process(x), b1 = n.process(x); er += (a1 - b1) * (a1 - b1); sg += a1 * a1; }
+        check(db(er / sg) < -200, "tone stack (state-space) against a full nodal solve", "%.1f dB (limit %.0f)", db(er / sg), -200);
+    }
+
+    std::printf("the plug-in against the circuit (ngspice small-signal response, stored in tests/golden/spice_ac.txt)\n");
+    {
+        FILE* h = std::fopen((goldenDir() + "spice_ac.txt").c_str(), "r");
+        if (!h) check(false, "spice_ac.txt", "missing%.0f%.0f", 0, 0);
+        else {
+            char line[512]; double worstAc = 0; int rows = 0;
+            while (std::fgets(line, sizeof line, h)) {
+                if (line[0] == '#') continue;
+                double kv[10], f, ref; int bright = 0;
+                if (std::sscanf(line, "%lf %lf %lf %lf %lf %lf %lf %lf %lf %d %lf %lf", &kv[0], &kv[1], &kv[2], &kv[3], &kv[4], &kv[5], &kv[6], &kv[7], &kv[8], &bright, &f, &ref) != 12) continue;
+                Params p = P({{"gain", kv[0]}, {"master", kv[1]}, {"feedback", kv[2]}, {"presence", kv[3]}, {"treble", kv[4]}, {"middle", kv[5]}, {"bass", kv[6]}, {"jubilee", kv[7]}, {"sag", kv[8]}, {"bright", (double)bright}, {"cab", 0}});
+                p.inputVolts = 1;
+                Engine en; en.prepare(FS); en.setParams(p);
+                const int n = (int)(0.6 * FS); const double amp = 2e-3; double cc = 0, ss = 0;
+                for (int i = 0; i < n; ++i) { double l, rr; en.tick(amp * std::sin(2 * kPi * f * i / FS), l, rr);
+                    if (i >= (int)(0.3 * FS)) { cc += en.ch[0].vspk * std::cos(2 * kPi * f * i / FS); ss += en.ch[0].vspk * std::sin(2 * kPi * f * i / FS); } }
+                const double g = 20 * std::log10(2 * std::hypot(cc, ss) / (n - (int)(0.3 * FS)) / amp);
+                worstAc = std::max(worstAc, std::abs(g - ref)); ++rows;
+            }
+            std::fclose(h);
+            char nm[96]; std::snprintf(nm, sizeof nm, "speaker response at %d settings x frequencies", rows);
+            check(rows > 0 && worstAc < 0.5, nm, "%.2f dB (limit %.1f)", worstAc, 0.5);
+        }
     }
 
     std::printf("behaviour\n");

@@ -95,6 +95,12 @@ struct Network {
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
     double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
+    // up to two current ports: nodes where a nonlinear part draws current I to ground. A port's voltage is its open-circuit
+    // value (portOpen) minus the drawn currents through the discretized network's port resistance matrix Z; commit()
+    // then applies the currents. Exact for the discretized network (a companion-model solve).
+    int np = 0, pn[2] = {-1, -1};
+    double Pd[2] = {}, Pv[2][KMAX] = {}, Z[2][2] = {}, Bi[2][KMAX] = {}, Oi[2] = {};
+    void ports(int a, int b = -1) { np = 0; if (a >= 0) pn[np++] = a; if (b >= 0) pn[np++] = b; }
     void clear() { for (int k = 0; k < K; ++k) el[(size_t)ri[k]].s = st[k]; old = el; el.clear(); }
     void R(int a, int b, double r) { el.push_back({a, b, 0, r}); }
     void C(int a, int b, double c) { el.push_back({a, b, 1, c}); }
@@ -130,9 +136,10 @@ struct Network {
         }
         for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) MI[i * N + j] = Ag[i * 2 * N + N + j];
         // node voltages for a unit source or a unit history current, then each part's next history current
-        auto nodes = [&](double vs, int kUnit, double* V) {
+        auto nodes = [&](double vs, int kUnit, double* V, int portUnit = -1) {
             double rhs[N] = {}; rhs[0] = vs / rs;
             if (kUnit >= 0) { const auto& e = el[(size_t)ri[kUnit]]; if (e.a >= 0) rhs[e.a] -= 1; if (e.b >= 0) rhs[e.b] += 1; }
+            if (portUnit >= 0) rhs[pn[portUnit]] -= 1;
             for (int i = 0; i < N; ++i) { double t = 0; for (int j = 0; j < N; ++j) t += MI[i * N + j] * rhs[j]; V[i] = t; }
         };
         auto next = [&](const double* V, int j, double sj) {
@@ -142,14 +149,30 @@ struct Network {
         };
         double V[N];
         nodes(1, -1, V); D = V[out];
+        for (int p = 0; p < np; ++p) Pd[p] = V[pn[p]];
         for (int j = 0; j < K; ++j) Bv[j] = next(V, j, 0);
         for (int k = 0; k < K; ++k) {
             nodes(0, k, V); Cv[k] = V[out];
+            for (int p = 0; p < np; ++p) Pv[p][k] = V[pn[p]];
             for (int j = 0; j < K; ++j) A[j * KMAX + k] = next(V, j, j == k ? 1 : 0);
+        }
+        for (int q = 0; q < np; ++q) {
+            nodes(0, -1, V, q); Oi[q] = V[out];
+            for (int p = 0; p < np; ++p) Z[p][q] = -V[pn[p]];   // port p's voltage falls by Z[p][q] per amp drawn at port q
+            for (int j = 0; j < K; ++j) Bi[q][j] = next(V, j, 0);
         }
         for (int k = 0; k < K; ++k) st[k] = el[(size_t)ri[k]].s;
     }
     void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; }
+    inline double portOpen(int p, double vs) const { double v = Pd[p] * vs; for (int k = 0; k < K; ++k) v += Pv[p][k] * st[k]; return v; }
+    inline double commit(double vs, const double* I) {
+        double y = D * vs, ns[KMAX];
+        for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
+        for (int q = 0; q < np; ++q) y += Oi[q] * I[q];
+        for (int j = 0; j < K; ++j) { double t = Bv[j] * vs; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; for (int q = 0; q < np; ++q) t += Bi[q][j] * I[q]; ns[j] = t; }
+        for (int j = 0; j < K; ++j) st[j] = ns[j];
+        return y;
+    }
     inline double process(double vs) {
         double y = D * vs, ns[KMAX];
         for (int k = 0; k < K; ++k) y += Cv[k] * st[k];

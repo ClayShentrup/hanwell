@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Hanwell VERSION 1.0.0 LANGUAGES C CXX)
+project(Hanwell VERSION 1.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
@@ -15,7 +15,7 @@ juce_add_plugin(Hanwell
     PLUGIN_CODE Hn50
     FORMATS VST3 AU Standalone
     PRODUCT_NAME "Hanwell"
-    DESCRIPTION "A 50-watt EL34 amp in the Marshall line, solved from its circuit: one gain knob from a singing clean to full saturation"
+    DESCRIPTION "A JFET and class AB guitar amp, simulated from its circuit: one gain knob from a singing clean to full saturation"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE

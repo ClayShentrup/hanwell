@@ -70,18 +70,18 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdle;
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
-        {"gain", "gain", 118, 214, 92, "Gain: the preamp's 1M volume control, ahead of a cold-biased clipper stage. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
-        {"jubilee", "jubilee", 250, 214, 60, "Jubilee: the 1987 Silver Jubilee's red-LED clipper, asymmetric, right after the second gain stage. 0 switches it out; turned up it squeezes each note into a smooth, singing edge with more even harmonics. Clearest with Master low, where the preamp is the sound."},
-        {"bass", "bass", 400, 214, 60, "Bass: the low end of the Marshall tone stack (1M, .022 uF). It sits after the distortion, so it shapes the sound without muddying the gain."},
-        {"middle", "middle", 500, 214, 60, "Middle: the stack's 25k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
-        {"treble", "treble", 600, 214, 60, "Treble: the 250k treble control with its 470 pF cap. Like every Marshall stack, the three tone controls lean on each other."},
-        {"presence", "presence", 700, 214, 60, "Presence: shunts the treble out of the speaker feedback, so the top end opens up. With Feedback at 0 it has nothing to act on."},
-        {"master", "master", 850, 214, 60, "Master: how hard the phase inverter and the two EL34s are driven. Push it for power-amp compression and sag."},
-        {"sag", "sag", 950, 214, 60, "Sag: resistance in the power supply, from stiff silicon at 0 to a 1.2k sag resistor at 10. A hard chord pulls the supply down, the preamp and phase inverter follow a moment later, and the note gives way and swells back. Turned up it also browns the amp out: quieter, earlier breakup, softer attack."},
-        {"feedback", "feedback", 1050, 214, 60, "Feedback: how much of the speaker signal returns to the phase inverter. At 0 the EL34s bloom and chime; turned up, the amp tightens and barks."},
-        {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo after the speaker. One knob raises its level and its repeats together."},
+        {"gain", "gain", 118, 214, 92, "Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
+        {"jubilee", "clip", 250, 214, 60, "Clip: red LEDs clip the peaks right after the early-clipping stage. Flatter tops, more squash and sustain, and thicker, because the clipping is asymmetric. 0 switches them out. Clearest with Master low."},
+        {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
+        {"middle", "middle", 500, 214, 60, "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
+        {"treble", "treble", 600, 214, 60, "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other."},
+        {"presence", "presence", 700, 214, 60, "Presence: 68 nF and a 10k pot shunt treble out of the speaker feedback, so the top end opens up. With Feedback at 0 it has nothing to act on."},
+        {"master", "master", 850, 214, 60, "Master: a 100k log pot after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Push it for power-amp compression and sag."},
+        {"sag", "sag", 950, 214, 60, "Sag: a transconductor pulls the later stages' supply down in proportion to the speaker current. A hard chord gives way a moment later and swells back; turned up, the amp also browns out: quieter, earlier breakup, softer attack."},
+        {"feedback", "feedback", 1050, 214, 60, "Feedback: a 100k pot sets how much of the speaker signal (through 1.5M) returns to the phase inverter. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks."},
+        {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo in the effects loop, after the master. One knob raises its level and its repeats together."},
         {"time", "time", 500, 370, 60, "Time: the echo's delay, 60 ms (slapback) to one second."},
-        {"reverb", "reverb", 600, 370, 60, "Reverb: a plate after the echo. One knob raises its level and its length together."},
+        {"reverb", "reverb", 600, 370, 60, "Reverb: a plate after the echo, in the effects loop; with either effect up, each speaker gets its own power stage. One knob raises its level and its length together."},
         {"output", "output", 1050, 370, 60, "Output: the final level, in decibels. It doesn't change the tone."},
     };
     for (const auto& d : defs) {
@@ -98,7 +98,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     }
     struct T { const char* id; const char* label; const char* help; };
     const T ts[] = {
-        {"bright", "bright", "Bright: a 1 nF cap across the top of the gain control. Adds sparkle at low gain; it fades out of the picture as the gain comes up."},
+        {"bright", "bright", "Bright: a 10 nF cap across the top of the gain pot. Adds sparkle at low gain; it fades out of the picture as the gain comes up."},
     };
     for (auto& t : ts) {
         auto tg = std::make_unique<Toggle>(t.label);
@@ -167,7 +167,7 @@ void Panel::paint(juce::Graphics& g) {
     g.setFont(display(38.f)); g.setColour(kChampagne);
     g.drawText("hanwell", juce::Rectangle<float>(74, 30, 360, 54), juce::Justification::centredLeft);
     g.setFont(display(8.f));
-    spaced(g, kBrass, "FIFTY WATTS  /  TWO EL34", juce::Rectangle<float>(76, 84, 360, 14), juce::Justification::left, 2.6f);
+    spaced(g, kBrass, "JFET  /  CLASS AB  /  TWO SPEAKERS", juce::Rectangle<float>(76, 84, 400, 14), juce::Justification::left, 2.6f);
 
     // hairline under the head, group rules
     g.setColour(kChampagne.withAlpha(0.16f)); g.drawHorizontalLine(122, 40, (float)W - 40);
@@ -198,7 +198,7 @@ void Panel::paint(juce::Graphics& g) {
     g.setFont(text(12.5f)); g.setColour(kChampagne.withAlpha(0.72f));
     g.drawFittedText(help, juce::Rectangle<int>(42, H - 62, W - 360, 40), juce::Justification::centredLeft, 2);
     g.setFont(display(7.5f));
-    spaced(g, kMute, "76 UXBRIDGE ROAD  /  HANWELL  /  1960", juce::Rectangle<float>((float)W - 330, (float)H - 49, 290, 14), juce::Justification::right, 2.4f);
+    spaced(g, kMute, "LONDON", juce::Rectangle<float>((float)W - 330, (float)H - 49, 290, 14), juce::Justification::right, 2.4f);
 }
 
 void Panel::mouseEnter(const juce::MouseEvent& e) {

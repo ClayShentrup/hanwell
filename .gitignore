@@ -6,3 +6,5 @@ work/
 tools/fit/*.json
 docs/screenshot_*.png
 !tests/golden/*.f32
+hardware/verify/nodes
+hardware/verify/plugin_probe

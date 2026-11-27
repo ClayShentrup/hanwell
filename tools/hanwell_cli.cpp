@@ -50,7 +50,7 @@ static void writeWav(const char* path, const std::vector<float>& L, const std::v
 static hw::Params parse(int argc, char** argv, int from) {
     hw::Params p;
     std::map<std::string, double*> m = {{"gain", &p.gain}, {"bass", &p.bass}, {"middle", &p.middle}, {"treble", &p.treble},
-        {"presence", &p.presence}, {"feedback", &p.feedback}, {"sag", &p.sag}, {"jubilee", &p.jubilee}, {"master", &p.master},
+        {"presence", &p.presence}, {"feedback", &p.feedback}, {"sag", &p.sag}, {"jubilee", &p.jubilee}, {"clip", &p.jubilee}, {"master", &p.master},
         {"involts", &p.inputVolts}, {"trim", &p.trimDb}, {"reverb", &p.reverb}, {"echo", &p.echo}, {"time", &p.echoMs}};
     for (int i = from; i < argc; ++i) {
         std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;

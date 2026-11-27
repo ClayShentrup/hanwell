@@ -1,0 +1,327 @@
+// JFETKit: the J201 as ngspice models it (level-1 JFET, vendor parameters), and the stages Hanwell is built from:
+// common-source stages (source resistor bypassed or not), the source follower, the self-biased differential pair
+// (phase inverter) and the coupled gate. Every stage is solved from the device equations once, into tables, and every
+// gate that can conduct is clamped by an exact solve of its junction.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include "TubeKit.h"
+#include <thread>
+
+namespace jk {
+using tk::clampd;
+
+// Fairchild/onsemi J201 (j201.lib): Beta 1.304m, Vto -0.5961, Lambda 2.8m, gate diode Is 114.5f, N 1
+struct J201 {
+    static constexpr double BETA = 1.304e-3, VTO = -0.5961, LAM = 2.8e-3, IS = 114.5e-15, VT = 0.025852;
+    static constexpr double CGD0 = 4.06e-12, CGS0 = 3.002e-12, PB = 0.5, MJ = 0.3876, FC = 0.5;
+    // junction capacitance at bias v (SPICE's depletion law, linearised above Fc*Pb)
+    static double cj(double c0, double v) {
+        if (v < FC * PB) return c0 / std::pow(1 - v / PB, MJ);
+        const double f2 = std::pow(1 - FC, 1 + MJ); return c0 / f2 * (1 - FC * (1 + MJ) + MJ * v / PB);
+    }
+    // the input capacitance a gate presents: Cgs bootstrapped by the source's follow (as), Cgd multiplied by the drain's gain (av)
+    static double cin(double vgs, double vgd, double av, double as) { return cj(CGS0, vgs) * (1 - as) + cj(CGD0, vgd) * (1 + av); }
+    static inline double id(double vgs, double vds) {   // vds >= 0
+        const double vov = vgs - VTO; if (vov <= 0) return 0;
+        const double c = 1 + LAM * vds;
+        return vds < vov ? BETA * vds * (2 * vov - vds) * c : BETA * vov * vov * c;
+    }
+    static inline double ig(double vgs) { return IS * std::expm1(std::min(vgs / VT, 80.0)); }
+};
+
+template <class F> inline double bisect(F f, double lo, double hi, int n = 100) {   // f(lo), f(hi) of opposite sign
+    double flo = f(lo);
+    for (int i = 0; i < n; ++i) { const double m = 0.5 * (lo + hi), fm = f(m); if ((fm > 0) == (flo > 0)) { lo = m; flo = fm; } else hi = m; }
+    return 0.5 * (lo + hi);
+}
+
+// W(z) from ln z, principal branch (Newton on w + ln w = ln z from an asymptotic start; exact to rounding)
+inline double lambertWln(double lnz) {
+    double w;
+    if (lnz < -2) { const double z = std::exp(lnz); w = z * (1 - z); }
+    else if (lnz < 1.5) w = 0.567 * std::exp(0.6 * lnz);
+    else w = lnz - std::log(lnz);
+    for (int it = 0; it < 6; ++it) w = std::max(w * (1 + lnz - std::log(w)) / (1 + w), 1e-300);
+    return w;
+}
+// a junction (Is, n*Vt) behind a Thevenin source: the junction voltage x solving v = x + R Is (exp(x/nvt) - 1), exactly
+inline double junction(double v, double R, double Is, double nvt) {
+    if (v <= 0) return v + R * Is * 0;   // reverse: the current is -Is, negligible against any R here
+    const double k = R * Is, w = lambertWln(std::log(k / nvt) + (v + k) / nvt);
+    return std::min(v + k - nvt * w, v);
+}
+
+// Catmull-Rom through p[-1..2] at fraction f (smooth first derivative: no kinks at the table's knots, so a small signal
+// inside the table gets no spurious harmonics)
+inline double catmull(const float* p, double f, int i, int n) {
+    const double y0 = i > 0 ? p[-1] : 2.0 * p[0] - p[1], y1 = p[0], y2 = p[1], y3 = i + 2 < n ? p[2] : 2.0 * p[1] - p[0];
+    return y1 + 0.5 * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0)));
+}
+
+// linear interpolation in a uniform table
+struct Tab1 {
+    std::vector<float> y; double x0 = 0, x1 = 1, inv = 1;
+    void init(double a, double b, int n) { x0 = a; x1 = b; inv = (n - 1) / (b - a); y.assign((size_t)n, 0.f); }
+    double xAt(int i) const { return x0 + i / inv; }
+    inline double operator()(double x) const {
+        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t; const double f = t - i;
+        return catmull(&y[(size_t)i], f, i, (int)y.size());
+    }
+    inline double slope(double x) const {
+        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t;
+        return (y[(size_t)i + 1] - y[(size_t)i]) * inv;
+    }
+};
+// bilinear table over (x, r): r is a supply rail
+struct Tab2 {
+    std::vector<float> y; double x0 = 0, x1 = 1, r0 = 0, r1 = 1, ix = 1, ir = 1; int nx = 2, nr = 2;
+    void init(double a, double b, int n, double ra, double rb, int m) { x0 = a; x1 = b; nx = n; r0 = ra; r1 = rb; nr = m; ix = (n - 1) / (b - a); ir = (m - 1) / (rb - ra); y.assign((size_t)n * m, 0.f); }
+    float& at(int i, int k) { return y[(size_t)k * nx + i]; }
+    inline double row0(double x) const {   // a table with one real row (the fixed-rail stages): no rail interpolation
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = (int)t; return catmull(&y[(size_t)i], t - i, i, nx);
+    }
+    inline double operator()(double x, double r) const {
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
+        const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
+        const float* a = &y[(size_t)k * nx + i]; const float* b = a + nx;
+        const double lo = catmull(a, f, i, nx), hi = catmull(b, f, i, nx);
+        return lo + g * (hi - lo);
+    }
+};
+
+// run f(k) for k in [0, n) on several threads (table builds: each rail row is independent)
+template <class F> inline void parallelRows(int n, F f) {
+    const int nt = std::max(1, std::min(n, (int)std::thread::hardware_concurrency()));
+    std::vector<std::thread> th; th.reserve((size_t)nt);
+    for (int t = 0; t < nt; ++t) th.emplace_back([&, t] { for (int k = t; k < n; k += nt) f(k); });
+    for (auto& x : th) x.join();
+}
+
+// drain current of a J201 with drain load rd to vdd and the source at vs, for gate voltage vg
+inline double drainCurrent(double vg, double vs, double vdd, double rd) {
+    return bisect([&](double i) { return i - J201::id(vg - vs, std::max(vdd - rd * i - vs, 0.0)); }, 0.0, std::max(vdd - vs, 0.0) / rd + 1e-12, 60);
+}
+
+// common-source stage with an unbypassed source resistor; tabulated over the gate voltage (and, if asked, the rail),
+// gate current included in the source node
+struct CSStage {
+    double rd = 68e3, rs = 4.7e3, vdd = 30, vgOn = 0;   // vgOn: gate voltage above which the junction starts to matter
+    Tab2 td, ts; double vdq = 0, vsq = 0, rout = 50e3; int nr = 1; double rlo = 0, rhi = 0;
+    void solve(double vg, double v, double& vd, double& vs) const {
+        double idd = 0;
+        // below cutoff the source sits a hair under 0 V (the gate's reverse current), so the bracket starts just below 0
+        vs = bisect([&](double s) { idd = drainCurrent(vg, s, v, rd); return s / rs - idd - J201::ig(vg - s); }, -1e-3, std::max(v, vg + 1.0), 70);
+        idd = drainCurrent(vg, vs, v, rd); vd = v - rd * idd;
+    }
+    void build(double gLo, double gHi, int n, double railLo = -1, double railHi = -1, int m = 1) {
+        rlo = railLo > 0 ? railLo : vdd; rhi = railHi > 0 ? railHi : vdd + 1; nr = m;
+        td.init(gLo, gHi, n, rlo, rhi, std::max(m, 2)); ts.init(gLo, gHi, n, rlo, rhi, std::max(m, 2));
+        parallelRows(std::max(m, 2), [&](int k) {
+            const double v = m > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd;
+            for (int i = 0; i < n; ++i) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), v, d, s); td.at(i, k) = (float)d; ts.at(i, k) = (float)s; }
+        });
+        solve(0, vdd, vdq, vsq);
+        // where the junction starts to conduct (vg - vs = 0.3 V)
+        vgOn = bisect([&](double g) { double d, s; solve(g, vdd, d, s); return (g - s) - 0.3; }, gLo, gHi, 60);
+        // rout = rd || (drain small-signal resistance with degeneration); computed from a load perturbation
+        auto vdLoaded = [&](double rload) { const double rdl = rd * rload / (rd + rload), vth = vdd * rload / (rd + rload);
+            double vs = bisect([&](double s) { const double i = bisect([&](double ii) { return ii - J201::id(-s, std::max(vth - rdl * ii - s, 0.0)); }, 0.0, std::max(vth - s, 0.0) / rdl + 1e-12, 60);
+                return s / rs - i; }, 0.0, vth, 70);
+            const double i = bisect([&](double ii) { return ii - J201::id(-vs, std::max(vth - rdl * ii - vs, 0.0)); }, 0.0, std::max(vth - vs, 0.0) / rdl + 1e-12, 60);
+            return vth - rdl * i; };
+        const double vOpen = vdLoaded(1e15), vL = vdLoaded(1e6);
+        rout = 1e6 * (vOpen / vL - 1);
+    }
+    inline void at(double vg, double rail, double& vd, double& vs) const { vd = td(vg, rail); vs = ts(vg, rail); }
+    inline double drain(double vg, double rail) const { return nr > 1 ? td(vg, rail) : td.row0(vg); }
+    // the input capacitance at the bias (gate at 0 V for the preamp stages)
+    double inputCap(double vg0) const {
+        double d0, s0, d1, s1; solve(vg0, vdd, d0, s0); solve(vg0 + 1e-3, vdd, d1, s1);
+        return J201::cin(vg0 - s0, vg0 - d0, std::abs(d1 - d0) / 1e-3, (s1 - s0) / 1e-3);
+    }
+    // a gate fed from a Thevenin source (v, r), its junction to the source clamping it exactly (bisection on the junction
+    // equation, with the source voltage from its exact solve), for building the clamp table below
+    double gateExact(double v, double r, double rail) const {
+        if (v <= vgOn) return v;
+        // f(g) = (v - g)/r - Ig(g - vs(g)) falls with g; Newton inside a shrinking bracket (vs: the exact source solve, tabulated)
+        double lo = vgOn - 1, hi = v, g = std::min(v, ts(v, rail) + 0.6);
+        if (!(g > lo && g < hi)) g = 0.5 * (lo + hi);
+        for (int it = 0; it < 60; ++it) {
+            const double vgs = g - ts(g, rail), ex = std::exp(std::min(vgs / J201::VT, 80.0));
+            const double f = (v - g) / r - J201::IS * (ex - 1);
+            if (f > 0) lo = g; else hi = g;
+            const double dts = (ts(g + 1e-5, rail) - ts(g - 1e-5, rail)) / 2e-5;   // the source follows the gate a little
+            const double df = -1 / r - J201::IS / J201::VT * ex * (1 - dts);
+            double n = g - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
+            if (std::abs(n - g) < 1e-12 || hi - lo < 1e-12) return n;
+            g = n;
+        }
+        return g;
+    }
+    // the clamped gate voltage tabulated over the source voltage (and the rail) for one source resistance: rebuilt when
+    // that resistance changes (a pot moves), read by linear interpolation every sample
+    Tab2 clampT; double clampR = -1, clampV1 = 0, clampSlope = 0;
+    void buildClamp(double r, double vmax, int n = 1201) {
+        if (r == clampR) return;
+        clampR = r; clampV1 = vmax; const int m = std::max(nr, 2);
+        clampT.init(vgOn, vmax, n, rlo, rhi, m);
+        for (int k = 0; k < m; ++k) { const double v = m > 1 && nr > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd;
+            for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, v); }
+        clampSlope = (clampT(vmax, rlo) - clampT(vmax - 1, rlo));
+    }
+    inline double gate(double v, double, double rail) const {
+        if (v <= vgOn) return v;
+        if (v < clampV1) return clampT(v, rail);
+        return clampT(clampV1, rail) + clampSlope * (v - clampV1);
+    }
+};
+
+// common-source stage with its source resistor bypassed by a capacitor: drain voltage tabulated over (vgs, vs); the
+// source voltage is the slow state
+struct CSBypassed {
+    double rd = 39e3, rs = 1.2e3, cs = 1.5e-6, vdd = 30;
+    Tab2 td; double vs = 0, vsq = 0, vdq = 0, kc = 0, rout = 39e3;
+    void build(double fs) {
+        td.init(-1.6, 0.9, 251, 0.0, 1.6, 33);
+        for (int k = 0; k < 33; ++k) for (int i = 0; i < 251; ++i) {
+            const double vgs = -1.6 + 2.5 * i / 250, s = 1.6 * k / 32;
+            td.at(i, k) = (float)(vdd - rd * drainCurrent(vgs + s, s, vdd, rd));
+        }
+        vsq = bisect([&](double s) { return s / rs - drainCurrent(0, s, vdd, rd); }, 0.0, 1.6, 80);
+        vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsq; kc = 1 / (cs * fs);
+        const double vgs = -vsq, vds = vdq - vsq, g_ds = (J201::id(vgs, vds + 0.01) - J201::id(vgs, vds - 0.01)) / 0.02;
+        rout = rd / (1 + rd * g_ds);
+    }
+    // gate fed from (v, r); returns the AC drain voltage
+    inline double tick(double v, double r) {
+        const double x = junction(v - vs, r, J201::IS, J201::VT), ig = (v - vs - x) / r;
+        const double vd = td(x, vs), idd = (vdd - vd) / rd;
+        vs += kc * (idd + ig - vs / rs);
+        return vd - vdq;
+    }
+};
+
+// source follower: source voltage tabulated over the gate voltage (gate below the source: no conduction)
+struct Follower {
+    double rs = 56e3, vdd = 30; Tab1 t; double q = 0;
+    void build(double vgq) {
+        t.init(0, vdd, 3001);
+        for (int i = 0; i < 3001; ++i) { const double g = vdd * i / 3000;
+            t.y[(size_t)i] = (float)bisect([&](double s) { return s / rs - J201::id(g - s, std::max(vdd - s, 0.0)); }, 0.0, std::max(g + 1.0, 0.5), 70); }
+        q = t(vgq);
+    }
+    inline double tick(double vg) const { return t(vg) - q; }
+};
+
+// trilinear table over (x, c, r)
+struct Tab3 {
+    std::vector<float> y; double x0, ix, c0, ic, r0, ir; int nx, nc, nr;
+    void init(double xa, double xb, int n, double ca, double cb, int m, double ra, double rb, int l) {
+        x0 = xa; nx = n; ix = (n - 1) / (xb - xa); c0 = ca; nc = m; ic = (m - 1) / (cb - ca); r0 = ra; nr = l; ir = (l - 1) / (rb - ra);
+        y.assign((size_t)n * m * l, 0.f);
+    }
+    float& at(int i, int j, int k) { return y[((size_t)k * nc + j) * nx + i]; }
+    inline double operator()(double x, double c, double r) const {
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
+        const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
+        auto plane = [&](int kk) {
+            const float* a = &y[((size_t)kk * nc + j) * nx + i]; const float* b = a + nx;
+            const double lo = catmull(a, f, i, nx), hi = catmull(b, f, i, nx); return lo + g * (hi - lo); };
+        const double p0 = plane(k), p1 = plane(k + 1); return p0 + h * (p1 - p0);
+    }
+};
+
+// self-biased differential pair (the phase inverter): drains rda / rdb to the rail, sources joined through rb to the
+// junction J, rt from J to ground; both gates leak to J through 1M (so at rest they sit at J) and are driven, AC, from
+// ground-referenced sources: gate 1 by the signal, gate 2 by the feedback. Tabulated over the gates' difference u, the
+// feedback gate's own swing c, and the rail; outputs are the drains' swings around their bias at that rail.
+struct DiffPair {
+    double rda = 82e3, rdb = 82e3, rb = 1000, rt = 4.7e3;
+    Tab3 ta, tb, tg; Tab1 qa, qb, qj; double rail0 = 33, uOn = 0;   // uOn: below this gate-1 swing its junction current is nil
+    // gates at absolute voltages g1, g2: drain voltages and gate 1's junction current
+    void solve(double g1, double g2, double v, double& oa, double& ob, double& ig1) const {
+        double ia = 0, ib = 0;
+        const double vs = bisect([&](double s) {
+            ia = drainCurrent(g1, s, v, rda); ib = drainCurrent(g2, s, v, rdb);
+            return (ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s)) * (rt + rb) - s; }, 0.0, v, 56);
+        ia = drainCurrent(g1, vs, v, rda); ib = drainCurrent(g2, vs, v, rdb);
+        oa = v - ia * rda; ob = v - ib * rdb; ig1 = J201::ig(g1 - vs);
+    }
+    // small-signal at the nominal rail: how far the junction follows gate 1 (kj), drain A's gain from gate 1 (av),
+    // the source node's follow (as), and the bias voltages that set gate 1's junction capacitances
+    double kj = 0, av = 0, as = 0, vgs0 = 0, vgd0 = 0;
+    void smallSignal(double v) {
+        const double j0 = junction0(v); double a0, b0, g, a1, b1;
+        auto vsOf = [&](double g1) { double ia, ib; return bisect([&](double s) { ia = drainCurrent(g1, s, v, rda); ib = drainCurrent(j0, s, v, rdb);
+            return (ia + ib + J201::ig(g1 - s) + J201::ig(j0 - s)) * (rt + rb) - s; }, 0.0, v, 70); };
+        const double d = 1e-3, s0 = vsOf(j0), s1 = vsOf(j0 + d);
+        solve(j0, j0, v, a0, b0, g); solve(j0 + d, j0, v, a1, b1, g);
+        kj = (s1 - s0) / d * rt / (rt + rb); as = (s1 - s0) / d; av = std::abs(a1 - a0) / d;
+        vgs0 = j0 - s0; vgd0 = j0 - a0;
+    }
+    double junction0(double v) const {   // the junction at rest, with both gates at it
+        return bisect([&](double j) { double a, b, g; const double s = j * (rt + rb) / rt;
+            const double ia = drainCurrent(j, s, v, rda), ib = drainCurrent(j, s, v, rdb); (void)a; (void)b; (void)g;
+            return (ia + ib) * rt - j; }, 0.0, v * rt / (rt + rb), 70);
+    }
+    void build(double railLo, double railHi, int m, double nominal) {
+        rail0 = nominal; smallSignal(nominal);
+        const int NU = 241, NC = 17;
+        ta.init(-14, 14, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta;
+        qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
+        parallelRows(m * NC, [&](int row) {
+            const int k = row / NC, jc = row % NC;
+            const double v = railLo + (railHi - railLo) * k / (m - 1), j0 = junction0(v);
+            double a0, b0, g0; solve(j0, j0, v, a0, b0, g0);
+            if (jc == 0) { qa.y[(size_t)k] = (float)a0; qb.y[(size_t)k] = (float)b0; qj.y[(size_t)k] = (float)j0; }
+            for (int i = 0; i < NU; ++i) {
+                const double u = -14 + 28.0 * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
+                double a, b, g; solve(j0 + c + u, j0 + c, v, a, b, g);
+                ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
+            }
+        });
+        // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
+        uOn = 14;
+        for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
+            if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -4 + 8.0 * jc / (NC - 1) + (-14 + 28.0 * i / (NU - 1))); break; }
+        uOn -= 0.25;
+    }
+    // g1, g2: the gates' AC swings (signal, feedback); AC outputs
+    inline void tick(double g1, double g2, double rail, double& oa, double& ob) const { oa = ta(g1 - g2, g2, rail); ob = tb(g1 - g2, g2, rail); }
+    // gate 1 behind a Thevenin source (v0, r), with gate 2 at g2: the voltage that balances gate 1's junction current
+    inline double gate(double v0, double r, double g2, double rail) const {
+        if (v0 < uOn) return v0;
+        auto ig = [&](double g) { return tg(g - g2, g2, rail); };
+        if (ig(v0) * r < 1e-6) return v0;
+        double lo = v0 - 2, hi = v0, g = v0;
+        while (ig(lo) * r > v0 - lo) lo -= 2;
+        for (int it = 0; it < 50; ++it) {
+            const double f = (v0 - g) / r - ig(g); if (f > 0) lo = g; else hi = g;
+            const double df = -1 / r - (ig(g + 1e-4) - ig(g - 1e-4)) / 2e-4;
+            double n = g - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
+            if (std::abs(n - g) < 1e-10) return n;
+            g = n;
+        }
+        return g;
+    }
+};
+
+// a gate fed through a coupling capacitor and a series resistor, with a leak to a bias voltage; the stage's
+// junction clamps it exactly (blocking, as in a valve power stage)
+struct CoupledGate {
+    double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, h = 0, vc = 0, ic = 0;
+    void build(double fs) { h = 1 / (2 * c * fs); }
+    double rth() const { const double req = rsrc + h; return req * rg / (req + rg); }
+    void reset() { vc = ic = 0; }
+    inline double tick(double vsrc, const CSStage& st, double rail) {   // st must have its clamp built for rth()
+        const double veq = vsrc - vc - h * ic, req = rsrc + h;
+        // open-circuit gate (no junction current): leak divider to the bias
+        const double vth = (veq * rg + vb * req) / (req + rg), rth = req * rg / (req + rg);
+        const double g = st.gate(vth, rth, rail);
+        const double i = (veq - g) / req;
+        vc += h * (i + ic); ic = i;
+        return g;
+    }
+};
+
+} // namespace jk
