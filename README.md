@@ -24,7 +24,7 @@ Or with [Homebrew](https://brew.sh) on a Mac: `brew trust clayshentrup/tap`, the
 | Master | 1M log into a long-tailed-pair phase inverter (82k / 100k, 470 Ω + 10k) |
 | Power | two EL34s, −44 V fixed bias, 3.4k primary, about 485 V. **Sag** puts 20 Ω to 1.2 kΩ in the supply; the phase inverter's and preamp's supplies hang off B+ through RC filters (about 80 ms and 160 ms), so a hard chord pulls the whole amp down a moment later and it swells back |
 | Feedback | from the 8 Ω tap to the phase inverter, 150k at full; **Presence** (5k + 0.1 µF) lets the top end out of it. At **Feedback** 0 the EL34s drive the speaker through their own plate resistance, so its impedance peak blooms like a no-feedback British combo |
-| Speaker | a 4x12 with Greenback-type speakers: voice-coil impedance in circuit, then the cabinet and mic fitted to captures of real Marshall-family amps (0.9 dB rms) |
+| Speaker | a 4x12: voice-coil impedance in circuit, then the cabinet and mic fitted, with the tone controls at noon, to captures of a 100 W Super Bass (Page's studio amp from *Led Zeppelin II* on) and a JCM800 2203 (Gossard's around *Ten*), 1.0 dB rms against their average |
 | Echo, Reverb | after the speaker: a tape-style echo (60 ms to 1 s, filtered repeats, a little wow) and a plate. Each is one knob that raises level and length together |
 
 Every 12AX7 is solved from Norman Koren's model and every EL34 from Koren's pentode model, with grid conduction, bias shift and blocking at the coupling capacitors. The amp runs at 8x oversampling and is one header, [`source/dsp/Hanwell.h`](source/dsp/Hanwell.h).

@@ -375,11 +375,12 @@ private:
         gOut = std::pow(10.0, p.trimDb / 20) * kOut;
     }
 
-    double kOut = 0.0027;   // about -18 LUFS for a guitar DI at gain 4, master 5
-    // 4x12 with Greenback-type speakers and a close mic, fitted (least squares, 1/6 octave, 90 Hz - 9 kHz) to captures of a
-    // JTM45, a Plexi and a Friedman BE-100 (two settings) playing the same guitar: 0.9 dB rms against their average.
+    double kOut = 0.008116;   // about -18 LUFS for a guitar DI at gain 4, master 5
+    // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon) to captures of the two amps
+    // Clay aimed Hanwell at: a 100 W Super Bass (two settings; Page's studio amp from Led Zeppelin II on) and a JCM800 2203
+    // (two settings; Gossard's around Ten), all playing the same guitar: 1.0 dB rms against their average.
     // HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
-    static constexpr double kCab[18] = {181.2779, 0.8125, 122.1849, 15.7850, 0.9120, 700.2648, 3.7494, 4.0000, 5533.9110, 5.7856, 4.8434, 1023.0421, -5.2487, 6.0000, 2564.5720, 1.0098, 4331.2219, 2.5000};
+    static constexpr double kCab[18] = {113.5481, 2.0000, 537.1525, -6.9746, 4.0000, 1543.3169, -7.7504, 1.2470, 4992.3845, -9.2158, 5.0000, 987.2822, -9.0737, 3.5291, 1941.5132, 0.9429, 5147.1839, 2.5000};
     void setCab() {
         const double* c = kCab;
         cab0.hp2(c[0], c[1], FSI); cab1.peak(c[2], c[3], c[4], FSI); cab2.peak(c[5], c[6], c[7], FSI);
