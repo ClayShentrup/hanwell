@@ -33,9 +33,9 @@ D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=
 #     back through SAG_TAU_R (the rectifier refilling it); limited to SAG_DMAX by the servo's range; the pass devices drop
 #     at least their on-resistance SAG_RON times the current;
 #   so with Sag up the rails behave like a supply of up to SAG_REFF source resistance: they sit lower while the power
-#     section is worked (and the JFET rail, fed from the + rail, follows), the amp breaks up earlier, and steady playing
-#     comes out about 2 dB quieter at Sag 10.
-D.update(SAG_RSENSE=0.1, SAG_REFF=1.4, SAG_TAU_A=0.002, SAG_TAU_R=0.1, SAG_DMAX=12.0, SAG_RON=0.044)
+#     section is worked (and the JFET rail, fed from the + rail, follows), the amp breaks up earlier and harder, the
+#     notes hang on longer, and steady playing browns out by about 3 dB at Sag 5 and 6 dB at Sag 10.
+D.update(SAG_RSENSE=0.1, SAG_REFF=3.5, SAG_TAU_A=0.002, SAG_TAU_R=0.1, SAG_DMAX=14.0, SAG_RON=0.044)
 # input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
 D.update(RIN1=820e3, RIN2=120e3)
 # V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)

@@ -416,7 +416,16 @@ private:
         const double vth = GV * c.ampLP.process(vda - vdb);
         const double yTry = c.spk.D * vth + dotC(c.spk);
         const double lim = yTry >= 0 ? Bop - AMP_DROP : -(Bon - AMP_DROP);
-        if ((yTry >= 0 && yTry > lim) || (yTry < 0 && yTry < lim)) {
+        // with the Sag pass devices in, the rail moves with the current, and the output stage saturates where its linear
+        // output would pass what the saturated stage (the rail behind R_SAT) gives the speaker: the lesser of the two, so the
+        // speaker voltage is continuous across the switch (a switch at the rail itself jumps by R_SAT times the current, which
+        // a moving rail crosses often enough to let rounding grow to -80 dB). At Sag 0 the 1.2 switch, so the amp is 1.2's.
+        bool sat;
+        if (sagR > 0) {
+            sat = false;
+            if (std::abs(yTry) > std::abs(lim) - 2) { const double ySat = c.spkSat.D * lim + dotC(c.spkSat); sat = yTry >= 0 ? yTry > ySat : yTry < ySat; }
+        } else sat = (yTry >= 0 && yTry > lim) || (yTry < 0 && yTry < lim);
+        if (sat) {
             const double amp = lim + 0 * yTry; y = c.spkSat.process(amp); copyState(c.spkSat, c.spk);
             c.iout = (amp - y) * (1 / R_SAT);
         } else {
@@ -555,7 +564,8 @@ private:
             if (fxOn) { *pc = sCpl; *pg = sGnd; *sc = sCpl; *sg = sGnd * C_SEND / piC; }
             else { *sc = *pc; *sg = *pg; }
         }
-        sagR = p.sag >= 0.05 ? clampd(p.sag / 10, 0, 1) * SAG_REFF : 0.0;   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
+        sagR = p.sag >= 0.05 ? clampd(p.sag / 10, 0, 1) * SAG_REFF : 0.0;
+        pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
         fbAmt = taperA(clampd(p.feedback / 10, 0, 1));   // the 100k audio-taper Feedback pot, a divider from node F
         const double pr = clampd(p.presence / 10, 0, 1), rp = R_PRESPOT * (1 - pr), rpres = rp * R_PRESPAR / (rp + R_PRESPAR) + R_PRESMIN;
         for (auto& c : ch) {

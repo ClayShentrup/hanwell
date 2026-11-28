@@ -37,7 +37,7 @@ export const amp = {
     { key: 'master', cli: 'master', label: 'master', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: 'Master: a 100k log pot after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Push it for power-amp compression and sag.' },
     { key: 'sag', cli: 'sag', label: 'sag', min: 0, max: 10, step: 0.1, def: 2, fmt: one,
-      help: "Sag: the supply's give. At 0 the power amp's rails are stiff; turned up, they droop with the load like a valve rectifier's: earlier breakup when you dig in, dirtier soft picking, a spongier feel, and steady playing up to 2 dB quieter, with no swell. Strongest with Master up." },
+      help: "Sag: the supply's give. At 0 the power amp's rails are stiff; turned up, they droop with the load like a valve rectifier's: earlier breakup when you dig in, dirtier soft picking, a spongier feel, longer notes and some brown-out, with no swell. Strongest with Master up." },
     { key: 'feedback', cli: 'feedback', label: 'feedback', min: 0, max: 10, step: 0.1, def: 5, fmt: v => (v < 0.2 ? 'none' : one(v)),
       help: 'Feedback: a 100k pot sets how much of the speaker signal (through 1.5M) returns to the phase inverter. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks.' },
     { key: 'bright', cli: 'bright', label: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,

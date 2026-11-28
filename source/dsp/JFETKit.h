@@ -139,7 +139,11 @@ inline double drainCurrent(double vg, double vs, double vdd, double rd) {
 // common-source stage with an unbypassed source resistor; tabulated over the gate voltage (and, if asked, the rail),
 // gate current included in the source node
 struct CSStage {
-    double rd = 68e3, rs = 4.7e3, vdd = 30, vgOn = 0;   // vgOn: gate voltage above which the junction starts to matter
+    double rd = 68e3, rs = 4.7e3, vdd = 30, vgOn = 0;   // vgOn: gate voltage above which the junction starts to matter (at vdd)
+    // Below vgOn the plain gate() takes the gate as not conducting, which holds at the nominal rail. With lowOn (the Sag pass
+    // devices in, so the rail can sit well below nominal) the per-rail-row thresholds onRow and the table lowT (the junction's
+    // drop between vgMin and vgOn, for the clamp's source resistance) cover the starved stage; at Sag 0 it stays off.
+    std::vector<double> onRow; double onIr = 0, vgMin = 0; Tab2 lowT; bool lowOn = false;
     Tab2 td, ts; double vdq = 0, vsq = 0, rout = 50e3; int nr = 1; double rlo = 0, rhi = 0;
     void solve(double vg, double v, double& vd, double& vs) const {
         double idd = 0;
@@ -162,6 +166,15 @@ struct CSStage {
         solve(0, vdd, vdq, vsq);
         // where the junction starts to conduct (vg - vs = 0.3 V)
         vgOn = bisect([&](double g) { double d, s; solve(g, vdd, d, s); return (g - s) - 0.3; }, gLo, gHi, 60);
+        // on a stage tabulated over its rail, the same per rail row: a starved stage draws less current, so its source sits
+        // lower and its gate conducts sooner (below vgOn); see lowOn
+        onRow.clear(); vgMin = vgOn;
+        if (m > 1) {
+            std::vector<double> row((size_t)m);
+            for (int k = 0; k < m; ++k) { const double v = rlo + (rhi - rlo) * k / (m - 1); row[(size_t)k] = bisect([&](double g) { double d, s; solve(g, v, d, s); return (g - s) - 0.3; }, gLo, gHi, 60); }
+            for (int k = 0; k + 1 < m; ++k) onRow.push_back(std::min(row[(size_t)k], row[(size_t)k + 1]));
+            onRow.push_back(onRow.back()); for (double v : row) vgMin = std::min(vgMin, v); onIr = (m - 1) / (rhi - rlo);
+        }
         // rout = rd || (drain small-signal resistance with degeneration); computed from a load perturbation
         auto vdLoaded = [&](double rload) { const double rdl = rd * rload / (rd + rload), vth = vdd * rload / (rd + rload);
             double vs = bisect([&](double s) { const double i = bisect([&](double ii) { return ii - J201::id(-s, std::max(vth - rdl * ii - s, 0.0)); }, 0.0, std::max(vth - s, 0.0) / rdl + 1e-12, 60);
@@ -180,10 +193,10 @@ struct CSStage {
     }
     // a gate fed from a Thevenin source (v, r), its junction to the source clamping it exactly (bisection on the junction
     // equation, with the source voltage from its exact solve), for building the clamp table below
-    double gateExact(double v, double r, double rail) const {
-        if (v <= vgOn) return v;
+    double gateExact(double v, double r, double rail) const { return v <= vgOn ? v : gateSolve(v, r, rail, vgOn - 1); }
+    double gateSolve(double v, double r, double rail, double lo0) const {
         // f(g) = (v - g)/r - Ig(g - vs(g)) falls with g; Newton inside a shrinking bracket (vs: the exact source solve, tabulated)
-        double lo = vgOn - 1, hi = v, g = std::min(v, ts(v, rail) + 0.6);
+        double lo = lo0, hi = v, g = std::min(v, ts(v, rail) + 0.6);
         if (!(g > lo && g < hi)) g = 0.5 * (lo + hi);
         // converged only when the KVL residual (in volts) is nil or the bracket has closed: a Newton step can be tiny far
         // from the root where the junction's slope is huge, so a step that does not halve the residual is a bisection
@@ -212,9 +225,18 @@ struct CSStage {
             for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, v); }
         clampT.finalize();
         clampSlope = (clampT(vmax, rlo) - clampT(vmax - 1, rlo));
+        if (!onRow.empty() && vgMin < vgOn) {   // the starved-stage extension: the junction's drop between vgMin and vgOn
+            const int nl = 241; lowT.init(vgMin, vgOn, nl, rlo, rhi, m);
+            for (int k = 0; k < m; ++k) { const double v = rlo + (rhi - rlo) * k / (m - 1);
+                for (int i = 0; i < nl; ++i) { const double s0 = vgMin + (vgOn - vgMin) * i / (nl - 1); lowT.at(i, k) = (float)(s0 - gateSolve(s0, r, v, vgMin - 1)); } }
+            lowT.finalize();
+        }
     }
     inline double gate(double v, double, double rail) const {
-        if (v <= vgOn) return v;
+        if (v <= vgOn) {
+            if (!lowOn || onRow.empty() || v <= onRow[(size_t)clampd((rail - rlo) * onIr, 0.0, (double)onRow.size() - 1.001)]) return v;
+            return v - lowT(v, rail);
+        }
         if (v < clampV1) return clampT(v, rail);
         return clampT(clampV1, rail) + clampSlope * (v - clampV1);
     }

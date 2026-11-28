@@ -85,7 +85,8 @@
      "master": 8,
      "feedback": 3
     }
-   ]
+   ],
+   "max_level_drop_db": 6.5
   }
  },
  "pump_grid": {
