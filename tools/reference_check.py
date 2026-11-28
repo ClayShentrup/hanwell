@@ -99,6 +99,21 @@ def bands(y):
     return np.array(out).T   # [channel][band]
 
 
+def residuals(y, r):
+    """the waveform residual (dB re the reference), raw and after the best constant delay (to a hundredth of a sample:
+    a filter whose phase leads or lags uniformly shows up here as a residual it does not really have)"""
+    raw = float(10 * np.log10(((y - r) ** 2).sum() / ((r ** 2).sum() + 1e-30) + 1e-30))
+    n = 1 << int(np.ceil(np.log2(len(y)))); Y = np.fft.rfft(y, n, axis=0); R = np.fft.rfft(r, n, axis=0); w = np.fft.rfftfreq(n) * 2 * np.pi
+    xc = np.fft.irfft((Y * np.conj(R)).sum(1), n); lags = np.r_[0:17, -16:0]; k = lags[np.argmax(xc[lags])]
+    # |Y e^{iwd} - R|^2 summed over bins (Parseval, rfft weights): only the cross spectrum depends on d
+    wt = np.full(len(w), 2.0); wt[0] = 1; wt[-1] = 1
+    C = (Y * np.conj(R)).sum(1) * wt; P = ((np.abs(Y) ** 2 + np.abs(R) ** 2).sum(1) * wt).sum(); Er = (r ** 2).sum()
+    E = lambda d: (P - 2 * np.real((C * np.exp(1j * w * d)).sum())) / n
+    best = raw
+    for d in k + np.arange(-1, 1.0001, 0.01): best = min(best, float(10 * np.log10(max(E(d), 0) / (Er + 1e-30) + 1e-30)))
+    return raw, best
+
+
 def alias_exact(y, f):
     """share of a steady tone's output that is not at a harmonic of f: a 1 s rectangular window on an integer-Hz tone puts
     every harmonic and every alias exactly on a bin, so nothing leaks and nothing hides"""
@@ -120,7 +135,7 @@ def measure(render, pool, ref_render=None):
         y = render(sig[j[0]], SETTINGS[j[1]])
         m = {"bands": np.round(bands(y), 4).tolist(), "lufs": round(float(meter.integrated_loudness(y)), 4)}
         if ref_render:   # the waveform against the reference engine's, for information
-            r = ref_render(sig[j[0]], SETTINGS[j[1]]); m["residual"] = float(10 * np.log10(((y - r) ** 2).sum() / ((r ** 2).sum() + 1e-30) + 1e-30))
+            r = ref_render(sig[j[0]], SETTINGS[j[1]]); m["residual"], m["aligned"] = residuals(y, r)
         return j, m
     tone = {}
     for j, m in pool.map(one, jobs):
@@ -139,7 +154,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cli", required=True); ap.add_argument("--ref-cli")
     ap.add_argument("--write", action="store_true"); ap.add_argument("--tight", action="store_true")
     ap.add_argument("--quick", action="store_true", help="amp_sanity's quick sweep"); ap.add_argument("--no-sanity", action="store_true")
-    ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     a = ap.parse_args(); t0 = time.time()
     with ThreadPoolExecutor(a.jobs) as pool:
         tone, al = measure(Renderer(a.cli), pool, Renderer(a.ref_cli) if a.ref_cli else None)
@@ -152,7 +167,7 @@ def main():
             print(f"wrote tests/reference/reference.json ({sum(len(v) for v in tone.values())} renders, {time.time() - t0:.0f} s)"); return 0
         ref = json.load(open(os.path.join(REF, "reference.json"))); tol = TIGHT if a.tight else TOL
         if ref["settings"] != SETTINGS or ref["defaults"] != DEFAULTS: print("FAIL the settings differ from the ones the reference was rendered at"); return 1
-        res = {(s, n): tone[s][n]["residual"] for s in tone for n in tone[s] if "residual" in tone[s][n]}
+        res = {(s, n): (tone[s][n]["residual"], tone[s][n]["aligned"]) for s in tone for n in tone[s] if "residual" in tone[s][n]}
         sanity = None
         if not a.no_sanity:
             spec = json.load(open(os.path.join(ROOT, "tests", "sanity", "hanwell.json"))); amp = amp_sanity.Amp(spec, a.cli); R = amp_sanity.Report()
@@ -167,9 +182,9 @@ def main():
             db = np.abs(np.array(m["bands"]) - np.array(r["bands"])); i = np.unravel_index(np.argmax(db), db.shape)
             dl = abs(m["lufs"] - r["lufs"]); ok = db.max() <= tol["band_db"] and dl <= tol["lufs"]; fails += not ok
             worst_b = max(worst_b, db.max()); worst_l = max(worst_l, dl)
-            extra = f", residual {res[(s, n)]:.1f} dB" if (s, n) in res else ""
+            extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
             line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {m['lufs'] - r['lufs']:+.3f} LU{extra}"
-            print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": m["lufs"] - r["lufs"], "residual_db": res.get((s, n))})
+            print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": m["lufs"] - r["lufs"], "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
     print(f"\naliasing (limit {tol['alias_limit_db']} dB, at most {tol['alias_rise_db']} dB above the reference; exact measure and amp_sanity's)")
     for n in ref["alias"]:
         for f in ref["alias"][n]:
@@ -180,7 +195,10 @@ def main():
             print(f"  {'PASS' if ok else 'FAIL'}  {n}, {f} Hz: exact {m['exact']:.1f} dB (ref {r['exact']:.1f}), amp_sanity {m['sanity']:.1f} dB (ref {r['sanity']:.1f})")
             rows.append({"alias": n, "f": f, "ok": bool(ok), "exact": m["exact"], "sanity": m["sanity"], "ref_exact": r["exact"], "ref_sanity": r["sanity"]})
     if sanity is not None: fails += sanity.fails; print(f"\namp_sanity touch and sweep: {sanity.fails} FAIL")
-    if res: v = list(res.values()); print(f"waveform residual vs the reference engine: median {np.median(v):.1f} dB, worst {max(v):.1f} dB (information)")
+    if res:
+        v = np.array(list(res.values()))
+        print(f"waveform residual vs the reference engine (information): median {np.median(v[:, 0]):.1f} dB, worst {v[:, 0].max():.1f} dB; "
+              f"time-aligned median {np.median(v[:, 1]):.1f} dB, worst {v[:, 1].max():.1f} dB")
     print(f"\nworst band {worst_b:.3f} dB, worst loudness {worst_l:.3f} LU; {fails} failed; {time.time() - t0:.0f} s")
     if a.json: json.dump({"tolerances": tol, "fails": fails, "rows": rows}, open(a.json, "w"), indent=1)
     return min(fails, 100)
