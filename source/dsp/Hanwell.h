@@ -107,7 +107,7 @@ struct Clamp {
 struct WTable {
     static constexpr double LO = -14, HI = 620;
     Tab1 t;
-    WTable() { t.init(LO, HI, (int)((HI - LO) * 8) + 1); for (int i = 0; i < (int)t.y.size(); ++i) t.y[(size_t)i] = (float)lambertWln(t.xAt(i)); }
+    WTable() { t.init(LO, HI, (int)((HI - LO) * 8) + 1); for (int i = 0; i < (int)t.y.size(); ++i) t.y[(size_t)i] = (float)lambertWln(t.xAt(i)); t.finalize(); }
     inline double operator()(double lnz) const {
         if (lnz < LO) { const double z = std::exp(lnz); return z * (1 - z); }   // W(z) = z - z^2 + ..., z < 1e-6
         if (lnz > HI) return lambertWln(lnz);
@@ -209,7 +209,14 @@ class Engine {
 public:
     void prepare(double sampleRate) {
         using namespace hwc;
-        fs = sampleRate; FSI = fs * OS;
+        fs = sampleRate;
+        // the oversampled rate the solvers and the aliasing budget were set at is HW_OS x 44.1/48 kHz; a host running at
+        // 88.2/96 kHz or 176.4/192 kHz reaches it with a half or a quarter of the factor (the reference: HW_OS at every rate)
+        OS = HW_OS;
+#if !HW_REFERENCE
+        while (OS > 1 && fs * OS > 1.5 * HW_OS * 48000) OS /= 2;
+#endif
+        FSI = fs * OS;
         { const double dt = 1 / FSI; kRes = dt / CRES; kSense = dt / SAG_TAU; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; }
         aaup.set(19000, FSI); aadn.set(19000, FSI); fxDn.set(19000, FSI);
         for (auto& c : ch) { c.up.set(19000, FSI); c.dn.set(19000, FSI); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->build(FSI); } }
@@ -249,7 +256,7 @@ public:
 
     // mono in, stereo out: the preamp, the effects loop, then one power section per speaker
     inline void tick(double x, double& oL, double& oR) {
-        double m[OS]; preamp(x, m);
+        double m[HW_OS]; preamp(x, m);
         if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
             double y0 = 0;
             for (int k = 0; k < OS; ++k) { const double pw_ = power(ch[0], m[k]); double y; { HW_PROF(DN); y = ch[0].dn.process(pw_); } { HW_PROF(SUPPLY); supply(ch[0], ch[0]); } if (k == 0) y0 = y; }
@@ -270,7 +277,7 @@ public:
     int echoCap() const { return (int)(1.0 * fs); }
 
 private:
-    static constexpr int OS = HW_OS;
+    int OS = HW_OS;   // the oversampling factor at this sample rate (prepare)
 
     // the preamp, OS samples at the oversampled rate: the Master's wiper (loop out: the phase inverter's gate 1; loop in: the send)
     inline void preamp(double x, double* m) {

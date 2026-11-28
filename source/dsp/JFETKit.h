@@ -61,14 +61,30 @@ inline double catmull(const float* p, double f, int i, int n) {
     return y1 + 0.5 * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0)));
 }
 
+// The same Catmull-Rom cubic, its coefficients worked out once per cell of a table (after the table is filled:
+// finalize()) and kept as floats beside it: y = c0 + f (c1 + f (c2 + f c3)), c0 the point itself. Reading it is one
+// 16-byte load and three multiply-adds instead of four loads, the edge tests and the combination of the four points.
+// The coefficients are rounded to float as the points are (about 1e-7 of each), so the cubic is the same to that.
+inline void cubicCell(const float* p, int i, int n, float* c) {
+    const double y0 = i > 0 ? p[-1] : 2.0 * p[0] - p[1], y1 = p[0], y2 = p[1], y3 = i + 2 < n ? p[2] : 2.0 * p[1] - p[0];
+    c[0] = p[0]; c[1] = (float)(0.5 * (y2 - y0)); c[2] = (float)(0.5 * (2 * y0 - 5 * y1 + 4 * y2 - y3)); c[3] = (float)(0.5 * (3 * (y1 - y2) + y3 - y0));
+}
+inline void cubicRows(const std::vector<float>& y, int nx, std::vector<float>& c) {   // rows of nx points, one cell per point (the last one unused)
+    c.assign(y.size() * 4, 0.f);
+    for (size_t r = 0; r < y.size() / (size_t)nx; ++r) for (int i = 0; i + 1 < nx; ++i) cubicCell(&y[r * nx + (size_t)i], i, nx, &c[(r * nx + (size_t)i) * 4]);
+}
+inline double cubicAt(const float* c, double f) { return c[0] + f * (c[1] + f * (c[2] + f * (double)c[3])); }
+inline double cubicSlope(const float* c, double f) { return c[1] + f * (2.0 * c[2] + 3.0 * f * c[3]); }   // per unit of f
+
 // linear interpolation in a uniform table
 struct Tab1 {
-    std::vector<float> y; double x0 = 0, x1 = 1, inv = 1;
+    std::vector<float> y, c; double x0 = 0, x1 = 1, inv = 1;
     void init(double a, double b, int n) { x0 = a; x1 = b; inv = (n - 1) / (b - a); y.assign((size_t)n, 0.f); }
+    void finalize() { cubicRows(y, (int)y.size(), c); }
     double xAt(int i) const { return x0 + i / inv; }
     inline double operator()(double x) const {
-        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t; const double f = t - i;
-        return catmull(&y[(size_t)i], f, i, (int)y.size());
+        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t;
+        return cubicAt(&c[(size_t)i * 4], t - i);
     }
     inline double slope(double x) const {
         const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t;
@@ -77,24 +93,25 @@ struct Tab1 {
 };
 // bilinear table over (x, r): r is a supply rail
 struct Tab2 {
-    std::vector<float> y; double x0 = 0, x1 = 1, r0 = 0, r1 = 1, ix = 1, ir = 1; int nx = 2, nr = 2;
+    std::vector<float> y, c; double x0 = 0, x1 = 1, r0 = 0, r1 = 1, ix = 1, ir = 1; int nx = 2, nr = 2;
     void init(double a, double b, int n, double ra, double rb, int m) { x0 = a; x1 = b; nx = n; r0 = ra; r1 = rb; nr = m; ix = (n - 1) / (b - a); ir = (m - 1) / (rb - ra); y.assign((size_t)n * m, 0.f); }
+    void finalize() { cubicRows(y, nx, c); }
     float& at(int i, int k) { return y[(size_t)k * nx + i]; }
     inline double row0(double x) const {   // a table with one real row (the fixed-rail stages): no rail interpolation
-        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = (int)t; return catmull(&y[(size_t)i], t - i, i, nx);
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = (int)t; return cubicAt(&c[(size_t)i * 4], t - i);
     }
     inline double operator()(double x, double r) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
-        const float* a = &y[(size_t)k * nx + i]; const float* b = a + nx;
-        const double lo = catmull(a, f, i, nx), hi = catmull(b, f, i, nx);
+        const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
+        const double lo = cubicAt(a, f), hi = cubicAt(b, f);
         return lo + g * (hi - lo);
     }
     // cubic along both axes (Catmull-Rom along x in four rows, then across them)
     inline double bicubic(double x, double r) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
-        auto row = [&](int kk) { return catmull(&y[(size_t)kk * nx + i], f, i, nx); };
+        auto row = [&](int kk) { return cubicAt(&c[((size_t)kk * nx + i) * 4], f); };
         const double y1 = row(k), y2 = row(k + 1);
         const double y0 = k > 0 ? row(k - 1) : 2 * y1 - y2, y3 = k + 2 < nr ? row(k + 2) : 2 * y2 - y1;
         return y1 + 0.5 * g * (y2 - y0 + g * (2 * y0 - 5 * y1 + 4 * y2 - y3 + g * (3 * (y1 - y2) + y3 - y0)));
@@ -141,6 +158,7 @@ struct CSStage {
             parallelRows(16, [&](int t) { for (int i = t; i < n; i += 16) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), vdd, d, s); td.at(i, 0) = (float)d; ts.at(i, 0) = (float)s; } });
             for (int i = 0; i < n; ++i) { td.at(i, 1) = td.at(i, 0); ts.at(i, 1) = ts.at(i, 0); }
         }
+        td.finalize(); ts.finalize();
         solve(0, vdd, vdq, vsq);
         // where the junction starts to conduct (vg - vs = 0.3 V)
         vgOn = bisect([&](double g) { double d, s; solve(g, vdd, d, s); return (g - s) - 0.3; }, gLo, gHi, 60);
@@ -192,6 +210,7 @@ struct CSStage {
         clampT.init(vgOn, vmax, n, rlo, rhi, m);
         for (int k = 0; k < m; ++k) { const double v = m > 1 && nr > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd;
             for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, v); }
+        clampT.finalize();
         clampSlope = (clampT(vmax, rlo) - clampT(vmax - 1, rlo));
     }
     inline double gate(double v, double, double rail) const {
@@ -208,6 +227,7 @@ struct CSStage {
             const double r = std::exp(clampT.r0 + k / clampT.ir);
             for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, vdd);
         });
+        clampT.finalize();
     }
     inline double gateU(double v, double u) const {
         if (v <= vgOn) return v;
@@ -227,6 +247,7 @@ struct CSBypassed {
             const double vgs = -1.6 + 2.5 * i / 250, s = 1.6 * k / 32;
             td.at(i, k) = (float)(vdd - rd * drainCurrent(vgs + s, s, vdd, rd));
         }
+        td.finalize();
         vsq = bisect([&](double s) { return s / rs - drainCurrent(0, s, vdd, rd); }, 0.0, 1.6, 80);
         vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsq; kc = 1 / (cs * fs); grd = 1 / rd; grs = 1 / rs;
         const double vgs = -vsq, vds = vdq - vsq, g_ds = (J201::id(vgs, vds + 0.01) - J201::id(vgs, vds - 0.01)) / 0.02;
@@ -248,6 +269,7 @@ struct Follower {
         t.init(0, vdd, 3001);
         for (int i = 0; i < 3001; ++i) { const double g = vdd * i / 3000;
             t.y[(size_t)i] = (float)bisect([&](double s) { return s / rs - J201::id(g - s, std::max(vdd - s, 0.0)); }, 0.0, std::max(g + 1.0, 0.5), 70); }
+        t.finalize();
         q = t(vgq);
     }
     inline double tick(double vg) const { return t(vg) - q; }
@@ -255,7 +277,8 @@ struct Follower {
 
 // trilinear table over (x, c, r)
 struct Tab3 {
-    std::vector<float> y; double x0, ix, c0, ic, r0, ir; int nx, nc, nr;
+    std::vector<float> y, cf; double x0, ix, c0, ic, r0, ir; int nx, nc, nr;
+    void finalize() { cubicRows(y, nx, cf); }
     void init(double xa, double xb, int n, double ca, double cb, int m, double ra, double rb, int l) {
         x0 = xa; nx = n; ix = (n - 1) / (xb - xa); c0 = ca; nc = m; ic = (m - 1) / (cb - ca); r0 = ra; nr = l; ir = (l - 1) / (rb - ra);
         y.assign((size_t)n * m * l, 0.f);
@@ -265,31 +288,26 @@ struct Tab3 {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
         auto plane = [&](int kk) {
-            const float* a = &y[((size_t)kk * nc + j) * nx + i]; const float* b = a + nx;
-            const double lo = catmull(a, f, i, nx), hi = catmull(b, f, i, nx); return lo + g * (hi - lo); };
+            const float* a = &cf[(((size_t)kk * nc + j) * nx + i) * 4]; const float* b = a + 4 * nx;
+            const double lo = cubicAt(a, f), hi = cubicAt(b, f); return lo + g * (hi - lo); };
         const double p0 = plane(k), p1 = plane(k + 1); return p0 + h * (p1 - p0);
     }
     // two tables on the same grid read at the same point (the indices found once)
     static inline void pair(const Tab3& A, const Tab3& B, double x, double c, double r, double& a, double& b) {
         const double t = clampd((x - A.x0) * A.ix, 0.0, A.nx - 1.001), u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
         const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
-        const size_t o0 = ((size_t)k * A.nc + j) * A.nx + i, o1 = o0 + (size_t)A.nc * A.nx; const int nx = A.nx;
-        auto plane = [&](const float* p) { const double lo = catmull(p, f, i, nx), hi = catmull(p + nx, f, i, nx); return lo + g * (hi - lo); };
-        const double a0 = plane(&A.y[o0]), a1 = plane(&A.y[o1]), b0 = plane(&B.y[o0]), b1 = plane(&B.y[o1]);
+        const size_t o0 = (((size_t)k * A.nc + j) * A.nx + i) * 4, o1 = o0 + (size_t)A.nc * A.nx * 4; const int nx = A.nx;
+        auto plane = [&](const float* p) { const double lo = cubicAt(p, f), hi = cubicAt(p + 4 * nx, f); return lo + g * (hi - lo); };
+        const double a0 = plane(&A.cf[o0]), a1 = plane(&A.cf[o1]), b0 = plane(&B.cf[o0]), b1 = plane(&B.cf[o1]);
         a = a0 + h * (a1 - a0); b = b0 + h * (b1 - b0);
     }
     // the same interpolant and its slope along x (the derivative of the Catmull-Rom cubic, blended as the values are)
     inline double withSlope(double x, double c, double r, double& dydx) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
-        auto cat = [&](const float* p, double& d) {
-            const double y0 = i > 0 ? p[-1] : 2.0 * p[0] - p[1], y1 = p[0], y2 = p[1], y3 = i + 2 < nx ? p[2] : 2.0 * p[1] - p[0];
-            const double a1 = y2 - y0, a2 = 2 * y0 - 5 * y1 + 4 * y2 - y3, a3 = 3 * (y1 - y2) + y3 - y0;
-            d = 0.5 * (a1 + f * (2 * a2 + 3 * f * a3)) * ix;
-            return y1 + 0.5 * f * (a1 + f * (a2 + f * a3));
-        };
+        auto cat = [&](const float* p, double& d) { d = cubicSlope(p, f) * ix; return cubicAt(p, f); };
         auto plane = [&](int kk, double& d) {
-            const float* a = &y[((size_t)kk * nc + j) * nx + i]; const float* b = a + nx; double da, db;
+            const float* a = &cf[(((size_t)kk * nc + j) * nx + i) * 4]; const float* b = a + 4 * nx; double da, db;
             const double lo = cat(a, da), hi = cat(b, db); d = da + g * (db - da); return lo + g * (hi - lo); };
         double d0, d1; const double p0 = plane(k, d0), p1 = plane(k + 1, d1);
         dydx = d0 + h * (d1 - d0); return p0 + h * (p1 - p0);
@@ -345,6 +363,7 @@ struct DiffPair {
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
             }
         });
+        ta.finalize(); tb.finalize(); tg.finalize(); qa.finalize(); qb.finalize(); qj.finalize();
         // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
         uOn = 14;
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
