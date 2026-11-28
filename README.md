@@ -39,7 +39,7 @@ Each JFET stage was translated from a classic valve stage by matching transfer c
 
 ## Samples
 
-**[Listen in your browser](https://clayshentrup.github.io/hanwell/#samples)**. One guitar part, the lead from Broken Ladder's *the puzzle remains* (a Gretsch Duo Jet, recorded straight in), through Hanwell, each file named by its knobs. They sweep Clip from 0 to 10 at four gain settings (Master at 4, where the preamp is the sound) and Sag from 0 to 10 with the power section working. Light compression after the amp and level matching, nothing else; only the last uses the echo and reverb. Level matching hides one thing Sag does: turned up, the amp also gets quieter.
+**[Listen in your browser](https://clayshentrup.github.io/hanwell/#samples)**. One guitar part, the lead from Broken Ladder's *the puzzle remains* (a Gretsch Duo Jet, recorded straight in), through Hanwell, each file named by its knobs. They sweep Clip from 0 to 10 at four gain settings (Master at 4, where the preamp is the sound) and Sag from 0 to 10 with the power section working. 19-21 cover the tone stack's range (dark, bright, mid-heavy lead). No compression after the amp: each file is level-matched to -18 LUFS with only a peak limiter, so the amp's own dynamics are what you hear; only 18 uses the echo and reverb. The Sag series (14-17) shares one gain, set by its Sag 0 file, so you hear Sag squeeze the level too; the offsets are in [`docs/samples/levels.json`](docs/samples/levels.json).
 
 | | Knobs |
 |---|---|
@@ -68,6 +68,9 @@ Each JFET stage was translated from a classic valve stage by matching transfer c
 | 17 | [gain 6, clip 0, bass 5, middle 7, treble 6, presence 6, master 7, sag 10, feedback 3](docs/samples/17%20gain%206%2C%20clip%200%2C%20bass%205%2C%20middle%207%2C%20treble%206%2C%20presence%206%2C%20master%207%2C%20sag%2010%2C%20feedback%203.opus) |
 | | **With the echo and reverb** |
 | 18 | [gain 7, clip 7, bass 5, middle 8, treble 6, presence 5, master 5, sag 5, feedback 5, echo 3 at 380 ms, reverb 3](docs/samples/18%20gain%207%2C%20clip%207%2C%20bass%205%2C%20middle%208%2C%20treble%206%2C%20presence%205%2C%20master%205%2C%20sag%205%2C%20feedback%205%2C%20echo%203%20at%20380%20ms%2C%20reverb%203.opus) |
+| 19 | [gain 5, clip 0, bass 7, middle 4, treble 4, presence 3, master 5, sag 3, feedback 4](docs/samples/19%20gain%205%2C%20clip%200%2C%20bass%207%2C%20middle%204%2C%20treble%204%2C%20presence%203%2C%20master%205%2C%20sag%203%2C%20feedback%204.opus) |
+| 20 | [gain 3, clip 0, bass 4, middle 5, treble 8, presence 7, master 4, sag 3, feedback 2, bright](docs/samples/20%20gain%203%2C%20clip%200%2C%20bass%204%2C%20middle%205%2C%20treble%208%2C%20presence%207%2C%20master%204%2C%20sag%203%2C%20feedback%202%2C%20bright.opus) |
+| 21 | [gain 9, clip 4, bass 3, middle 9, treble 5, presence 6, master 6, sag 6, feedback 4](docs/samples/21%20gain%209%2C%20clip%204%2C%20bass%203%2C%20middle%209%2C%20treble%205%2C%20presence%206%2C%20master%206%2C%20sag%206%2C%20feedback%204.opus) |
 
 ## The knobs
 
