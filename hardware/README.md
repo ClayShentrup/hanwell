@@ -21,11 +21,11 @@ Each JFET stage handles a smaller voltage than its valve counterpart. The networ
 1. **Input**: 820k into 120k (940k input impedance) to V1's gate.
 2. **V1**, then a buffer and the **Gain** network (100k log Gain pot, 10 nF **Bright** cap across its upper part).
 3. **Cold clipper**, then a buffer and the interstage network: 14.3k, 100 nF, 10k into node J (1 nF to ground), then 100k ‖ 2.2 nF into node Y (23.7k to ground).
-   - **Clip** sits between node Y and V2a's gate. At 0 a switch on the pot joins them directly. Turned up, the switch opens and the clipper drives the gate:
-     - **Drive**: an OPA2134 non-inverting stage on Y. Its gain is 1 + (4.7k + the Clip pot) / 4.7k, so the 100k audio-taper pot takes it from 2 to 23. 2.2 nF across the feedback resistance keeps the added drive in the mids: at full Clip the gain falls back toward 1 above about 700 Hz, so boosted highs do not turn to fizz.
-     - **LEDs**: 4.7k into five strings in parallel to ground. Each string is a red LED + two 1N4007 one way and a red LED + one 1N4007 the other, so the clipping is asymmetric.
-     - **Level makeup**: 10k / 10k (1 nF across the lower one) halves the strings' node, which undoes the drive stage's gain of 2 at the bottom of the pot: just above 0 the clipper is unity and the LEDs only touch the loudest peaks at full Gain. A buffer then drives V2a's gate through 20k, about node Y's own source resistance (100k ‖ 23.7k), so the gate conducts and blocks as it does with Clip at 0.
-     - Turning Clip up adds drive into the LEDs while the makeup holds their output where V2a already saw it. So Clip adds saturation and compression at every Gain setting instead of volume. The 1.x design clamped node J itself, which starved V2a: from Gain 6 up Clip did little, and at Gain 8 it even lowered the distortion.
+   - **Clip** (1.3) sits between V1's buffer and the gain network, so it clips V1's signal at the same level whatever the Gain: Gain and the stages after it scale the clipped signal, not the clipping. At 0 a switch on the pot joins V1's buffer to the gain network directly. Turned up, the switch opens:
+     - **Drive**: 20k / 10k divide by 3 (V1's loudest peaks, about 4 V, then sit under the LEDs' knee), then an OPA2134 non-inverting stage with gain 1 + (100 Ω + gang A) / 12k: the 100k linear dual-gang pot takes it from 1 to 9.3. 2.2 nF across the feedback resistance keeps the added drive in the mids.
+     - **LEDs**: 4.7k into five strings in parallel to ground. Each string is a red LED + two 1N4007 one way and a red LED + one 1N4007 the other, so the clipping is asymmetric. A unity buffer reads their node.
+     - **Level hold**: the drive's feedback network upside down (100 Ω + gang B with 2.2 nF over 12k) divides the buffer by exactly the drive's gain at every frequency, and a non-inverting stage of 1 + 20k / 10k undoes the divider. Below the LEDs' knee the stage is unity at every Clip setting (within 0.01 dB), so Clip adds clipping, never gain.
+     - At Clip 10 the LEDs see V1's signal at about 3x its own level, and take about 3 dB off the loudest moments of the puzzle lead's DI. Until 1.3 Clip sat at node Y with a 2-23x drive and a fixed halving after it, so it was mostly a boost into V2a: at Gain 4 it turned the amp into a full crunch, at Gain 10 it barely did anything.
 4. **V2a**, a DC-coupled J201 source follower, a buffer, the **tone stack** (25k Treble, 100k log Bass, 2.5k Middle) and the 100k log **Master**.
 5. **Effects loop**: a small DSP (Daisy Seed class) runs the echo and plate. With both at 0 a relay switches the loop out and the Master drives the phase inverter directly. With either up:
    - **Send:** the Master's wiper → 220 nF → a JFET-input op-amp buffer biased through 137k (about 10 pF at its input). That is the load the phase inverter's input puts on the Master at low frequencies (its 100k leak, bootstrapped by the tail junction, looks like 138k), so the Master's response doesn't change, and no DC reaches the converters.
@@ -55,7 +55,7 @@ Every pot is 100k or below, so production units can take 100k digital pots (e.g.
 | Network | k | Pots now |
 |---|---|---|
 | Gain | 10 | Gain 100k log |
-| Clip / interstage | 4.7 | the interstage network; Clip is a 100k audio pot in its own op-amp stage |
+| Clip / interstage | 4.7 | the interstage network; Clip is a 100k linear dual-gang pot in its own op-amp stages, before the gain network |
 | Tone stack + Master | 10 | Treble 25k, Bass 100k log, Middle 2.5k, Master 100k log |
 | Feedback / Presence | — | Feedback 100k audio (a divider from node F instead of a 4.7M series pot); Presence 22k audio, reversed |
 
@@ -88,8 +88,8 @@ Behavioural blocks in both the plug-in and SPICE:
 
 | Section | Parts |
 |---|---|
-| Preamp | J201 × 4 (V1, cold clipper, V2a, follower); OPA2134 × 3 (three buffers, the Clip drive stage, the Clip buffer, spare); red LED × 10, 1N4007 × 15 (Clip strings); 4.7k × 3, 10k × 2, 20k, 2.2 nF, 1 nF (Clip stage) |
-| Pots | Gain 100k log, Clip 100k log with a switch at 0, Treble 25k lin, Bass 100k log, Middle 2.5k lin, Master 100k log, Presence 22k log (reversed), Feedback 100k log, Sag 10k lin with a switch at 0 (sets the droop's sense gain) |
+| Preamp | J201 × 4 (V1, cold clipper, V2a, follower); OPA2134 × 3 (three buffers, the Clip drive stage, the Clip buffer, the Clip makeup stage); red LED × 10, 1N4007 × 15 (Clip strings); 20k × 2, 10k × 2, 12k × 2, 100 Ω × 2, 4.7k, 2.2 nF × 2 (Clip stage) |
+| Pots | Gain 100k log, Clip 100k linear dual-gang with a switch at 0, Treble 25k lin, Bass 100k log, Middle 2.5k lin, Master 100k log, Presence 22k log (reversed), Feedback 100k log, Sag 10k lin with a switch at 0 (sets the droop's sense gain) |
 | Phase inverter + power character | J201 × 4 per channel (pair + pair) |
 | Power amp | LM3886 per channel, 0.22 Ω 3 W sense resistor, OPA2134 sense amp, Zobel 10 Ω + 100 nF, heatsink |
 | Sag | 0.1 Ω 3 W sense resistor per rail, IRF9540N + IRF540N pass devices (heatsink), OPA2134 × 2 (the current-sense amps, the servos), an ideal-diode droop capacitor per rail (1 µF, 2 ms / 0.1 s), a relay to short the pass devices at Sag 0 |

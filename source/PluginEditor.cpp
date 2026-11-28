@@ -71,7 +71,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
         {"gain", "gain", 118, 214, 92, "Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
-        {"jubilee", "clip", 250, 214, 60, "Clip: an op-amp drives red LEDs harder as you turn it up, and a divider after them keeps the level where it was: more squash, sustain and flat-topped saturation at every Gain, with an asymmetric edge. 0 switches the stage out. Clearest with Master low."},
+        {"jubilee", "clip", 250, 214, 60, "Clip: red LEDs clip the tops of the notes you dig in on, the same at every Gain (the stage sits before the Gain pot), with an asymmetric edge; a second gang on the pot undoes its drive, so softer playing passes untouched and Clip adds no volume. 0 switches the stage out. Clearest at low and middle Gain."},
         {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
         {"middle", "middle", 500, 214, 60, "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
         {"treble", "treble", 600, 214, 60, "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other."},

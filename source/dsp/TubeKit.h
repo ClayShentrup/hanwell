@@ -12,7 +12,9 @@ namespace tk {
 
 constexpr double kPi = 3.14159265358979323846;
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
-inline double taperA(double x) { return x <= 0.5 ? 0.2 * x : 0.1 + 1.8 * (x - 0.5); }   // 10% log pot
+// a 10% log pot: 0.1 at the middle, as 1.2's two straight segments, but without their 9:1 kink there (a one-unit cliff
+// from 5 to 6 on every audio-taper knob): the upper half leaves the middle at the lower half's slope and bends up to 1
+inline double taperA(double x) { if (x <= 0.5) return 0.2 * x; const double u = x - 0.5; return 0.1 + 0.2 * u + 3.2 * u * u; }
 
 struct Biquad {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;

@@ -25,7 +25,7 @@ export const amp = {
     { key: 'gain', cli: 'gain', label: 'gain', min: 0, max: 10, step: 0.1, def: 4, size: 'big', fmt: one,
       help: 'Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top.' },
     { key: 'clip', cli: 'clip', label: 'clip', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
-      help: 'Clip: an op-amp drives red LEDs harder as you turn it up, and a divider after them keeps the level where it was: more squash, sustain and flat-topped saturation at every Gain, with an asymmetric edge. 0 switches the stage out. Clearest with Master low.' },
+      help: 'Clip: red LEDs clip the tops of the notes you dig in on, the same at every Gain (the stage sits before the Gain pot), with an asymmetric edge; a second gang on the pot undoes its drive, so softer playing passes untouched and Clip adds no volume. 0 switches the stage out. Clearest at low and middle Gain.' },
     { key: 'bass', cli: 'bass', label: 'bass', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: 'Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain.' },
     { key: 'middle', cli: 'middle', label: 'middle', min: 0, max: 10, step: 0.1, def: 6, fmt: one,

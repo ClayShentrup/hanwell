@@ -61,11 +61,10 @@ void HanwellProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
     const int n = buffer.getNumSamples();
     const int nin = getTotalNumInputChannels(), nout = getTotalNumOutputChannels();
     if ((int)mono.size() < n) mono.resize((size_t)n);
-    for (int i = 0; i < n; ++i) {
-        float s = 0;
-        for (int c = 0; c < nin; ++c) s += buffer.getReadPointer(c)[i];
-        mono[(size_t)i] = nin > 0 ? s / (float)nin : 0.f;
-    }
+    // a guitar is one signal: input 1 only (a guitar on input 1 of a stereo track must not arrive 6 dB down, nor input 2
+    // be mixed in; a mono signal copied to both inputs gives the same thing)
+    if (nin > 0) std::copy(buffer.getReadPointer(0), buffer.getReadPointer(0) + n, mono.begin());
+    else std::fill(mono.begin(), mono.begin() + n, 0.f);
     if ((int)outR.size() < n) outR.resize((size_t)n);
     engine.setParams(readParams());
     engine.process(mono.data(), mono.data(), outR.data(), n);   // left written over the input buffer

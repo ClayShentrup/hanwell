@@ -91,7 +91,11 @@ D.update(R_SEND=137e3, C_SEND=10e-12, R_RET=22e3, R_RETF=15.8e3, R_RETG=100e3)
 # phase inverter: J201 pair, same topology as the valve original (self-biased tail)
 D.update(PI_RDA=PI["rda"], PI_RDB=PI["rdb"], PI_RB=PI["rb"], PI_RT=PI["rt"], PI_VDD=PI.get("vdd", 33.0), C_MILLER=10e-12)
 # PI -> power-character stage: coupling cap + series resistor + 220k leak to a +0.75 V bias, ratio a_pwr * b_PI
-g_pw = PW["a"] * PI["b"]
+PW_SENS = 0.316   # the power section's sensitivity against the valve original: 1.2 matched the valve pair's grid scale
+# directly, which put the power stage's knee at 0.17 V into the phase inverter (a 2203's is about 1.4 V), so from Master 2-3 at
+# any real Gain the power section was the limit; 10 dB less drive into the power-character gates puts it where the preamp, not
+# the power section, sets the sound up to about Master 5
+g_pw = PW["a"] * PI["b"] * PW_SENS
 r_pi = PI["rda"]   # approximate source impedance of each PI output
 r_ser = 220e3 * (1 / (g_pw * 220e3 / (220e3 + 40e3)) - 1) - r_pi   # the valve's 40k source / 220k leak, rescaled
 r_ser = snap(max(r_ser, 1e3))
@@ -118,7 +122,7 @@ D.update(R_ZOB=10.0, C_ZOB=100e-9)
 # 1.5M here gave about 2 dB at 1 kHz at full Feedback, and Presence moved the shape about 1 dB; 270k gives about 7 dB (loop
 # gain 2.3 at 1 kHz with Presence at 0), and the step network keeps 36 deg of phase margin where the loop crosses unity
 # again near 60 kHz. At Feedback 5 the loop gain is 20 dB lower, so the default stays close to 1.2's (see hardware/README.md).
-D.update(R_NFB=270e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=22e3, R_PRESMIN=68.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6)
+D.update(R_NFB=86.6e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=22e3, R_PRESMIN=68.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, PRES_LAW=0, PRES_K=10.0, PRES_PAR=1e12, FB_LAW=1.5)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 

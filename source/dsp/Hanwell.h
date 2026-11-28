@@ -240,7 +240,7 @@ public:
         gn.clear(); gn.rs = CLIP_ROUT; gn.C(0, -1, stages().cinV2a + C_YADD); gn.out = 0; gn.ports(0); gn.build(FSI);
         v2c = stages().v2a; v2c.clampR = -1; v2c.buildClamp(gn.Z[0][0], 30);
         setStrings(kn.Z[0][0]);
-        echoL.init((int)(1.05 * fs)); plate.prepare(fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
+        echoL.init((int)(1.05 * fs)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fs)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; plate.prepare(fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
         prepared = true; gliding = running = false; p = tgt; reset(); update(p, true);
     }
     void reset() {
@@ -322,7 +322,8 @@ private:
         eL = d; eR = d;
         if (echoOn) {
             ph += 0.27 / fs; if (ph >= 1) ph -= 1;
-            const double dl = p.echoMs * 1e-3 * fs + 0.0004 * fs * std::sin(2 * kPi * ph);   // a little tape wow
+            echoD += kEchoGlide * (p.echoMs * 1e-3 * fs - echoD);   // a new Time glides there, as a tape echo's motor does (the pitch bends on the way)
+            const double dl = echoD + 0.0004 * fs * std::sin(2 * kPi * ph);   // a little tape wow
             const double e = echoL.tap(dl);
             echoL.push(d + echoFb * std::tanh(echoHP.process(echoLP.process(e)) * 0.9) / 0.9);
             eL += echoMix * e; eR += echoMix * e;
@@ -361,7 +362,7 @@ private:
         double drop1 = 0;   // the phase inverter's gate 1: the last solve's drop across its source (where the next solve starts)
     } ch[2];
     DelayLine echoL; Hall plate; Biquad echoLP, echoHP;
-    bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0;
+    bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0, echoD = 0, kEchoGlide = 0;
     double gainA = 0.3, masA = 0.5, sagR = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
     double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
     double kRes = 0, kJ = 0, kEmu = 0, kDropA = 0, kDropR = 0;   // the supply's integration steps at the oversampled rate
@@ -528,9 +529,14 @@ private:
         const bool tone = force || loop != wasLoop || np.gain != p.gain || np.bright != p.bright || np.treble != p.treble || np.middle != p.middle || np.bass != p.bass
                        || np.presence != p.presence || np.feedback != p.feedback || np.jubilee != p.jubilee || np.sag != p.sag || np.master != p.master;
         p = np;
-        echoOn = p.echo >= 0.05; echoMix = 0.075 * p.echo; echoFb = 0.055 * p.echo;
+        // switched back on, an effect starts empty: its delay line and plate held what was playing when it went off
+        { const bool e = p.echo >= 0.05, r = p.reverb >= 0.05;
+          if (e && !echoOn) { echoL.reset(); echoLP.reset(); echoHP.reset(); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; }
+          if (r && !reverbOn) plate.reset();
+          echoOn = e; reverbOn = r; }
+        echoMix = 0.075 * p.echo; echoFb = 0.055 * p.echo;
         p.echoMs = clampd(p.echoMs, 60, 1000);
-        reverbOn = p.reverb >= 0.05; reverbMix = 0.075 * p.reverb;
+        reverbMix = 0.075 * p.reverb;
         plate.set(1.0 + 0.2 * p.reverb, 0.62);
         fxOn = loop;
         if (!tone) { gOut = std::pow(10.0, p.trimDb / 20) * kOut; return; }
@@ -592,8 +598,8 @@ private:
         }
         sagR = p.sag >= 0.05 ? clampd(p.sag / 10, 0, 1) * SAG_REFF : 0.0;
         pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
-        fbAmt = taperA(clampd(p.feedback / 10, 0, 1));   // the 100k audio-taper Feedback pot, a divider from node F
-        const double pr = clampd(p.presence / 10, 0, 1), rpres = R_PRESPOT * taperA(1 - pr) + R_PRESMIN;   // the 22k audio pot, reversed
+        fbAmt = std::pow(clampd(p.feedback / 10, 0, 1), FB_LAW);   // the 100k Feedback pot (a 35% log law), a divider from node F
+        const double pr = clampd(p.presence / 10, 0, 1), rpres = presLaw(1 - pr);
         for (auto& c : ch) {
             // the drains' stray/Miller capacitance: a pole far above audio; modelled only where the oversampled rate reaches it
             { const double fa = 1 / (2 * kPi * PI_RDA * C_MILLER), fb = 1 / (2 * kPi * PI_RDB * C_MILLER);
@@ -616,12 +622,13 @@ private:
         if (fxOn && !wasLoop) ch[1] = ch[0];   // the second speaker's section comes in where the first one is
         gOut = std::pow(10.0, p.trimDb / 20) * kOut;
     }
+    static double presLaw(double x) { using namespace hwc; double f = PRES_LAW == 0 ? taperA(x) : PRES_LAW == 1 ? x : PRES_LAW == 3 ? (x <= 0.5 ? 2 * PRES_K * x : PRES_K + 2 * (1 - PRES_K) * (x - 0.5)) : (std::pow(PRES_K, x) - 1) / (PRES_K - 1); const double r = R_PRESPOT * f; return r * PRES_PAR / (r + PRES_PAR) + R_PRESMIN; }
     template <int N> static double* capState(Network<N>& n, int a, int b) {
         for (int k = 0; k < n.K; ++k) { const auto& e = n.el[(size_t)n.ri[k]]; if (e.type == 1 && e.a == a && e.b == b) return &n.st[k]; }
         return nullptr;
     }
 
-    double kOut = 0.003857;   // -18 LUFS on a guitar DI at Gain 4, Master 5
+    double kOut = 0.010175;   // -18 LUFS on a guitar DI at Gain 4, Master 5 (1.3: x2.64 for the power section's 10 dB less drive)
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {140.6013, 2.0000, 686.5056, 7.5798, 4.0000, 567.7448, 12.1356, 0.3000, 5010.5535, -9.1969, 5.0000, 800.0000, -11.2974, 0.7098, 3120.5197, 1.4142, 5553.0855, 2.5000};

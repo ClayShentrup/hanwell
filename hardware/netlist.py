@@ -8,7 +8,7 @@ import math, os, subprocess, tempfile, numpy as np
 import design
 D = design.D
 H = os.path.dirname(os.path.abspath(__file__))
-def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
+def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 0.2 * (x - 0.5) + 3.2 * (x - 0.5) ** 2   # as TubeKit.h: a 10% log pot, no kink at the middle
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 
 def cir(k, source, analysis, probes, two_channels=True, loop=None):
@@ -19,7 +19,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
     t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(k.get("middle", 5) / 10, 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
-    fa = taperA(clamp(k.get("feedback", 5) / 10, 0, 1))
+    fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 35% log law
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * taperA(1 - pr) + D["R_PRESMIN"]   # 22k audio, reversed
     jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * taperA(clamp(jub / 10, 0, 1))
     reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
