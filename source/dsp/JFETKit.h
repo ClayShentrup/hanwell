@@ -220,7 +220,7 @@ struct CSStage {
 // source voltage is the slow state
 struct CSBypassed {
     double rd = 39e3, rs = 1.2e3, cs = 1.5e-6, vdd = 30;
-    Tab2 td; double vs = 0, vsq = 0, vdq = 0, kc = 0, rout = 39e3;
+    Tab2 td; double vs = 0, vsq = 0, vdq = 0, kc = 0, rout = 39e3, grd = 0, grs = 0;
     void build(double fs) {
         td.init(-1.6, 0.9, 251, 0.0, 1.6, 33);
         for (int k = 0; k < 33; ++k) for (int i = 0; i < 251; ++i) {
@@ -228,15 +228,15 @@ struct CSBypassed {
             td.at(i, k) = (float)(vdd - rd * drainCurrent(vgs + s, s, vdd, rd));
         }
         vsq = bisect([&](double s) { return s / rs - drainCurrent(0, s, vdd, rd); }, 0.0, 1.6, 80);
-        vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsq; kc = 1 / (cs * fs);
+        vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsq; kc = 1 / (cs * fs); grd = 1 / rd; grs = 1 / rs;
         const double vgs = -vsq, vds = vdq - vsq, g_ds = (J201::id(vgs, vds + 0.01) - J201::id(vgs, vds - 0.01)) / 0.02;
         rout = rd / (1 + rd * g_ds);
     }
     // gate fed from (v, r); returns the AC drain voltage
     inline double tick(double v, double r) {
-        const double x = junction(v - vs, r, J201::IS, J201::VT), ig = (v - vs - x) / r;
-        const double vd = td(x, vs), idd = (vdd - vd) / rd;
-        vs += kc * (idd + ig - vs / rs);
+        const double x = junction(v - vs, r, J201::IS, J201::VT), ig = x < v - vs ? (v - vs - x) / r : 0.0;
+        const double vd = td(x, vs), idd = (vdd - vd) * grd;
+        vs += kc * (idd + ig - vs * grs);
         return vd - vdq;
     }
 };
@@ -268,6 +268,31 @@ struct Tab3 {
             const float* a = &y[((size_t)kk * nc + j) * nx + i]; const float* b = a + nx;
             const double lo = catmull(a, f, i, nx), hi = catmull(b, f, i, nx); return lo + g * (hi - lo); };
         const double p0 = plane(k), p1 = plane(k + 1); return p0 + h * (p1 - p0);
+    }
+    // two tables on the same grid read at the same point (the indices found once)
+    static inline void pair(const Tab3& A, const Tab3& B, double x, double c, double r, double& a, double& b) {
+        const double t = clampd((x - A.x0) * A.ix, 0.0, A.nx - 1.001), u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
+        const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
+        const size_t o0 = ((size_t)k * A.nc + j) * A.nx + i, o1 = o0 + (size_t)A.nc * A.nx; const int nx = A.nx;
+        auto plane = [&](const float* p) { const double lo = catmull(p, f, i, nx), hi = catmull(p + nx, f, i, nx); return lo + g * (hi - lo); };
+        const double a0 = plane(&A.y[o0]), a1 = plane(&A.y[o1]), b0 = plane(&B.y[o0]), b1 = plane(&B.y[o1]);
+        a = a0 + h * (a1 - a0); b = b0 + h * (b1 - b0);
+    }
+    // the same interpolant and its slope along x (the derivative of the Catmull-Rom cubic, blended as the values are)
+    inline double withSlope(double x, double c, double r, double& dydx) const {
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
+        const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
+        auto cat = [&](const float* p, double& d) {
+            const double y0 = i > 0 ? p[-1] : 2.0 * p[0] - p[1], y1 = p[0], y2 = p[1], y3 = i + 2 < nx ? p[2] : 2.0 * p[1] - p[0];
+            const double a1 = y2 - y0, a2 = 2 * y0 - 5 * y1 + 4 * y2 - y3, a3 = 3 * (y1 - y2) + y3 - y0;
+            d = 0.5 * (a1 + f * (2 * a2 + 3 * f * a3)) * ix;
+            return y1 + 0.5 * f * (a1 + f * (a2 + f * a3));
+        };
+        auto plane = [&](int kk, double& d) {
+            const float* a = &y[((size_t)kk * nc + j) * nx + i]; const float* b = a + nx; double da, db;
+            const double lo = cat(a, da), hi = cat(b, db); d = da + g * (db - da); return lo + g * (hi - lo); };
+        double d0, d1; const double p0 = plane(k, d0), p1 = plane(k + 1, d1);
+        dydx = d0 + h * (d1 - d0); return p0 + h * (p1 - p0);
     }
 };
 
@@ -325,24 +350,63 @@ struct DiffPair {
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
             if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -4 + 8.0 * jc / (NC - 1) + (-14 + 28.0 * i / (NU - 1))); break; }
         uOn -= 0.25;
+        // per (feedback swing, rail) row, the running maximum of |gate current| along the swing: for the cut-off bounds below
+        pmax.assign(tg.y.size(), 0.f);
+        for (size_t row = 0; row < tg.y.size() / NU; ++row) { float m = 0; for (int i = 0; i < NU; ++i) { m = std::max(m, std::abs(tg.y[row * NU + i])); pmax[row * NU + i] = m; } }
+    }
+    // Where gate 1 surely does not conduct, behind a source resistance r: for each cell of (feedback swing, rail), the swing
+    // below which every table point the interpolation reads is under half the current that would drop 1 uV across r (the
+    // interpolation's weights add to at most 1.25, so the current read there is under the gate() test's 1 uV / r). Below it
+    // gate() returns v0 without reading the table, as its test would have.
+    std::vector<float> pmax;
+    struct Bound { double r = -1; std::vector<double> u; };
+    void buildBound(double r, Bound& b) const {
+        if (r == b.r) return;
+        b.r = r; const int nx = tg.nx, nc = tg.nc, nr = tg.nr; const float T = (float)(0.5e-6 / r);
+        std::vector<double> rowU((size_t)nc * nr);
+        for (int row = 0; row < nc * nr; ++row) {   // first index above T (pmax rises), then the last cell whose stencil is all below
+            const float* p = &pmax[(size_t)row * nx]; const int iT = (int)(std::upper_bound(p, p + nx, T) - p);
+            rowU[(size_t)row] = iT >= nx ? 1e300 : tg.x0 + (iT - 2) / tg.ix;
+        }
+        b.u.assign((size_t)nc * nr, -1e300);
+        for (int k = 0; k + 1 < nr; ++k) for (int j = 0; j + 1 < nc; ++j)
+            b.u[(size_t)k * nc + j] = std::min({rowU[(size_t)k * nc + j], rowU[(size_t)k * nc + j + 1], rowU[(size_t)(k + 1) * nc + j], rowU[(size_t)(k + 1) * nc + j + 1]});
+    }
+    inline bool surelyOff(double u, double c, double rail, const Bound& b) const {
+        const int j = (int)clampd((c - tg.c0) * tg.ic, 0.0, tg.nc - 1.001), k = (int)clampd((rail - tg.r0) * tg.ir, 0.0, tg.nr - 1.001);
+        return u < b.u[(size_t)k * tg.nc + j];
     }
     // g1, g2: the gates' AC swings (signal, feedback); AC outputs
-    inline void tick(double g1, double g2, double rail, double& oa, double& ob) const { oa = ta(g1 - g2, g2, rail); ob = tb(g1 - g2, g2, rail); }
+    inline void tick(double g1, double g2, double rail, double& oa, double& ob) const { Tab3::pair(ta, tb, g1 - g2, g2, rail, oa, ob); }
     // gate 1 behind a Thevenin source (v0, r), with gate 2 at g2: the voltage that balances gate 1's junction current
-    inline double gate(double v0, double r, double g2, double rail) const {
-        if (v0 < uOn) return v0;
+    // drop: the previous solve's v0 - gate (the caller keeps it, one per gate): the next solve starts there, since at the
+    // oversampled rate the drop barely moves from one sample to the next
+    inline double gate(double v0, double r, double g2, double rail, double& drop, const Bound& bound) const {
+        if (v0 < uOn || surelyOff(v0 - g2, g2, rail, bound)) { drop = 0; return v0; }
         auto ig = [&](double g) { return tg(g - g2, g2, rail); };
-        if (ig(v0) * r < 1e-6) return v0;
-        double lo = v0 - 2, hi = v0, g = v0;
-        while (ig(lo) * r > v0 - lo) lo -= 2;
+        // not conducting (under 1 uV across the source): the gate is v0. Tested first when the last solve found no drop;
+        // otherwise only if this solve's drop comes out that small (it is then under 1 uV only if that test passes)
+        auto off = [&] { return ig(v0) * r < 1e-6; };
+        if (drop < 1e-5 && off()) { drop = 0; return v0; }
+        // Newton on f(g) = (v0 - g)/r - ig(g), falling in g, inside a bracket [lo, hi]: hi = v0 (f < 0 there); lo is found
+        // only if a step leaves the bracket. The slope is the table's own (exact for its interpolant), so the steps converge
+        // quadratically: after a step under 1e-7 V the root is closer than 1e-12 V
+        double lo = -1e300, hi = v0, g = v0 - drop;
+        if (!(g < hi)) g = v0;
+        double s, ii = tg.withSlope(g - g2, g2, rail, s);
         for (int it = 0; it < 50; ++it) {
-            const double f = (v0 - g) / r - ig(g); if (f > 0) lo = g; else hi = g;
-            const double df = -1 / r - (ig(g + 1e-4) - ig(g - 1e-4)) / 2e-4;
-            double n = g - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
-            if (std::abs(n - g) < 1e-10) return n;
-            g = n;
+            const double f = (v0 - g) / r - ii; if (f > 0) lo = g; else hi = g;
+            const double df = -1 / r - s;
+            double n = g - f / df;
+            if (!(n > lo && n < hi)) {
+                if (lo < -1e299) { lo = v0 - 2; while (ig(lo) * r > v0 - lo) lo -= 2; }
+                if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
+            }
+            if (std::abs(n - g) < 1e-7) { g = n; break; }
+            g = n; ii = tg.withSlope(g - g2, g2, rail, s);
         }
-        return g;
+        if (v0 - g < 2e-6 && off()) { drop = 0; return v0; }
+        drop = v0 - g; return g;
     }
 };
 
@@ -350,15 +414,19 @@ struct DiffPair {
 // junction clamps it exactly (blocking, as in a valve power stage)
 struct CoupledGate {
     double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, h = 0, vc = 0, ic = 0;
-    void build(double fs) { h = 1 / (2 * c * fs); }
-    double rth() const { const double req = rsrc + h; return req * rg / (req + rg); }
+    double kv = 0, kb = 0, rt = 0, greq = 0;   // the gate's Thevenin source: vth = kv veq + kb, through rt; greq = 1 / (rsrc + h)
+    void build(double fs) {
+        h = 1 / (2 * c * fs); const double req = rsrc + h;
+        kv = rg / (req + rg); kb = vb * req / (req + rg); rt = req * rg / (req + rg); greq = 1 / req;
+    }
+    double rth() const { return rt; }
     void reset() { vc = ic = 0; }
     inline double tick(double vsrc, const CSStage& st, double rail) {   // st must have its clamp built for rth()
-        const double veq = vsrc - vc - h * ic, req = rsrc + h;
+        const double veq = vsrc - vc - h * ic;
         // open-circuit gate (no junction current): leak divider to the bias
-        const double vth = (veq * rg + vb * req) / (req + rg), rth = req * rg / (req + rg);
-        const double g = st.gate(vth, rth, rail);
-        const double i = (veq - g) / req;
+        const double vth = kv * veq + kb;
+        const double g = st.gate(vth, rt, rail);
+        const double i = (veq - g) * greq;
         vc += h * (i + ic); ic = i;
         return g;
     }

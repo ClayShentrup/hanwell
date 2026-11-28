@@ -32,6 +32,34 @@ struct Biquad {
     void lp2(double f, double Q, double fs) { const double w = 2 * kPi * f; secondOrder(w * w, 0, 0, w * w, w / Q, 1, prewarp(f, fs)); }
     void lp1(double f, double fs) { firstOrder(1, 0, 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
     void hp1(double f, double fs) { firstOrder(0, 1 / (2 * kPi * f), 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
+    // Matched second-order sections (M. Vicanek, "Matched Second Order Digital Filters", 2016): poles by impulse
+    // invariance, zeros chosen so the magnitude matches the analog prototype at DC, at f0 and at Nyquist. Close to the
+    // analog response almost to Nyquist (no bilinear cramping), for a filter run at the base sample rate.
+    struct Matched { double a1, a2, A0, A1, A2, p0, p1, p2; };
+    static Matched matched(double f0, double Q, double fs) {
+        const double w0 = 2 * kPi * f0 / fs, z = 1 / (2 * Q); Matched m;
+        m.a1 = z <= 1 ? -2 * std::exp(-z * w0) * std::cos(std::sqrt(1 - z * z) * w0) : -2 * std::exp(-z * w0) * std::cosh(std::sqrt(z * z - 1) * w0);
+        m.a2 = std::exp(-2 * z * w0);
+        m.A0 = (1 + m.a1 + m.a2) * (1 + m.a1 + m.a2); m.A1 = (1 - m.a1 + m.a2) * (1 - m.a1 + m.a2); m.A2 = -4 * m.a2;
+        m.p1 = std::sin(w0 / 2) * std::sin(w0 / 2); m.p0 = 1 - m.p1; m.p2 = 4 * m.p0 * m.p1;
+        return m;
+    }
+    void mlp2(double f0, double Q, double fs) {
+        const Matched m = matched(f0, Q, fs);
+        const double R1 = (m.A0 * m.p0 + m.A1 * m.p1 + m.A2 * m.p2) * Q * Q, B0 = m.A0, B1 = (R1 - B0 * m.p0) / m.p1;
+        const double c0 = 0.5 * (std::sqrt(B0) + std::sqrt(B1)); set(c0, std::sqrt(B0) - c0, 0, m.a1, m.a2);
+    }
+    void mhp2(double f0, double Q, double fs) {
+        const Matched m = matched(f0, Q, fs);
+        const double c0 = std::sqrt(m.A0 * m.p0 + m.A1 * m.p1 + m.A2 * m.p2) * Q / (4 * m.p1); set(c0, -2 * c0, c0, m.a1, m.a2);
+    }
+    void mpeak(double f0, double gdb, double q, double fs) {   // the same prototype as peak(): gain gdb at f0, q as there
+        const double A = std::pow(10.0, gdb / 40), G = A * A; const Matched m = matched(f0, A * q, fs);
+        const double R1 = (m.A0 * m.p0 + m.A1 * m.p1 + m.A2 * m.p2) * G * G, R2 = (-m.A0 + m.A1 + 4 * (m.p0 - m.p1) * m.A2) * G * G;
+        const double B0 = m.A0, B2 = (R1 - R2 * m.p1 - B0) / (4 * m.p1 * m.p1), B1 = R2 + B0 + 4 * (m.p1 - m.p0) * B2;
+        const double W = 0.5 * (std::sqrt(B0) + std::sqrt(B1)), c0 = 0.5 * (W + std::sqrt(W * W + B2));
+        set(c0, 0.5 * (std::sqrt(B0) - std::sqrt(B1)), -B2 / (4 * c0), m.a1, m.a2);
+    }
     void peak(double f0, double gdb, double q, double fs) {
         const double A = std::pow(10.0, gdb / 40), w = 2 * kPi * f0 / fs, al = std::sin(w) / (2 * q), a0 = 1 + al / A;
         set((1 + al * A) / a0, -2 * std::cos(w) / a0, (1 - al * A) / a0, -2 * std::cos(w) / a0, (1 - al / A) / a0);
