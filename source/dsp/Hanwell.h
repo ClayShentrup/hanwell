@@ -56,7 +56,8 @@ inline void print(double samples) {   // samples: base-rate samples processed wh
 #define HW_PROF_PRINT(n)
 #endif
 
-// HW_REFERENCE=1 builds the reference engine: 8x oversampling at every sample rate and the original numerical paths, the
+// HW_REFERENCE=1 builds the reference engine: 8x oversampling at every sample rate (the default build divides the factor
+// at 88.2 kHz and up, keeping the same oversampled rate) and otherwise the same code, the
 // engine tests/reference/ was rendered from (tools/reference_check.py holds the default engine to it)
 #ifndef HW_REFERENCE
 #define HW_REFERENCE 0
@@ -260,9 +261,6 @@ public:
         if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
             double y0 = 0;
             for (int k = 0; k < OS; ++k) { const double pw_ = power(ch[0], m[k]); double y; { HW_PROF(DN); y = ch[0].dn.process(pw_); } { HW_PROF(SUPPLY); supply(ch[0], ch[0]); } if (k == 0) y0 = y; }
-#if !HW_REFERENCE
-            { HW_PROF(CAB); y0 = cab(ch[0], y0); }
-#endif
             oL = oR = y0 * gOut; return;
         }
         double eL, eR; { HW_PROF(FX); effects(send(m), eL, eR); }
@@ -312,9 +310,7 @@ private:
             double da, db; { HW_PROF(DN); da = ch[0].dn.process(a); db = ch[1].dn.process(b); }
             if (k == 0) { yl = da; yr = db; }
         }
-#if !HW_REFERENCE
-        { HW_PROF(CAB); yl = cab(ch[0], yl); yr = cab(ch[1], yr); }
-#endif
+
         oL = yl * gOut; oR = yr * gOut;
     }
     Params p; bool prepared = false;
@@ -432,12 +428,8 @@ private:
         }
         c.vspk = y;
         c.vfb = fbAmt * c.fbN.process(y); }
-#if HW_REFERENCE
         HW_PROF(CAB);
-        return cab(c, y);   // the reference: the cab at the oversampled rate
-#else
-        return y;           // the cab follows the output converter, at the base rate (tick, powerPair)
-#endif
+        return cab(c, y);
     }
     // Clip: the current the sidechain returns from node J, for J's open-circuit voltage v0 behind its port resistance z:
     // J = v0 - z * Is(sat(G J)) / M, Is the strings' current behind the Clip pot. Solved exactly, in closed form: while the
@@ -591,17 +583,12 @@ private:
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {140.6013, 2.0000, 686.5056, 7.5798, 4.0000, 567.7448, 12.1356, 0.3000, 5010.5535, -9.1969, 5.0000, 800.0000, -11.2974, 0.7098, 3120.5197, 1.4142, 5553.0855, 2.5000};
-    // The cab is linear and comes after everything nonlinear, so it can run after the output converter, at the base rate,
-    // as matched sections (within 0.06 dB of the oversampled filters to 8 kHz at 44.1 and 48 kHz, 0.12 dB at 10 kHz)
     void setCab(Channel& c) {
         const double* k = kCab;
-#if HW_REFERENCE
+        // at the oversampled rate, where the bilinear sections are the analog ones to 20 kHz (at the base rate, even matched
+        // sections were up to 1 dB bright at 16-20 kHz and heard as less refined)
         c.cab0.hp2(k[0], k[1], FSI); c.cab1.peak(k[2], k[3], k[4], FSI); c.cab2.peak(k[5], k[6], k[7], FSI);
         c.cab3.peak(k[8], k[9], k[10], FSI); c.cab4.peak(k[11], k[12], k[13], FSI); c.cab5.lp2(k[14], k[15], FSI); c.cab6.lp2(k[16], k[17], FSI);
-#else
-        c.cab0.mhp2(k[0], k[1], fs); c.cab1.mpeak(k[2], k[3], k[4], fs); c.cab2.mpeak(k[5], k[6], k[7], fs);
-        c.cab3.mpeak(k[8], k[9], k[10], fs); c.cab4.mpeak(k[11], k[12], k[13], fs); c.cab5.mlp2(k[14], k[15], fs); c.cab6.mlp2(k[16], k[17], fs);
-#endif
     }
 };
 
