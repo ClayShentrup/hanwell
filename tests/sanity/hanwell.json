@@ -50,10 +50,42 @@
  "alive_context": {
   "presence": {
    "feedback": 10
+  },
+  "sag": {
+   "master": 8
   }
  },
  "fx_knobs": [
   "echo",
   "reverb"
- ]
+ ],
+ "range_knobs": {
+  "clip": {
+   "measure": "saturation",
+   "contexts": [
+    {
+     "gain": 4
+    },
+    {
+     "gain": 6
+    },
+    {
+     "gain": 8
+    },
+    {
+     "gain": 10
+    }
+   ]
+  },
+  "sag": {
+   "measure": "attack",
+   "contexts": [
+    {
+     "gain": 6,
+     "master": 8,
+     "feedback": 3
+    }
+   ]
+  }
+ }
 }

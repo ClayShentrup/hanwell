@@ -28,7 +28,7 @@ LEVELS = [0.1, 0.4, 1.2]       # volts at the guitar jack
 GAINS = [(1, 1), (1, 0.5)]     # the DSP: send -> each return
 if __name__ == "__main__":
     jobs = [(k, a, g) for k in SETS for a in LEVELS for g in GAINS]
-    with Pool(8) as p: S = p.map(spice, jobs)
+    with Pool(4) as p: S = p.map(spice, jobs)
     worst_l = worst_t = worst_dc = 0
     thd = lambda h: 100 * np.sqrt((h[1:] ** 2).sum()) / h[0]
     for (k, a, g), s in zip(jobs, S):

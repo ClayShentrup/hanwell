@@ -48,6 +48,10 @@ SETTINGS = {
     "clip 5": {"gain": 6, "clip": 5, "master": 4},
     "clip 10": {"gain": 6, "clip": 10, "master": 4},
     "master 10, sag 10": {"master": 10, "sag": 10},
+    "clip 10, gain 4": {"gain": 4, "clip": 10, "master": 4},
+    "clip 10, gain 10": {"gain": 10, "clip": 10, "master": 4},
+    "sag 5, master 8": {"gain": 6, "master": 8, "sag": 5, "feedback": 3},
+    "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     "echo and reverb": {"gain": 5, "echo": 5, "time": 380, "reverb": 5},
     # the presets (source/PluginProcessor.cpp)
     "preset Hanwell": {"gain": 4, "clip": 0, "bass": 5, "middle": 6, "treble": 6, "presence": 5, "master": 5, "sag": 2, "feedback": 5, "bright": 0, "echo": 0, "reverb": 2},

@@ -21,8 +21,8 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = taperA(clamp(k.get("feedback", 5) / 10, 0, 1))
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rp = D["R_PRESPOT"] * (1 - pr); rpres = (rp * D["R_PRESPAR"] / (rp + D["R_PRESPAR"]) if rp > 0 else 0) + D["R_PRESMIN"]
-    jub = k.get("jubilee", 0); rj = D["R_JUB_MIN"] + D["R_JUB"] * taperA(1 - jub / 10)
-    gsag = clamp(k.get("sag", 2) / 10, 0, 1) * D["GSAG_MAX"]
+    jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * taperA(clamp(jub / 10, 0, 1))
+    sagS = taperA(clamp(k.get("sag", 2) / 10, 0, 1))   # the Sag pot's wiper: from the reference (0) to the bloom node (1)
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
     L = []
@@ -33,16 +33,26 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"VIN in 0 {source}")
     # supplies
     a(f"VPRE vpre 0 {D['PRE_VDD']}")
-    a(f"VNLP nlp 0 {D['VNL']}"); a(f"RSP nlp bp {D['RSRC']}"); a(f"CBP bp 0 {D['CRES']}")
-    a(f"VNLN nln 0 {D['VNL']}"); a(f"RSN nln bn {D['RSRC']}"); a(f"CBN bn 0 {D['CRES']}")   # bn: the negative rail's magnitude
+    a(f"VNLP nlp 0 {D['VNL']}"); a(f"RSP nlp bpr {D['RSRC']}"); a(f"CBP bpr 0 {D['CRES']}")
+    a(f"VNLN nln 0 {D['VNL']}"); a(f"RSN nln bnr {D['RSRC']}"); a(f"CBN bnr 0 {D['CRES']}")   # bnr: the negative raw rail's magnitude
     if loop:   # both power sections in full
-        a(f"BIP bp 0 I={D['IQ']} + max(I(VSENSE),0) + max(I(VSENSE_2),0)"); a(f"BIN bn 0 I={D['IQ']} + max(-I(VSENSE),0) + max(-I(VSENSE_2),0)")
+        a(f"BIP bpr 0 I={D['IQ']} + max(I(VSENSE),0) + max(I(VSENSE_2),0)"); a(f"BIN bnr 0 I={D['IQ']} + max(-I(VSENSE),0) + max(-I(VSENSE_2),0)")
     else:
-        a(f"BIP bp 0 I={D['IQ']} + {nch}*max(I(VSENSE),0)"); a(f"BIN bn 0 I={D['IQ']} + {nch}*max(-I(VSENSE),0)")
+        a(f"BIP bpr 0 I={D['IQ']} + {nch}*max(I(VSENSE),0)"); a(f"BIN bnr 0 I={D['IQ']} + {nch}*max(-I(VSENSE),0)")
+    # the rail regulators: each gate fed from its raw rail (REG_R, REG_C), the Sag sink on both; the followers (behavioural:
+    # the gate less REG_VGS, at most the raw rail less REG_DROP) give the LM3886s' rails bp and bn (magnitude)
+    for r_, g_, o_ in (("bpr", "gp", "bp"), ("bnr", "gn", "bn")):
+        a(f"RREG{g_} {r_} {g_} {D['REG_R']}"); a(f"CREG{g_} {g_} 0 {D['REG_C']}"); a(f"BSAG{g_} {g_} 0 I=V(isag)")
+        a(f"BFOL{o_} {o_} 0 V=min(V({g_})-{D['REG_VGS']}, V({r_})-{D['REG_DROP']})")
     a(f"RFEED bp vj {D['RFEED']}"); a(f"CJ vj 0 {D['CJ']}")
     a(f"REMU vj vemu {D['EMU_DIV_R']}"); a(f"CEMU vemu 0 {D['EMU_DIV_C']}")
-    a(f"BISE 0 isn I=" + ("abs(I(VSENSE)) + abs(I(VSENSE_2))" if loop else f"{nch}*abs(I(VSENSE))")); a(f"RISE isn 0 1"); a(f"CISE isn 0 {D['SAG_TAU']}")
-    a(f"BSAG vj 0 I=min({gsag}*V(isn), {D['SAG_IMAX']})")
+    # Sag: each phase inverter's gate 1, AC-coupled, full-wave rectified and summed -> ideal diode into SAG_RA / SAG_CE
+    # (bled by SAG_RR) -> buffer -> SAG_C1 -> node e2 (SAG_R2 to ground); the two transconductors and the fixed sink, mixed by the Sag pot -> both regulators' gates
+    a(f"BREC rec 0 V=" + ("abs(V(sns)) + abs(V(sns_2))" if loop else f"{nch}*abs(V(sns))"))
+    a(f"BENV 0 env I=max(V(rec)-V(env), 0)/{D['SAG_RA']}"); a(f"CENV env 0 {D['SAG_CE']}"); a(f"RREL env 0 {D['SAG_RR']}")
+    a("EENB envb 0 env 0 1"); a(f"CSL1 envb e2 {D['SAG_C1']}"); a(f"RSL2 e2 0 {D['SAG_R2']}")
+    i0, im = D["SAG_I0"], D["SAG_IMAX"]
+    a(f"BISAG isag 0 V={(1 - sagS) * i0} + {sagS}*({i0}*tanh(V(env)/{D['SAG_E0']}) + {im - i0}*tanh(max(V(e2), 0)/{D['SAG_E1']}))")   # the sink current, as a voltage
     if nch == 2 and not loop:   # the second channel's quiescent JFET-rail load (same as this one's at rest)
         a("BJ2 vj 0 I=(V(vj)-V(pa))/" + f"{D['PI_RDA']} + (V(vj)-V(pb))/{D['PI_RDB']}")
         a("BE2 vemu 0 I=(V(vemu)-V(ea))/" + f"{D['PW_RD']} + (V(vemu)-V(eb))/{D['PW_RD']}")
@@ -63,16 +73,20 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     # node J, the Clip strings, node Y
     buffer("BU2", "d2", "b2"); a(f"RJSRC b2 b2s {D['R_JSRC']}")
     a(f"C2 b2s a2 {D['C_COLD']}"); a(f"RJ a2 j {D['R_J']}"); a(f"CJJ j 0 {D['C_J']}")
-    if jub >= 0.05:   # the Clip sidechain: sense amp x G (rail-limited), LED strings behind the pot, current returned / M
-        a(f"BSC sc 0 V=max(min({D['CLIP_G']}*V(j), {D['BUF_SWING']}), {-D['BUF_SWING']})")
-        a(f"RJUB sc jb {rj}")
-        for n in range(int(D["N_STRINGS"])):
-            a(f"DU1_{n} jb u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} u2_{n} D1N4007"); a(f"DU3_{n} u2_{n} js D1N4007")
-            a(f"DD1_{n} dn1_{n} jb LEDRED"); a(f"DD2_{n} js dn1_{n} D1N4007")
-        a("VJS js 0 0"); a(f"BRET j 0 I=I(VJS)/{D['CLIP_M']}")
     a(f"RINT j y {D['R_INT']}"); a(f"CINT j y {D['C_INT']}"); a(f"RY y 0 {D['R_Y']}"); a(f"CYA y 0 {D['C_YADD']}")
+    if jub >= 0.05:   # Clip: the pot's switch opens; drive stage (rail-limited op-amp), Rs, the LED strings, makeup, buffer, Rout
+        a(f"EOA oar 0 y fb 1e5"); a(f"BOA vd 0 V=max(min(V(oar), {sw}), {-sw})")
+        a(f"RCF vd fb {D['CLIP_RF0'] + rclip}"); a(f"CCF vd fb {D['CLIP_CF']}"); a(f"RCG fb 0 {D['CLIP_RG']}")
+        a(f"RCS vd kk {D['CLIP_RS']}")
+        for n in range(int(D["N_STRINGS"])):
+            a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} u2_{n} D1N4007"); a(f"DU3_{n} u2_{n} 0 D1N4007")
+            a(f"DD1_{n} dn1_{n} kk LEDRED"); a(f"DD2_{n} 0 dn1_{n} D1N4007")
+        a(f"RCB1 kk lc {D['CLIP_RB1']}"); a(f"RCB2 lc 0 {D['CLIP_RB2']}"); a(f"CCL lc 0 {D['CLIP_CL']}")
+        a(f"BBU4 lb 0 V=max(min(V(lc), {sw}), {-sw})"); a(f"RCO lb yg {D['CLIP_ROUT']}"); a(f"CYG yg 0 {D['C_YADD']}")
+        gate = "yg"
+    else: gate = "y"
     # V2a, source follower
-    a(f"J3 d3 y s3 J201"); a(f"RD3 vpre d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
+    a(f"J3 d3 {gate} s3 J201"); a(f"RD3 vpre d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
     a(f"J4 vpre d3 s4 J201"); a(f"RS4 s4 0 {D['SF_RS']}")
     # tone stack, Master
     buffer("BU3", "s4", "b3"); a(f"RSSRC b3 s4b {D['R_SSRC']}")
@@ -84,6 +98,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         """one power section, node and part names suffixed x, its phase inverter's gate 1 coupled from node inp"""
         # phase inverter: gate 1 through 220n (100k to the tail junction), gate 2 from the feedback node
         a(f"CPI{x} {inp} g5{x} {D['C_PIIN']}"); a(f"RL5{x} g5{x} jj{x} {D['R_PILEAK']}"); a(f"CPA{x} g5{x} 0 {D['C_PIADD']}")
+        a(f"CSGS{x} g5{x} sns{x} 1u"); a(f"RSGS{x} sns{x} 0 10Meg")   # the Sag sense, AC-coupled to gate 1
         a(f"RFP1{x} f{x} fw{x} {D['R_FBPOT'] * (1 - fa) + 1}"); a(f"RFP2{x} fw{x} 0 {D['R_FBPOT'] * fa + 1}")
         a(f"CF2{x} fw{x} g6{x} {D['C_FB2']}"); a(f"RL6{x} g6{x} jj{x} {D['R_FB2LEAK']}")
         a(f"J5{x} pa{x} g5{x} st{x} J201"); a(f"J6{x} pb{x} g6{x} st{x} J201"); a(f"RDA{x} vj pa{x} {D['PI_RDA']}"); a(f"RDB{x} vj pb{x} {D['PI_RDB']}")

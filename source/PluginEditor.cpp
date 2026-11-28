@@ -71,13 +71,13 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
         {"gain", "gain", 118, 214, 92, "Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
-        {"jubilee", "clip", 250, 214, 60, "Clip: red LEDs clip the peaks right after the early-clipping stage. Flatter tops, more squash and sustain, and thicker, because the clipping is asymmetric. 0 switches them out. Clearest with Master low."},
+        {"jubilee", "clip", 250, 214, 60, "Clip: an op-amp drives red LEDs harder as you turn it up, and a divider after them keeps the level where it was: more squash, sustain and flat-topped saturation at every Gain, with an asymmetric edge. 0 switches the stage out. Clearest with Master low."},
         {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
         {"middle", "middle", 500, 214, 60, "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
         {"treble", "treble", 600, 214, 60, "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other."},
         {"presence", "presence", 700, 214, 60, "Presence: 68 nF and a 10k pot shunt treble out of the speaker feedback, so the top end opens up. With Feedback at 0 it has nothing to act on."},
         {"master", "master", 850, 214, 60, "Master: a 100k log pot after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Push it for power-amp compression and sag."},
-        {"sag", "sag", 950, 214, 60, "Sag: a transconductor pulls the later stages' supply down in proportion to the speaker current. A hard chord gives way a moment later and swells back; turned up, the amp also browns out: quieter, earlier breakup, softer attack."},
+        {"sag", "sag", 950, 214, 60, "Sag: stiff power-amp rails at 0; turned up, they idle higher and droop with the playing, like a valve rectifier. The pick lands on the full supply, the note gives way a moment later and swells back to where Sag 0 holds it. Subtle in the first half, dramatic at the top; strongest with Master up."},
         {"feedback", "feedback", 1050, 214, 60, "Feedback: a 100k pot sets how much of the speaker signal (through 1.5M) returns to the phase inverter. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks."},
         {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo in the effects loop, after the master. One knob raises its level and its repeats together."},
         {"time", "time", 500, 370, 60, "Time: the echo's delay, 60 ms (slapback) to one second."},

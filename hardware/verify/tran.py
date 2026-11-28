@@ -21,7 +21,7 @@ SETS = [dict(gain=3, master=4, feedback=5, presence=5, sag=2), dict(gain=8, mast
 LEVELS = [0.02, 0.1, 0.4, 1.2]   # volts at the guitar jack
 if __name__ == "__main__":
     jobs = [(k, a) for k in SETS for a in LEVELS]
-    with Pool(8) as p: S = p.map(spice, jobs)
+    with Pool(4) as p: S = p.map(spice, jobs)
     worst_l = worst_t = 0
     for (k, a), s in zip(jobs, S):
         q = plugin(k, a)

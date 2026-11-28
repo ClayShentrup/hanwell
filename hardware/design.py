@@ -17,14 +17,40 @@ def pick(stage, vdd, rd, rs): return next(c for c in cand[stage] if c["vdd"] == 
 V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 4700); V2A = pick("V2a", 30, 100e3, 2200)
 
 D = {}
-# supplies: +/-34.5 V unregulated from a 2 x 25 VAC toroid (0.4 ohm source, 10 mF per rail); +30 V regulated preamp rail
-# from its own winding; the "JFET rail" for the phase inverter and power-character stages fed from the + rail through
-# 470R into 220 uF, so it follows the power supply (and the Sag circuit) the way a valve amp's later stages do
-D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=220e-6, EMU_DIV=1.0, EMU_DIV_R=100.0, EMU_DIV_C=47e-6, EMU_DIV_LOAD=60e3)
-# sag: a transconductor sinks current from the JFET rail in proportion to the power amp's output current
-# (sensed in its supply leads, smoothed 2 ms); the Sag pot sets the gain, 0 (none) to GSAG_MAX amps per amp; its
-# transistor saturates at SAG_IMAX, so the JFET rail never falls below about 17 V
-D.update(GSAG_MAX=0.010, SAG_TAU=2e-3, SAG_IMAX=0.035)
+# supplies: +/-41.3 V unregulated from a 2 x 30 VAC toroid (0.4 ohm source, 10 mF per rail), then each rail through a
+# MOSFET source follower (IRF540N / IRF9540N on a heatsink) whose gate is fed from the raw rail through REG_R with REG_C to
+# ground (a capacitance multiplier): the LM3886s' rails are the gate voltage less REG_VGS, at most the raw rail less
+# REG_DROP. The Sag circuit sinks a current from both gates, which is how it moves the power amp's supply. +30 V regulated
+# preamp rail from its own winding; the "JFET rail" for the phase inverter and power-character stages fed from the + rail
+# through 470R into 33 uF (and on through 100R into 10 uF for the power-character stages), so it follows the power supply.
+D.update(VNL=41.3, RSRC=0.4, CRES=10e-3, IQ=0.06, REG_R=1e3, REG_C=47e-6, REG_VGS=4.0, REG_DROP=1.0,
+         PRE_VDD=30.0, RFEED=470.0, CJ=33e-6, EMU_DIV=1.0, EMU_DIV_R=100.0, EMU_DIV_C=10e-6, EMU_DIV_LOAD=60e3)
+# Sag. A valve amp's supply sits highest at rest and droops as the playing loads it: the pick lands on the full voltage, the
+# note gives way, and the supply settles lower while it rings. A stiff supply sits at the loaded voltage all the time. The
+# Sag circuit sets which of the two the power amp's rails are, with a transconductor that sinks a current from the rail
+# regulators' gates (REG_R * the current comes off the rails):
+#   at Sag 0 a fixed reference drives it, so it sinks SAG_I0 always: stiff rails at REG_V0, the voltage a valve supply
+#     settles to under steady playing;
+#   at Sag 10 the playing drives it instead: at rest it sinks nothing (the rails idle at the full supply, about 37 V), a
+#     hard attack makes it sink up to SAG_IMAX (the rails droop by up to REG_R * SAG_IMAX, starting about 15 ms after the
+#     pick, the envelope's attack, and falling with REG_R REG_C, about 50 ms),
+#     and as the note holds it settles back toward SAG_I0, so the note swells back to where Sag 0 has it.
+# The drive: a valve output stage draws more supply current the harder it is driven, the LM3886 no more once it clips, so
+# the circuit senses the drive itself:
+#   sense: a precision full-wave rectifier on each phase inverter's gate 1 (AC-coupled), the two summed;
+#   envelope: an ideal diode (op-amp) into SAG_RA / SAG_CE (attack 15 ms), bled by SAG_RR (release 0.15 s);
+#   bloom: a buffer, then SAG_C1 into SAG_R2 to ground: the envelope's rises, decaying with SAG_R2 SAG_C1;
+#   an LM13700 (two transconductance amplifiers, each I_bias tanh(v / 2 Vt)): one takes the envelope (divided so its knee
+#     is at SAG_E0), the other the bloom node (knee at SAG_E1, a diode in its output so it only sinks);
+#   the Sag pot (10k audio) splits a reference current: the part (1 - s) to a fixed sink, the part s to the first
+#     amplifier's bias, and s (SAG_IMAX - SAG_I0) / SAG_I0 times it to the second's; the three currents, summed and scaled
+#     by a current mirror, are the sink on both regulators' gates:
+#       I = (1 - s) SAG_I0 + s (SAG_I0 tanh(env / SAG_E0) + (SAG_IMAX - SAG_I0) tanh(bloom / SAG_E1)).
+#   So at Sag 0 the rails are stiff at REG_V0; at 10 they idle at the full supply, settle to REG_V0 under any sustained
+#   playing, and dip toward the floor (REG_R SAG_IMAX below the idle) right after a hard attack, recovering as the note holds.
+REG_V0 = 30.0
+D.update(SAG_RA=15e3, SAG_CE=1e-6, SAG_RR=150e3, SAG_C1=4.7e-6, SAG_R2=100e3, SAG_E0=2.0, SAG_E1=1.0, SAG_IMAX=0.020,
+         REG_V0=REG_V0, SAG_I0=(D["VNL"] - D["RSRC"] * D["IQ"] - D["REG_VGS"] - REG_V0) / D["REG_R"])
 # input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
 D.update(RIN1=820e3, RIN2=120e3)
 # V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)
@@ -41,19 +67,25 @@ K_G = 10.0
 D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=10e-9, C_GADD=100e-12)
 # cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
 D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
-# Clip (the asymmetric LED clipper). Node J swings b_cold (5.35) times less than the valve circuit's did, while LEDs
-# still need ~2 V, so the LEDs work on an amplified copy: a JFET-input op-amp senses J at x CLIP_G (= b_cold), the LED
-# strings conduct from its output through the Clip pot, and a current pump (Howland) returns their current / CLIP_M to
-# node J. M is chosen so node J then obeys exactly the valve circuit's clamp, scaled. The sense amp swings +/-13.5 V.
-# Network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n -> node Y,
-# 23.7k to ground; V2a's gate +120p. Sidechain, k = 4.7: five strings in parallel (each a red LED + 2 x 1N4007 up, a red
-# LED + 1N4007 down) behind 47R and a 100k reverse-log Clip pot.
+# The interstage network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n ->
+# node Y (23.7k to ground, 120p); V2a's gate +120p.
 K_J = 4.7; NSTR = 5
-z_j = 1 / (1 / (14.3e3 + 10e3) + 1 / (100e3 + 23.7e3))          # node J's resistance at low frequencies
-rth_valve = 1 / (1 / (91e3 + 47e3) + 1 / 620e3)                 # the valve circuit's, at its node J
-D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e3, C_INT=2.2e-9, R_Y=23.7e3, R_JUB=100e3, R_JUB_MIN=47.0,
-         N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058, C_YADD=120e-12,
-         CLIP_G=COLD["b"], CLIP_M=z_j * COLD["b"] * K_J / rth_valve)
+D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e3, C_INT=2.2e-9, R_Y=23.7e3, C_YADD=120e-12)
+# Clip (the asymmetric LED clipper), between node Y and V2a's gate. A switch on the Clip pot (closed at 0) joins Y to the
+# gate directly; turned up, the switch opens and the clipper drives the gate instead:
+#   drive: an OPA2134 non-inverting stage on Y, gain 1 + (CLIP_RF0 + Clip pot) / CLIP_RG, from 2 at 0 to 23 at 10 (the
+#     100k audio-taper Clip pot), CLIP_CF across its feedback resistance so the added drive is in the mids: above about
+#     700 Hz at full Clip the gain falls back toward 1 (no fizz from boosted highs);
+#   the LEDs: CLIP_RS into five strings in parallel to ground (each a red LED + 2 x 1N4007 one way, a red LED + 1N4007 the
+#     other), so the clipping is asymmetric;
+#   level makeup: CLIP_RB1 / CLIP_RB2 (CLIP_CL across CLIP_RB2) halve the strings' node, which undoes the drive stage's
+#     gain of 2 at the bottom of the pot, so Clip just above 0 is unity and the LEDs only touch the loudest peaks at full
+#     Gain; a buffer then drives the gate through CLIP_ROUT, about node Y's own source resistance (100k || 23.7k), so V2a's
+#     gate conducts (and blocks) as it does with Clip at 0.
+#   Turning Clip up adds drive into the LEDs while the makeup holds their output where the gate already saw it: more
+#   squash and sustain at every Gain setting, the LED's asymmetric edge on top.
+D.update(CLIP_RG=4.7e3, CLIP_RF0=4.7e3, R_CLIP=100e3, CLIP_CF=2.2e-9, CLIP_RS=4.7e3, CLIP_RB1=10e3, CLIP_RB2=10e3, CLIP_CL=1e-9, CLIP_ROUT=20e3,
+         N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # tone stack and Master, k = 10: follower -> buffer -> 78R -> 4.7n, 25k lin treble, 3.3k slope, 220n, 220n, 100k log bass,

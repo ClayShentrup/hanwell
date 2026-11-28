@@ -21,9 +21,11 @@ Each JFET stage handles a smaller voltage than its valve counterpart. The networ
 1. **Input**: 820k into 120k (940k input impedance) to V1's gate.
 2. **V1**, then a buffer and the **Gain** network (100k log Gain pot, 10 nF **Bright** cap across its upper part).
 3. **Cold clipper**, then a buffer and the interstage network: 14.3k, 100 nF, 10k into node J (1 nF to ground), then 100k ‖ 2.2 nF into node Y (23.7k to ground).
-   - **Clip** works on node J. The JFET stage swings node J 5.35 times less than the valve circuit did, but LEDs still need about 2 V, so an op-amp senses J at ×5.35.
-   - Five LED strings in parallel conduct from that op-amp through a 100k reverse-log Clip pot (47 Ω minimum). Each string is a red LED + two 1N4007 one way and a red LED + one 1N4007 the other, so the clipping is asymmetric.
-   - A Howland current pump returns the strings' current, divided by 4.53, into node J. With that ratio node J obeys exactly the clamp the valve circuit's LEDs put on its node, scaled.
+   - **Clip** sits between node Y and V2a's gate. At 0 a switch on the pot joins them directly. Turned up, the switch opens and the clipper drives the gate:
+     - **Drive**: an OPA2134 non-inverting stage on Y. Its gain is 1 + (4.7k + the Clip pot) / 4.7k, so the 100k audio-taper pot takes it from 2 to 23. 2.2 nF across the feedback resistance keeps the added drive in the mids: at full Clip the gain falls back toward 1 above about 700 Hz, so boosted highs do not turn to fizz.
+     - **LEDs**: 4.7k into five strings in parallel to ground. Each string is a red LED + two 1N4007 one way and a red LED + one 1N4007 the other, so the clipping is asymmetric.
+     - **Level makeup**: 10k / 10k (1 nF across the lower one) halves the strings' node, which undoes the drive stage's gain of 2 at the bottom of the pot: just above 0 the clipper is unity and the LEDs only touch the loudest peaks at full Gain. A buffer then drives V2a's gate through 20k, about node Y's own source resistance (100k ‖ 23.7k), so the gate conducts and blocks as it does with Clip at 0.
+     - Turning Clip up adds drive into the LEDs while the makeup holds their output where V2a already saw it. So Clip adds saturation and compression at every Gain setting instead of volume. The 1.x design clamped node J itself, which starved V2a: from Gain 6 up Clip did little, and at Gain 8 it even lowered the distortion.
 4. **V2a**, a DC-coupled J201 source follower, a buffer, the **tone stack** (25k Treble, 100k log Bass, 2.5k Middle) and the 100k log **Master**.
 5. **Effects loop**: a small DSP (Daisy Seed class) runs the echo and plate. With both at 0 a relay switches the loop out and the Master drives the phase inverter directly. With either up:
    - **Send:** the Master's wiper → 220 nF → a JFET-input op-amp buffer biased through 137k (about 10 pF at its input). That is the load the phase inverter's input puts on the Master at low frequencies (its 100k leak, bootstrapped by the tail junction, looks like 138k), so the Master's response doesn't change, and no DC reaches the converters.
@@ -34,10 +36,19 @@ Each JFET stage handles a smaller voltage than its valve counterpart. The networ
 8. **Class AB power amp**: an LM3886 per speaker, wired with mixed voltage/current feedback (a 0.22 Ω current-sense resistor read by a JFET-input op-amp with a gain of about 330). Its output resistance is about 72 Ω, roughly nine times the speaker's, like a valve output stage, so the speaker's impedance curve shapes the sound. It clips 2.5 V inside each rail.
 9. **Negative feedback**: speaker → 1.5M → node F (7.32k to ground; **Presence** = 68 nF + 10k lin ‖ 22k + 68 Ω) → 100k audio **Feedback** pot as a divider → 1 µF → the phase inverter's gate 2. The loop's critical gain was measured, and the network keeps it stable at full Feedback.
 10. **Supply**:
-    - 300 VA toroid, 2 × 25 VAC → ±34.5 V unregulated (10 mF per rail).
+    - 300 VA toroid, 2 × 30 VAC → ±41.3 V unregulated (10 mF per rail).
+    - **Rail regulators**: each rail reaches the LM3886s through a MOSFET source follower (IRF540N, IRF9540N, on the heatsink). Its gate is fed from the raw rail through 1k, with 47 µF to ground (a capacitance multiplier), so the rail is the gate voltage less about 4 V, at most the raw rail less 1 V. At rest that is about 37.3 V. The Sag circuit pulls both gates down.
     - 24 VAC auxiliary winding → LM317 → +30 V for the preamp.
-    - **JFET rail**: the phase inverters and power-character stages run from the + rail through 470 Ω / 220 µF (power stages through a further 100 Ω / 47 µF), so they follow the supply.
-11. **Sag**: a transconductor senses the power amps' output current in their supply leads (smoothed 2 ms) and sinks a proportional current from the JFET rail. The Sag pot sets the gain, up to 10 mA per amp of output current; the sink saturates at 35 mA, so the rail never falls below about 17 V. A hard chord pulls the later stages' supply down a moment later, and the note gives way and swells back.
+    - **JFET rail**: the phase inverters and power-character stages run from the + rail through 470 Ω / 33 µF (power stages through a further 100 Ω / 10 µF), so they follow the supply.
+11. **Sag**. A valve amp's supply sits highest at rest and droops as the playing loads it: the pick lands on the full voltage, the note gives way, and the supply settles lower while it rings. A stiff supply sits at the loaded voltage all the time. The Sag circuit sets which of the two the power amp's rails are, by sinking a current from both regulators' gates (1k × the current comes off the rails):
+    - **Sense**: a valve output stage draws more current the harder it is driven; the LM3886 draws no more once it clips. So the circuit senses the drive itself: a precision full-wave rectifier (op-amp) on each phase inverter's gate 1, AC-coupled, the two summed.
+    - **Envelope**: an ideal diode (op-amp) into 15k / 1 µF (attack 15 ms), bled by 150k (release 0.15 s).
+    - **Bloom**: a buffer, then 4.7 µF into 100k to ground. This passes the envelope's rises and lets a held level decay away (0.47 s).
+    - **Transconductors**: an LM13700 (two transconductance amplifiers, each I_bias · tanh(v / 2Vt)). One takes the envelope, divided so its knee is at 2 V. The other takes the bloom node, knee at 1 V, with a diode in its output so it only sinks.
+    - **Sag pot** (10k audio): it splits a reference current between a fixed sink and the two amplifiers' bias currents. The three outputs, summed and scaled up by a current mirror, are the sink on both gates: I = (1 − s) · 7.3 mA + s · (7.3 mA · tanh(envelope / 2 V) + 12.7 mA · tanh(bloom / 1 V)).
+    - **At 0** the sink is a steady 7.3 mA: stiff rails at 30 V.
+    - **At 10** the playing sets it. At rest it sinks nothing, so the rails idle at 37.3 V and the pick lands on them. A hard attack pulls them down by up to 20 V, starting about 15 ms after the pick and falling over about 50 ms. As the note holds, the bloom node decays and the rails swell back to 30 V, where Sag 0 has them. Any sustained playing settles there.
+    - **In between**: audio taper, so the first half stays close to stiff and the drama comes in the top half.
 
 ## Pots are 100k or less
 
@@ -50,7 +61,7 @@ Every pot is 100k or below, so production units can take 100k digital pots (e.g.
 | Network | k | Pots now |
 |---|---|---|
 | Gain | 10 | Gain 100k log |
-| Clip / interstage | 4.7 | Clip 100k rev-log (five LED strings in parallel keep each LED's current, and so its clipping, unchanged) |
+| Clip / interstage | 4.7 | the interstage network; Clip is a 100k audio pot in its own op-amp stage |
 | Tone stack + Master | 10 | Treble 25k, Bass 100k log, Middle 2.5k, Master 100k log |
 | Feedback / Presence | — | Feedback 100k audio (a divider from node F instead of a 4.7M series pot); Presence 10k lin |
 
@@ -58,7 +69,6 @@ SPICE check of each scaled network against its original, at every setting tried:
 - **Gain network:** within 0.004 dB.
 - **Tone stack + Master:** within 0.18 dB over 54 settings.
 - **Clip network:** within 0.23 dB.
-- **Clip strings:** the parallel strings clip within 11.5 mV of the single original (`verify/scaled_networks.py`).
 
 The 2.5k Middle pot is below the 5k minimum of that digital-pot family. A digital version would use a 5k pot with a 5k resistor in parallel, its law corrected in firmware.
 
@@ -66,28 +76,30 @@ The 2.5k Middle pot is below the 5k minimum of that digital-pot family. A digita
 
 [`verify/`](verify/) runs the whole netlist in ngspice and the plug-in on the same input, comparing the speaker voltage before the cab:
 
-- **Small signal** (`ac.py`, four settings, 40 Hz – 12 kHz): within 0.29 dB.
-- **Stepped sines at 220 Hz** (`tran.py`, four settings × four levels from 20 mV to 1.2 V, including Clip 8): fundamental within 0.44 dB, THD within 3.4 points. The worst case is the corner with Master 9, Feedback 10 and Sag 8 at the loudest level.
-- **Effects loop in** (`loop.py`, four settings × three levels, the DSP replaced by a gain per return, (1, 1) and (1, 0.5), with both power sections in full on the shared supply): each speaker's fundamental within 0.45 dB, THD within 3.4 points. The send carries under 1 mV of DC in both. The phase inverter's blocking shift at gate 1 agrees within 0.47 V of up to 4 V; the plug-in models the bootstrapped leak as linear, as it does with the loop out (where the shift is 0.7 V over at the same setting).
+- **Small signal** (`ac.py`, four settings, 40 Hz – 12 kHz): within 0.28 dB.
+- **Stepped sines at 220 Hz** (`tran.py`, four settings × four levels from 20 mV to 1.2 V, including Clip 8): fundamental within 0.70 dB, THD within 6.5 points. Every setting but one is within 0.12 dB and 0.3 points; the worst is the corner with Master 9, Feedback 10 and Sag 8 at the two loudest levels, where the 0.3 s run ends inside Sag's droop, with the rails near 20 V.
+- **Clip and Sag** (`ranges.py`): Clip at Gain 4 (Clip 10), 6 (Clip 5) and 8 (Clip 10, the drive stage at its rails) and one mixed setting, three levels each: fundamental within 0.05 dB, THD within 0.1 points. Sag at Master 8 with a 220 Hz tone held 2.5 s, Sag 0, 5 and 10, the speaker's fundamental in ten windows from the pick to 2.5 s: the droop, the bloom and the settled level agree within 1.6 dB, the rails themselves within 0.1 V through the droop. The largest difference is the depth of the bloom's trough at Sag 10 (8.1 dB in the plug-in, 7.6 in SPICE), at rails around 17 V, where the plug-in's phase inverter draws a little more gate current.
+- **Effects loop in** (`loop.py`, four settings × three levels, the DSP replaced by a gain per return, (1, 1) and (1, 0.5), with both power sections in full on the shared supply): each speaker's fundamental within 0.78 dB, THD within 6.6 points (again the Master 9, Sag 8 corner; every other setting within 0.1 dB). The send carries under 1 mV of DC in both. The phase inverter's blocking shift at gate 1 agrees within 0.49 V of up to 4.5 V; the plug-in models the bootstrapped leak as linear, as it does with the loop out (where the shift is 0.7 V over at the same setting).
 - `make_spice_golden.py` stores SPICE's small-signal response at four settings (seven frequencies each) in `tests/golden/spice_ac.txt`; the test suite checks the plug-in against it (within 0.5 dB) on every build.
 
 The plug-in solves each JFET stage from the device equations into tables (cubic interpolation, so small signals see no table kinks). Every junction that can conduct is solved exactly against its network's port resistance, a companion-model solve.
 
 Behavioural blocks in both the plug-in and SPICE:
 - the LM3886 + current-sense amp, as a Thevenin source with rail clipping;
-- the op-amps (buffers, Clip sense amp and current pump), ±13.5 V;
+- the op-amps (buffers, the Clip drive stage as an ideal op-amp with its real feedback network), ±13.5 V;
+- the Sag circuit's rectifier, envelope diode and transconductors (its resistors and capacitors are parts), and the rail regulators' MOSFET followers;
 - the DSP.
 
 ## Parts list (one channel of power; the amp has two)
 
 | Section | Parts |
 |---|---|
-| Preamp | J201 × 4 (V1, cold clipper, V2a, follower); OPA2134 × 3 (three buffers, the Clip sense amp, the Howland current pump, spare); red LED × 10, 1N4007 × 15 (Clip strings) |
-| Pots | Gain 100k log, Clip 100k rev-log, Treble 25k lin, Bass 100k log, Middle 2.5k lin, Master 100k log, Presence 10k lin, Feedback 100k log, Sag 10k lin (sets the transconductor's gain) |
+| Preamp | J201 × 4 (V1, cold clipper, V2a, follower); OPA2134 × 3 (three buffers, the Clip drive stage, the Clip buffer, spare); red LED × 10, 1N4007 × 15 (Clip strings); 4.7k × 3, 10k × 2, 20k, 2.2 nF, 1 nF (Clip stage) |
+| Pots | Gain 100k log, Clip 100k log with a switch at 0, Treble 25k lin, Bass 100k log, Middle 2.5k lin, Master 100k log, Presence 10k lin, Feedback 100k log, Sag 10k log (splits the transconductors' reference current) |
 | Phase inverter + power character | J201 × 4 per channel (pair + pair) |
 | Power amp | LM3886 per channel, 0.22 Ω 3 W sense resistor, OPA2134 sense amp, Zobel 10 Ω + 100 nF, heatsink |
-| Sag | current sense 0.1 Ω in each rail lead, a small BJT transconductor (sink limited to 35 mA) |
-| Supply | 300 VA toroid 2 × 25 VAC + 24 VAC aux, bridge rectifiers, 2 × 10 mF, LM317 (+30 V), 470 Ω / 220 µF and 100 Ω / 47 µF JFET-rail filters |
+| Sag | OPA2134 × 3 (the precision rectifier, the envelope's ideal diode, buffers), LM13700, a BJT current mirror into both regulators' gates, 15k, 150k, 1 µF, 4.7 µF, 100k |
+| Supply | 300 VA toroid 2 × 30 VAC + 24 VAC aux, bridge rectifiers, 2 × 10 mF, IRF540N + IRF9540N rail followers (1k / 47 µF gates, heatsink), LM317 (+30 V), 470 Ω / 33 µF and 100 Ω / 10 µF JFET-rail filters |
 | Effects loop | Daisy Seed (or similar) DSP board, its converters, a relay to switch the loop out; OPA2134 × 2 (the send buffer and the two return stages, 220 nF and 137k at the send, 15.8k / 100k gain and 22k out at each return) |
 
 The circuits studied: the published 2203 and 1959 Super Lead preamp topologies and the 2555's diode-clipping idea; Norman Koren's valve models; the onsemi J201 SPICE model.

@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
         else if (k == "master") p.master = v; else if (k == "bright") p.bright = v > 0.5; else if (k == "gl") gl = v; else if (k == "gr") gr = v; }
     const bool loop = gl >= 0; if (loop) p.reverb = 1;   // loop in (the plate itself is bypassed below)
     FILE* f = std::fopen(argv[1], "rb"); std::vector<float> x; float t; while (std::fread(&t, 4, 1, f) == 1) x.push_back(t); std::fclose(f);
-    hw::Engine e; e.prepare(48000); e.setParams(p);
+    hw::Engine e; e.setParams(p); e.prepare(48000);
     std::vector<float> y;
     for (size_t i = 0; i < x.size(); ++i) {
         if (!loop) { double l, r; e.tick(x[i], l, r); y.push_back((float)e.ch[0].vspk); continue; }

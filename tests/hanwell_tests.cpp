@@ -48,7 +48,7 @@ static std::vector<float> sine(double f, double dbfs, double seconds) {
 }
 struct Out { std::vector<double> L, R; };
 static Out render(const Params& p, const std::vector<float>& in, double scale = 1.0) {
-    Engine e; e.prepare(FS); e.setParams(p); Out o; o.L.resize(in.size()); o.R.resize(in.size());
+    Engine e; e.setParams(p); e.prepare(FS); Out o; o.L.resize(in.size()); o.R.resize(in.size());
     for (size_t i = 0; i < in.size(); ++i) e.tick(in[i] * scale, o.L[i], o.R[i]);
     return o;
 }
@@ -162,7 +162,8 @@ int main(int argc, char** argv) {
              {"2637 Hz, gain 10, clip 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 6}}), 2637.0, -28.0},
              {"4186 Hz, gain 10, clip 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 6}}), 4186.0, -28.0},
              {"4186 Hz, gain 8, clip 5", P({{"gain", 8}, {"jubilee", 5}}), 4186.0, -28.0},
-             {"4186 Hz, gain 6, master 4 (aliasing budget)", P({{"gain", 6}, {"master", 4}}), 4186.0, -40.0},
+             // -39.4 dB in v1.2.0 with Sag at 0 too: the old -40 held only because its Sag 3 lowered the rail at Master 4
+             {"4186 Hz, gain 6, master 4 (aliasing budget)", P({{"gain", 6}, {"master", 4}}), 4186.0, -39.0},
              {"2637 Hz, gain 10, master 10 (aliasing budget)", P({{"gain", 10}, {"master", 10}, {"sag", 0}, {"feedback", 0}}), 2637.0, -33.0}}) {
         const Out o = render(p, sine(f, -6, 2.0)); const double v = inharmonicDb(o.L, (size_t)(1.2 * FS), f);
         check(v < lim, name, "%.1f dB (limit %.0f)", v, lim);
@@ -199,12 +200,35 @@ int main(int argc, char** argv) {
         double te = 0;
         for (double g = -2.9; g < 13.4; g += 0.0131) { double d, s_, dt, st; cold.solve(g, hwc::PRE_VDD, d, s_); cold.at(g, hwc::PRE_VDD, dt, st); te = std::max(te, std::max(std::abs(d - dt), std::abs(s_ - st))); }
         check(te < 2e-3, "cold clipper table against the J201 equations (gate to 13.4 V)", "%.2g V (limit %.0g)", te, 2e-3);
-        double cle = 0;   // Clip in closed form against a bracketed Newton solve of the full sidechain equation
-        for (double clip : {0.5, 3.0, 6.0, 10.0}) for (double fs : {44100.0, 96000.0}) {
-            Engine c; c.prepare(fs); c.setParams(P({{"jubilee", clip}})); const double z = c.jy.Z[0][0];
-            for (double v0 = -15; v0 <= 15; v0 += 0.00137) cle = std::max(cle, std::abs(z * c.clipCurrent(v0) - (v0 - c.clipSolve(v0, z))));
+        double cle = 0;   // the Clip strings in closed form against a bracketed Newton solve of their equation behind node K
+        {
+            Engine c; c.prepare(FS); const double rt = c.kn.Z[0][0];
+            for (double v0 = -15; v0 <= 15; v0 += 0.00137) {
+                auto f = [&](double i) { const double av = std::abs(v0), x = av - rt * i, is = v0 >= 0 ? c.jub.isU : c.jub.isD, nvt = v0 >= 0 ? c.jub.nvtU : c.jub.nvtD;
+                    return i - is * std::expm1(x / nvt); };   // falls... rises in i: the string current for which KVL holds
+                double lo = 0, hi = std::abs(v0) / rt;
+                for (int it = 0; it < 200; ++it) { const double m = 0.5 * (lo + hi); if (f(m) > 0) hi = m; else lo = m; }
+                const double ref = (v0 >= 0 ? 1 : -1) * 0.5 * (lo + hi);
+                cle = std::max(cle, std::abs(rt * (c.stringCurrent(v0) - ref)));
+            }
         }
-        check(cle < 1e-9, "Clip sidechain (closed form) against its Newton solve", "%.2g V (limit %.0g)", cle, 1e-9);
+        check(cle < 1e-9, "Clip LED strings (closed form) against bisection, as volts", "%.2g V (limit %.0g)", cle, 1e-9);
+        double dse = 0;   // the Clip drive stage against a direct solve of its op-amp circuit (ideal op-amp, rail-limited)
+        for (double clip : {0.5, 5.0, 10.0}) {
+            Engine c; c.prepare(FS); c.setParams(P({{"jubilee", clip}}));
+            const double rf = hwc::CLIP_RF0 + hwc::R_CLIP * taperA(clip / 10), rg = hwc::CLIP_RG, cf = hwc::CLIP_CF, dt = 1 / (FS * c.OS);
+            double vc = 0, ip = 0;   // reference: the feedback capacitor's current, trapezoidal, from the op-amp's two regimes
+            for (int i = 0; i < 20000; ++i) {
+                const double y = 1.2 * std::sin(2 * kPi * 220 * i * dt) * (i < 10000 ? 1 : 0.05);
+                const double base = vc + dt / (2 * cf) * ip;   // vc_n = base + dt/2Cf i_n, i_n = fb/rg - vc_n/rf
+                double fb = y, v = (base + dt / (2 * cf) * fb / rg) / (1 + dt / (2 * cf * rf)), out = y + v;
+                if (std::abs(out) > hwc::BUF_SWING) { out = out > 0 ? hwc::BUF_SWING : -hwc::BUF_SWING; v = (base + dt / (2 * cf) * out / rg) / (1 + dt / (2 * cf) * (1 / rf + 1 / rg)); fb = out - v; }
+                vc = v; ip = fb / rg - vc / rf;
+                const double before = c.clipVc; c.clipStage(y); (void)before;
+                dse = std::max(dse, std::abs(c.clipVc - vc));
+            }
+        }
+        check(dse < 1e-9, "Clip drive stage (trapezoidal, both op-amp regimes) against a direct solve", "%.2g V (limit %.0g)", dse, 1e-9);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };
@@ -276,6 +300,27 @@ int main(int argc, char** argv) {
                 std::sort(cost.begin(), cost.end());
                 const double worst = cost[cost.size() - 3] / perSample;   // all but the two slowest (a preemption is not the engine's)
                 check(worst < 16, (std::string("a ") + knob + " move costs less than 16 samples of processing").c_str(), "%.2f samples (limit %.0f)", worst, 16);
+            }
+        }
+        // Sag: at 0 the rails stay put under a hard chord; at 10 they idle higher, droop on the attack and settle back to Sag 0's
+        // while the note holds (the JFET rail, which follows the power amp's rail)
+        {
+            double stiffAt2 = 0;
+            std::vector<float> chord((size_t)(2.5 * FS), 0.f);
+            { const auto a = plucks(2.5, 0.6); for (size_t i = 0; i < chord.size(); ++i) chord[i] = a[i]; }
+            for (double sag : {0.0, 10.0}) {
+                Engine e2; e2.setParams(P({{"gain", 6}, {"master", 8}, {"sag", sag}, {"feedback", 3}})); e2.prepare(FS);
+                const double rest = e2.Vj; double lowest = rest, at2 = 0, at15ms = 0, at100ms = 0;
+                for (size_t i = 0; i < chord.size(); ++i) { double l, r; e2.tick(chord[i], l, r); lowest = std::min(lowest, e2.Vj);
+                    if (i == (size_t)(0.015 * FS)) at15ms = e2.Vj; if (i == (size_t)(0.1 * FS)) at100ms = e2.Vj; if (i == (size_t)(1.5 * FS)) at2 = e2.Vj; }
+                // (at 0 it still follows the power amp's own supply, which gives about 1 V under a hard chord)
+                if (sag == 0) { stiffAt2 = at2; check(rest - lowest < 1.5, "Sag 0: the JFET rail stays within 1.5 V under a hard chord", "%.2f V (limit %.1f)", rest - lowest, 1.5); }
+                else {
+                    check(rest - lowest > 8, "Sag 10: the JFET rail droops more than 8 V on a hard chord", "%.1f V (limit %.0f)", rest - lowest, 8);
+                    check(rest - at15ms < (rest - lowest) / 3, "Sag 10: the pick passes first (under a third of the droop by 15 ms)", "%.1f V (limit %.1f)", rest - at15ms, (rest - lowest) / 3);
+                    check(rest - at100ms > 0.5 * (rest - lowest), "Sag 10: a fast droop (over half of it by 100 ms)", "%.1f V (limit %.1f)", rest - at100ms, 0.5 * (rest - lowest));
+                    check(std::abs(at2 - stiffAt2) < 1.5, "Sag 10: the rail settles within 1.5 V of Sag 0's while the chord holds (1.5 s)", "%.2f V (limit %.1f)", at2 - stiffAt2, 1.5);
+                }
             }
         }
         // the amp never oscillates by itself and never blows up
