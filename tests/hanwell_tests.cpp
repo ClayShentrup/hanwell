@@ -113,7 +113,8 @@ template <int N> struct RefNetwork {
 // ---------------------------------------------------------------- golden input/output pairs
 struct Golden { const char* name; Params p; double seconds; };
 static std::string goldenDir() {
-    std::string f = __FILE__; const size_t s = f.find_last_of("/\\"); return (s == std::string::npos ? std::string(".") : f.substr(0, s)) + "/golden/";
+    std::string f = __FILE__; const size_t s = f.find_last_of("/\\");
+    return (s == std::string::npos ? std::string(".") : f.substr(0, s)) + (HW_REFERENCE ? "/golden/reference/" : "/golden/");
 }
 
 int main(int argc, char** argv) {
@@ -214,7 +215,7 @@ int main(int argc, char** argv) {
 
     std::printf("the plug-in against the circuit (ngspice small-signal response, stored in tests/golden/spice_ac.txt)\n");
     {
-        FILE* h = std::fopen((goldenDir() + "spice_ac.txt").c_str(), "r");
+        FILE* h = std::fopen((goldenDir() + (HW_REFERENCE ? "../" : "") + "spice_ac.txt").c_str(), "r");   // one ngspice file for both engines
         if (!h) check(false, "spice_ac.txt", "missing%.0f%.0f", 0, 0);
         else {
             char line[512]; double worstAc = 0; int rows = 0;

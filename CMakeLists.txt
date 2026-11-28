@@ -43,11 +43,19 @@ target_compile_definitions(hanwell_screenshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_US
 target_link_libraries(hanwell_screenshot PRIVATE juce::juce_audio_utils juce::juce_gui_basics PUBLIC juce::juce_recommended_config_flags)
 
 add_executable(hanwell_cli tools/hanwell_cli.cpp)
+# the reference engine (tests/reference/, tools/reference_check.py) and the CPU benchmark (tools/hanwell_bench.cpp)
+add_executable(hanwell_cli_ref tools/hanwell_cli.cpp)
+target_compile_definitions(hanwell_cli_ref PRIVATE HW_REFERENCE=1)
+add_executable(hanwell_bench tools/hanwell_bench.cpp)
 
 # tests: tests/hanwell_tests.cpp (run with ctest, or hanwell_tests --update to rewrite the goldens on purpose)
 enable_testing()
 add_executable(hanwell_tests tests/hanwell_tests.cpp)
 add_test(NAME hanwell_tests COMMAND hanwell_tests)
+# the same tests on the reference engine, against its own goldens (tests/golden/reference): it stays buildable as it was
+add_executable(hanwell_tests_reference tests/hanwell_tests.cpp)
+target_compile_definitions(hanwell_tests_reference PRIVATE HW_REFERENCE=1)
+add_test(NAME hanwell_tests_reference COMMAND hanwell_tests_reference)
 
 juce_add_binary_data(HanwellFonts SOURCES resources/Michroma-Regular.ttf)
 target_link_libraries(Hanwell PRIVATE HanwellFonts)

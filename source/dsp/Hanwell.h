@@ -9,6 +9,65 @@
 #include "JFETKit.h"
 #include "HanwellCircuit.h"
 
+// a profiling build (-DHW_PROFILE=1, tools/hanwell_bench.cpp) times each stage; in every other build these are nothing
+#if HW_PROFILE
+#include <cstdio>
+#include <chrono>
+#include <cstdint>
+namespace hwprof {
+inline uint64_t ticks() {
+#if defined(__aarch64__)
+    uint64_t v; asm volatile("isb\n mrs %0, cntvct_el0" : "=r"(v)); return v;
+#else
+    return (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
+#endif
+}
+inline double tickNs() {
+#if defined(__aarch64__)
+    uint64_t f; asm volatile("mrs %0, cntfrq_el0" : "=r"(f)); return 1e9 / (double)f;
+#else
+    return 1.0;
+#endif
+}
+enum { UP, V1, GAINNET, JY, STACK, FX, RETURN, PI, PW, AMP, CAB, DN, SUPPLY, NSTAGE };
+inline const char* names[NSTAGE] = {"upsampler (input)", "V1 stage + buffer", "gain network + cold clipper", "node J/Y, Clip, V2a",
+    "follower, tone stack, Master, PI gate", "effects (send, echo, plate)", "return upsamplers + PI input", "phase inverter",
+    "power-character stage", "class AB amp, speaker, feedback", "cab", "downsampler (output)", "supply"};
+inline uint64_t acc[NSTAGE] = {}, calls[NSTAGE] = {};
+struct Scope { int id; uint64_t t; Scope(int i) : id(i), t(ticks()) {} ~Scope() { acc[id] += ticks() - t; ++calls[id]; } };
+inline void reset() { for (int i = 0; i < NSTAGE; ++i) acc[i] = calls[i] = 0; }
+inline void print(double samples) {   // samples: base-rate samples processed while counting
+    uint64_t a[NSTAGE], c[NSTAGE]; for (int i = 0; i < NSTAGE; ++i) { a[i] = acc[i]; c[i] = calls[i]; }
+    reset(); for (int i = 0; i < 2000000; ++i) { Scope s(0); }   // the cost of an empty scope, subtracted from every call
+    const double over = (double)acc[0] / (double)calls[0], k = tickNs();
+    double tot = 0, ns[NSTAGE];
+    for (int i = 0; i < NSTAGE; ++i) { ns[i] = std::max(0.0, ((double)a[i] - over * (double)c[i]) * k / samples); tot += ns[i]; }
+    std::printf("stage breakdown (ns per 48 kHz sample, timer overhead %.1f ns per call subtracted)\n", over * k);
+    for (int i = 0; i < NSTAGE; ++i) if (c[i]) std::printf("  %-40s %7.1f ns  %5.1f%%  (%.1f calls per sample)\n", names[i], ns[i], 100 * ns[i] / tot, (double)c[i] / samples);
+    std::printf("  %-40s %7.1f ns\n", "sum", tot);
+}
+}
+#define HW_PROF(id) hwprof::Scope hwprof_scope_##id(hwprof::id)
+#define HW_PROF_RESET() hwprof::reset()
+#define HW_PROF_PRINT(n) hwprof::print(n)
+#else
+#define HW_PROF(id)
+#define HW_PROF_RESET()
+#define HW_PROF_PRINT(n)
+#endif
+
+// HW_REFERENCE=1 builds the reference engine: 8x oversampling at every sample rate and the original numerical paths, the
+// engine tests/reference/ was rendered from (tools/reference_check.py holds the default engine to it)
+#ifndef HW_REFERENCE
+#define HW_REFERENCE 0
+#endif
+#ifndef HW_OS
+#define HW_OS 8
+#endif
+#if HW_REFERENCE && HW_OS != 8
+#error "the reference engine runs at 8x"
+#endif
+
 namespace hw {
 using namespace tk;
 using namespace jk;
@@ -185,10 +244,10 @@ public:
         double m[OS]; preamp(x, m);
         if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
             double y0 = 0;
-            for (int k = 0; k < OS; ++k) { const double y = ch[0].dn.process(power(ch[0], m[k])); supply(ch[0], ch[0]); if (k == 0) y0 = y; }
+            for (int k = 0; k < OS; ++k) { const double pw_ = power(ch[0], m[k]); double y; { HW_PROF(DN); y = ch[0].dn.process(pw_); } { HW_PROF(SUPPLY); supply(ch[0], ch[0]); } if (k == 0) y0 = y; }
             oL = oR = y0 * gOut; return;
         }
-        double eL, eR; effects(send(m), eL, eR);
+        double eL, eR; { HW_PROF(FX); effects(send(m), eL, eR); }
         powerPair(eL, eR, oL, oR);
     }
     inline double tick(double x) { double l, r; tick(x, l, r); return 0.5 * (l + r); }
@@ -200,15 +259,12 @@ public:
     int echoCap() const { return (int)(1.0 * fs); }
 
 private:
-#ifndef HW_OS
-#define HW_OS 8
-#endif
     static constexpr int OS = HW_OS;
 
     // the preamp, OS samples at the oversampled rate: the Master's wiper (loop out: the phase inverter's gate 1; loop in: the send)
     inline void preamp(double x, double* m) {
         const double xin = x * p.inputVolts;
-        for (int k = 0; k < OS; ++k) m[k] = pre(aaup.process(k == 0 ? xin * OS : 0.0));
+        for (int k = 0; k < OS; ++k) { double u; { HW_PROF(UP); u = aaup.process(k == 0 ? xin * OS : 0.0); } m[k] = pre(u); }
     }
     // the send's converter: the effects run at the base rate on their DSP (converters: the oversampling filters)
     inline double send(const double* m) { double d = 0; for (int k = 0; k < OS; ++k) { const double v = fxDn.process(m[k]); if (k == 0) d = v; } return d; }
@@ -230,10 +286,12 @@ private:
     inline void powerPair(double eL, double eR, double& oL, double& oR) {
         double yl = 0, yr = 0;
         for (int k = 0; k < OS; ++k) {
-            const double ra = buf(kRet * ch[0].up.process(k == 0 ? eL * OS : 0.0)), rb = buf(kRet * ch[1].up.process(k == 0 ? eR * OS : 0.0));
-            const double a = power(ch[0], gate1(ch[0], ra)), b = power(ch[1], gate1(ch[1], rb));
-            supply(ch[0], ch[1]);
-            const double da = ch[0].dn.process(a), db = ch[1].dn.process(b);
+            double ga_, gb_;
+            { HW_PROF(RETURN); const double ra = buf(kRet * ch[0].up.process(k == 0 ? eL * OS : 0.0)), rb = buf(kRet * ch[1].up.process(k == 0 ? eR * OS : 0.0));
+              ga_ = gate1(ch[0], ra); gb_ = gate1(ch[1], rb); }
+            const double a = power(ch[0], ga_), b = power(ch[1], gb_);
+            { HW_PROF(SUPPLY); supply(ch[0], ch[1]); }
+            double da, db; { HW_PROF(DN); da = ch[0].dn.process(a); db = ch[1].dn.process(b); }
             if (k == 0) { yl = da; yr = db; }
         }
         oL = yl * gOut; oR = yr * gOut;
@@ -259,15 +317,19 @@ private:
         using namespace hwc;
         const auto& S = stages();
         // input pad 820k / 120k into V1's gate
-        const double p1 = buf(v1.tick(vin * RIN2 / (RIN1 + RIN2), RIN1 * RIN2 / (RIN1 + RIN2)) * kb1);   // V1, then its buffer (10M bias load)
+        double p1; { HW_PROF(V1); p1 = buf(v1.tick(vin * RIN2 / (RIN1 + RIN2), RIN1 * RIN2 / (RIN1 + RIN2)) * kb1); }   // V1, then its buffer (10M bias load)
         // gain network into the cold clipper's gate: the gate's junction current drawn at the wiper (a network port)
+        double a2;
+        { HW_PROF(GAINNET);
         double I = 0;
         { const double v0 = volN.portOpen(0, p1), r = volN.Z[0][0]; const double g = S.cold.gateU(v0, coldU); I = (v0 - g) / r; }
         const double g2 = volN.commit(p1, &I);
         const double vd2 = S.cold.drain(g2, PRE_VDD);
-        const double a2 = buf((vd2 - S.cold.vdq) * kb2);   // the cold clipper's buffer
+        a2 = buf((vd2 - S.cold.vdq) * kb2); }   // the cold clipper's buffer
         // node J (where the Clip sidechain returns its current) and node Y (V2a's gate): two ports of one network,
         // solved together (the Clip current moves Y a little, V2a's gate current moves J a little)
+        double vd4;
+        { HW_PROF(JY);
         double IJ[2] = {0, 0};
         { const double a = a2, vJ0 = jy.portOpen(0, a), vY0 = jy.portOpen(1, a);
           if (jubOn || vY0 > v2a.vgOn) for (int it = 0; it < 12; ++it) {
@@ -277,9 +339,10 @@ private:
               IJ[0] = ij; IJ[1] = iy; if (done) break;
           } }
         const double g4 = jy.commit(a2, IJ);
-        const double vd4 = v2a.drain(g4, PRE_VDD);
+        vd4 = v2a.drain(g4, PRE_VDD); }
         // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
         // with the loop in, into the send buffer
+        HW_PROF(STACK);
         const double sf = buf(S.sf.tick(vd4));   // the follower, then its buffer
         double Ip = 0;
         if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = S.pi.gate(v0, r, ch[0].vfb, Vj); Ip = (v0 - g) / r; }
@@ -296,18 +359,22 @@ private:
         using namespace hwc;
         const auto& S = stages();
         // gate 1 carries the signal, gate 2 (AC-coupled from the feedback node) the feedback: the pair amplifies the difference
-        double oa, ob; S.pi.tick(m, c.vfb, Vj, oa, ob);
-        oa = c.piLA.process(oa); ob = c.piLB.process(ob);
+        double oa, ob;
+        { HW_PROF(PI); S.pi.tick(m, c.vfb, Vj, oa, ob);
+        oa = c.piLA.process(oa); ob = c.piLB.process(ob); }
+        double vda, vdb;
+        { HW_PROF(PW);
         const double ga = c.ga.tick(oa, pw, Vemu), gb = c.gb.tick(ob, pw, Vemu);
-        const double vda = pw.drain(ga, Vemu), vdb = pw.drain(gb, Vemu);
+        vda = pw.drain(ga, Vemu); vdb = pw.drain(gb, Vemu);
         c.ipi = (Vj - (S.pi.qa(Vj) + oa)) / PI_RDA + (Vj - (S.pi.qb(Vj) + ob)) / PI_RDB;
-        c.ipw = (Vemu - vda) / PW_RD + (Vemu - vdb) / PW_RD;
+        c.ipw = (Vemu - vda) / PW_RD + (Vemu - vdb) / PW_RD; }
         // the class AB amp: a Thevenin source (GV x the drains' difference, through 80 kHz, RO) into the speaker; when its
         // output reaches a rail it becomes that rail (the same speaker network with the saturated output's resistance)
+        double y;
+        { HW_PROF(AMP);
         const double vth = GV * c.ampLP.process(vda - vdb);
         const double yTry = c.spk.D * vth + dotC(c.spk);
         const double lim = yTry >= 0 ? Bp - AMP_DROP : -(Bn - AMP_DROP);
-        double y;
         if ((yTry >= 0 && yTry > lim) || (yTry < 0 && yTry < lim)) {
             const double amp = lim + 0 * yTry; y = c.spkSat.process(amp); copyState(c.spkSat, c.spk);
             c.iout = (amp - y) / R_SAT;
@@ -316,7 +383,8 @@ private:
             c.iout = (vth - y) / RO;
         }
         c.vspk = y;
-        c.vfb = fbAmt * c.fbN.process(y);
+        c.vfb = fbAmt * c.fbN.process(y); }
+        HW_PROF(CAB);
         return cab(c, y);
     }
     // Clip: the current the sidechain returns from node J, for J's open-circuit voltage v0 behind its port resistance z:
