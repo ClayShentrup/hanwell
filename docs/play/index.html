@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Play hanwell</title>
+<meta name="description" content="Play the hanwell amp in your browser: the real circuit simulation, compiled to WebAssembly. Turn the knobs over a built-in guitar recording, or plug in your own guitar.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="player/player.css">
+<link rel="modulepreload" href="amp.js"><link rel="modulepreload" href="player/player.js">
+</head><body><div class="wrap">
+<nav class="top"><a href="../">&larr; hanwell</a><a href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></nav>
+<p class="intro">This is the amp itself: the same circuit simulation as the plug-in, compiled to WebAssembly and running in your browser, so every knob does exactly what it does in the plug-in. Pick a guitar recording and press Play, or choose your own guitar through an audio interface. Drag a knob up or right to turn it up, double-click it to reset; it works from the keyboard too.</p>
+<main id="app"></main>
+<noscript><p class="note">The player needs JavaScript and a browser with Web Audio and WebAssembly.</p></noscript>
+</div>
+<script type="module">
+import { amp } from './amp.js';
+import { mountPlayer } from './player/player.js';
+mountPlayer(document.getElementById('app'), amp).catch(e => {
+  document.getElementById('app').insertAdjacentHTML('beforeend', '<p class="status err"></p>');
+  document.querySelector('#app .status.err').textContent = 'The player could not start: ' + (e && e.message || e);
+});
+</script>
+</body></html>

@@ -1,0 +1,78 @@
+// hanwell in the browser: everything amp-specific the shared player (player/) needs. The engine binding is
+// web/hanwell_web.cpp; this file names its parameters (in the binding's id order), their ranges, defaults, tapers and
+// labels exactly as the plug-in has them (source/PluginProcessor.cpp, source/PluginEditor.cpp), the panel layout, the
+// wordmark and the colours.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+const one = v => v.toFixed(1);
+const offBelow = v => (v < 0.05 ? 'off' : one(v));
+
+export const amp = {
+  name: 'hanwell',
+  wasm: 'hanwell.wasm',
+  tagline: 'JFET  /  CLASS AB  /  TWO SPEAKERS',
+  footer: 'LONDON',
+  site: '../',
+  source: 'https://github.com/ClayShentrup/hanwell',
+  // the plug-in's palette (source/PluginEditor.h)
+  colours: { black: '#0a0a0b', graphite: '#161618', steel: '#2b2a28', ink: '#e6d8b8', brass: '#a8885a', mute: '#7b766d', glow: '#ffb347' },
+  fonts: { display: 'Michroma', css: 'https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@400;500&display=swap' },
+
+  // In the binding's id order. key: the plug-in's name for it; cli: tools/hanwell_cli's; def: the plug-in's default.
+  // skew: JUCE's NormalisableRange skew (knob position = ((v - min) / (max - min)) ^ skew). kind: knob, toggle, or
+  // input (not on the panel: set by the recording or the live-input calibration).
+  params: [
+    { key: 'gain', cli: 'gain', label: 'gain', min: 0, max: 10, step: 0.1, def: 4, size: 'big', fmt: one,
+      help: 'Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top.' },
+    { key: 'clip', cli: 'clip', label: 'clip', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
+      help: 'Clip: red LEDs clip the peaks right after the early-clipping stage. Flatter tops, more squash and sustain, and thicker, because the clipping is asymmetric. 0 switches them out. Clearest with Master low.' },
+    { key: 'bass', cli: 'bass', label: 'bass', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
+      help: 'Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain.' },
+    { key: 'middle', cli: 'middle', label: 'middle', min: 0, max: 10, step: 0.1, def: 6, fmt: one,
+      help: "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts." },
+    { key: 'treble', cli: 'treble', label: 'treble', min: 0, max: 10, step: 0.1, def: 6, fmt: one,
+      help: "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other." },
+    { key: 'presence', cli: 'presence', label: 'presence', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
+      help: 'Presence: 68 nF and a 10k pot shunt treble out of the speaker feedback, so the top end opens up. With Feedback at 0 it has nothing to act on.' },
+    { key: 'master', cli: 'master', label: 'master', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
+      help: 'Master: a 100k log pot after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Push it for power-amp compression and sag.' },
+    { key: 'sag', cli: 'sag', label: 'sag', min: 0, max: 10, step: 0.1, def: 2, fmt: one,
+      help: "Sag: a transconductor pulls the later stages' supply down in proportion to the speaker current. A hard chord gives way a moment later and swells back; turned up, the amp also browns out: quieter, earlier breakup, softer attack." },
+    { key: 'feedback', cli: 'feedback', label: 'feedback', min: 0, max: 10, step: 0.1, def: 5, fmt: v => (v < 0.2 ? 'none' : one(v)),
+      help: 'Feedback: a 100k pot sets how much of the speaker signal (through 1.5M) returns to the phase inverter. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks.' },
+    { key: 'bright', cli: 'bright', label: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
+      help: 'Bright: a 10 nF cap across the top of the gain pot. Adds sparkle at low gain; it fades out of the picture as the gain comes up.' },
+    { key: 'echo', cli: 'echo', label: 'echo', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
+      help: 'Echo: a tape-style echo in the effects loop, after the master. One knob raises its level and its repeats together.' },
+    { key: 'time', cli: 'time', label: 'time', min: 60, max: 1000, step: 1, def: 350, skew: 0.6, fmt: v => `${Math.round(v)} ms`,
+      help: "Time: the echo's delay, 60 ms (slapback) to one second." },
+    { key: 'reverb', cli: 'reverb', label: 'reverb', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
+      help: 'Reverb: a plate after the echo, in the effects loop; with either effect up, each speaker gets its own power stage. One knob raises its level and its length together.' },
+    { key: 'output', cli: 'trim', label: 'output', min: -24, max: 12, step: 0.1, def: 0, fmt: v => `${one(v)} dB`,
+      help: "Output: the final level, in decibels. It doesn't change the tone." },
+    { key: 'involts', cli: 'involts', label: 'input volts', kind: 'input', min: 0.1, max: 4, step: 0.01, def: 1.6 },
+  ],
+
+  // the plug-in's panel: groups of knobs in two rows (the toggles sit in the header)
+  layout: [
+    [ { title: 'drive', keys: ['gain', 'clip'] }, { title: 'tone', keys: ['bass', 'middle', 'treble', 'presence'] }, { title: 'power', keys: ['master', 'sag', 'feedback'], align: 'end' } ],
+    [ { title: 'air', keys: ['echo', 'time', 'reverb'], col: 2 }, { title: 'level', keys: ['output'], col: 3, align: 'end' } ],
+  ],
+  // the plug-in's presets (source/PluginProcessor.cpp); knobs a preset doesn't name stay where they are
+  presets: [
+    { name: 'Hanwell', values: { gain: 4, clip: 0, bass: 5, middle: 6, treble: 6, presence: 5, master: 5, sag: 2, feedback: 5, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Clean, blooming', values: { gain: 1.5, clip: 0, bass: 5, middle: 6, treble: 6, presence: 5, master: 4, sag: 3, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
+    { name: 'Edge of breakup', values: { gain: 3.5, clip: 0, bass: 5, middle: 7, treble: 6, presence: 6, master: 4.5, sag: 4, feedback: 3, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Crunch', values: { gain: 5, clip: 0, bass: 4, middle: 6, treble: 7, presence: 6, master: 5, sag: 3, feedback: 5, bright: 1, echo: 0, reverb: 1 } },
+    { name: 'Singing lead', values: { gain: 7, clip: 6, bass: 5, middle: 8, treble: 6, presence: 6, master: 6, sag: 3, feedback: 5, bright: 0, echo: 3, time: 380, reverb: 3 } },
+    { name: 'Full gain', values: { gain: 9.5, clip: 0, bass: 6, middle: 4, treble: 6, presence: 6, master: 6, sag: 2, feedback: 6, bright: 0, echo: 0, reverb: 1 } },
+  ],
+  idleHelp: 'Hover over or focus any control to read what it does.',
+
+  // live input: the engine reads 0 dBFS as this many volts at the guitar jack (the plug-in's default calibration)
+  input: {
+    volts: 1.6,
+    aimDb: -6,
+    note: 'Hanwell reads full scale (0 dBFS) as 1.6 volts from the guitar, as the plug-in does by default. A passive guitar played hard peaks at roughly 0.5 to 1 volt, about -6 dBFS here, so set the input trim until your hardest playing peaks near -6 on the input meter (the built-in recording peaks at -5.5). Much hotter and the amp hears a hotter guitar than yours; much quieter and it cleans up.',
+  },
+};

@@ -4,7 +4,7 @@
 
 A guitar amplifier built as a solid-state circuit, JFET gain stages and a class AB power amp, and simulated part by part. It is one amp with one sound, not a box of channels: the gain knob runs continuously from a clean that sings, through crunch, to full saturation, and Clip, Sag, the tone stack, Feedback and Master shape that one voice. An echo and a plate sit in its effects loop.
 
-**[Listen in your browser](https://clayshentrup.github.io/hanwell/#samples)** · **[Download for Mac or Windows](https://github.com/ClayShentrup/hanwell/releases/latest)**: `Hanwell.pkg` (Mac) or `Hanwell-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app.
+**[Play it in your browser](https://clayshentrup.github.io/hanwell/play/)** · **[Listen to samples](https://clayshentrup.github.io/hanwell/#samples)** · **[Download for Mac or Windows](https://github.com/ClayShentrup/hanwell/releases/latest)**: `Hanwell.pkg` (Mac) or `Hanwell-Setup.exe` (Windows). VST3, AU, CLAP and a standalone app.
 
 Or with [Homebrew](https://brew.sh) on a Mac:
 
@@ -36,6 +36,16 @@ Every part is in [`hardware/`](hardware/), with the reasoning, the SPICE netlist
 | Echo, Reverb | in the effects loop after the Master: a tape-style echo (60 ms to 1 s, filtered repeats, a little wow) and a plate. With either up, each speaker gets its own power stage. Each is one knob that raises level and length together |
 
 Each JFET stage was translated from a classic valve stage by matching transfer curves in SPICE, to within 0.3–1.8%. Every pot is 100k or less, so production units could take digital pots for preset recall. The amp runs at 8x oversampling and is one header, [`source/dsp/Hanwell.h`](source/dsp/Hanwell.h), built on [`JFETKit.h`](source/dsp/JFETKit.h) with its part values in [`HanwellCircuit.h`](source/dsp/HanwellCircuit.h), which [`hardware/design.py`](hardware/design.py) generates.
+
+## Play it in your browser
+
+**[clayshentrup.github.io/hanwell/play](https://clayshentrup.github.io/hanwell/play/)**: the amp itself, not a recording of it. The engine ([`source/dsp`](source/dsp)) is compiled to WebAssembly unchanged and runs in an AudioWorklet, so the knobs (names, ranges, defaults and tapers as in the plug-in, plus its presets) change the sound live. The input is either a dry guitar recording from the picker or your own guitar through an audio interface: pick "Your guitar (audio input)" and the page asks for the input, then offers the device, the channel, an input trim and a meter. Echo cancellation, noise suppression and automatic gain are off; use headphones. The page shows the latency the browser reports. Bypass plays the dry signal, and the knob settings live in the address, so a setting can be shared as a link.
+
+- **Calibration.** Hanwell reads full scale as 1.6 V at the guitar jack, as the plug-in does by default. Set the input trim so your hardest playing peaks near -6 dBFS on the input meter; the recordings peak between -4 and -10.
+- **Build.** `tools/build_web.sh` compiles [`web/hanwell_web.cpp`](web/hanwell_web.cpp) (the C API: `amp_create(sampleRate)`, `amp_set_param(amp, id, value)`, `amp_process(amp, in, outL, outR, n)`) with Emscripten at -O3, no fast-math, into `docs/play/hanwell.wasm`, and records a hash of the sources in `docs/play/build.json`.
+- **Parity.** `node tools/web_parity.mjs --in guitar.wav` renders seven settings ([`web/parity.json`](web/parity.json)) through the WebAssembly engine and through `hanwell_cli` and fails if any sample differs by more than -100 dB relative to the output's peak. The two agree to float rounding: about -145 dB relative to the peak, or -124 dB with echo, reverb and everything else at 10. CI runs it, and checks that the committed engine was built from the current sources, on every build.
+- **Recordings.** [`docs/play/recordings/recordings.json`](docs/play/recordings/recordings.json) lists them. Each is mono Opus at 192 kbps, encoded from the WAV, with a WebM copy of the same stream for Safari. To add one, add the two files and an entry.
+- **Template.** Everything amp-specific is in [`docs/play/amp.js`](docs/play/amp.js) (knobs, layout, presets, wordmark, colours) and `web/hanwell_web.cpp`. The player in [`docs/play/player/`](docs/play/player) is shared and amp-agnostic.
 
 ## Samples
 

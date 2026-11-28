@@ -40,9 +40,13 @@ footer{margin-top:56px;font:400 9px/1.8 Michroma,sans-serif;letter-spacing:.24em
 <div class="sub">JFET / CLASS AB / TWO SPEAKERS</div>
 <img src="screenshot.png" alt="The Hanwell plugin: a matte black panel with champagne lettering, ten black knobs with thin lit arcs, and an amber pilot light">
 <p>A guitar amplifier built as a solid-state circuit, JFET gain stages and a class AB power amp, and simulated part by part. One amp with one sound: the gain knob runs continuously from a clean that sings to full saturation, and Clip, Sag, the tone stack, Feedback and Master shape that voice. An echo and a plate sit in its effects loop.</p>
-<div class="btns"><a class="btn main" href="https://github.com/ClayShentrup/hanwell/releases/latest">Download for Mac or Windows</a><a class="btn" href="#samples">Listen</a><a class="btn" href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></div>
+<div class="btns"><a class="btn main" href="play/">Play it in your browser</a><a class="btn" href="https://github.com/ClayShentrup/hanwell/releases/latest">Download for Mac or Windows</a><a class="btn" href="#samples">Listen</a><a class="btn" href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></div>
 <p style="font-size:14px;color:var(--mute)">Mac: Hanwell.pkg. Windows: Hanwell-Setup.exe. VST3, AU, CLAP and a standalone app.</p>
 <p style="font-size:14px;color:var(--mute)">Or with Homebrew on a Mac:<br><code>brew tap clayshentrup/tap</code><br><code>brew trust clayshentrup/tap</code><br><code>brew install --cask hanwell</code><br>The installer package asks for your Mac password, since it puts the plug-ins in the system-wide plug-in folders.</p>
+
+<section id="play"><h2>PLAY IT</h2>
+<p><a href="play/">Play hanwell in your browser</a>. It is the same engine as the plug-in, compiled to WebAssembly, so every knob does exactly what it does in the plug-in; the test suite holds the browser build to the native one sample for sample. Turn the knobs over a dry guitar recording, or plug your own guitar into an audio interface and play through it (headphones, please).</p>
+</section>
 
 <section id="samples"><h2>SAMPLES</h2>
 <p>One guitar part, the lead from Broken Ladder's <i>the puzzle remains</i> (a Gretsch Duo Jet, straight in), through Hanwell, each named by its knobs. They sweep Clip from 0 to 10 at four gain settings, and Sag from 0 to 10 with the power section working; 19-21 cover the tone stack's range. No compression after the amp, only level matching to -18 LUFS and a peak limiter. The Sag series (14-17) shares one gain, set by its Sag 0 file, so you also hear the amp get quieter as it browns out.</p>
