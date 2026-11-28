@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// the factory presets (the stations on the gain knob), shared by the plug-in and the command-line renderer; keys are the
+// plug-in's parameter IDs ("jubilee" is the Clip knob). Each one cleans up with softer picking (tools/amp_sanity.py presets:
+// at least 3 dB less distortion from hard to soft); in 1.3 Singing lead went from Gain 7 to 5 and Full gain from 9.5 / Master 6
+// to 9 / 5 for it
+#pragma once
+#include <utility>
+#include <vector>
+
+namespace hw {
+struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
+inline const std::vector<Preset>& presets() {
+    static const std::vector<Preset> p = {
+        {"Hanwell", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 2}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 4}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 3.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 6}, {"master", 4.5f}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4}, {"middle", 6}, {"treble", 7}, {"presence", 6}, {"master", 5}, {"sag", 3}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 5}, {"middle", 8}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+        {"Full gain", {{"gain", 9}, {"jubilee", 0}, {"bass", 6}, {"middle", 4}, {"treble", 6}, {"presence", 6}, {"master", 5}, {"sag", 2}, {"feedback", 6}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
+    };
+    return p;
+}
+}

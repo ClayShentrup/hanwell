@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Presets.h"
 
 HanwellProcessor::HanwellProcessor()
     : AudioProcessor(BusesProperties()
@@ -74,21 +75,8 @@ void HanwellProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
     else { buffer.copyFrom(0, 0, mono.data(), n); buffer.copyFrom(1, 0, outR.data(), n); for (int c = 2; c < nout; ++c) buffer.clear(c, 0, n); }
 }
 
-// ------------------------------------------------------------------ presets: the stations on the gain knob
-namespace {
-struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
-const std::vector<Preset>& presets() {
-    static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 2}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 6}, {"treble", 6}, {"presence", 5}, {"master", 4}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
-        {"Edge of breakup", {{"gain", 3.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 7}, {"treble", 6}, {"presence", 6}, {"master", 4.5f}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4}, {"middle", 6}, {"treble", 7}, {"presence", 6}, {"master", 5}, {"sag", 3}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
-        {"Singing lead", {{"gain", 7}, {"jubilee", 6}, {"bass", 5}, {"middle", 8}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
-        {"Full gain", {{"gain", 9.5f}, {"jubilee", 0}, {"bass", 6}, {"middle", 4}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 2}, {"feedback", 6}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
-    };
-    return p;
-}
-}
+// ------------------------------------------------------------------ presets: the stations on the gain knob (source/Presets.h)
+using hw::presets;
 int HanwellProcessor::getNumPrograms() { return (int)presets().size(); }
 const juce::String HanwellProcessor::getProgramName(int i) { return juce::isPositiveAndBelow(i, (int)presets().size()) ? presets()[(size_t)i].name : ""; }
 void HanwellProcessor::setCurrentProgram(int i) {

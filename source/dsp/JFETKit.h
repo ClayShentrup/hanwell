@@ -141,9 +141,9 @@ inline double drainCurrent(double vg, double vs, double vdd, double rd) {
 struct CSStage {
     double rd = 68e3, rs = 4.7e3, vdd = 30, vgOn = 0;   // vgOn: gate voltage above which the junction starts to matter (at vdd)
     // Below vgOn the plain gate() takes the gate as not conducting, which holds at the nominal rail. With lowOn (the Sag pass
-    // devices in, so the rail can sit well below nominal) the per-rail-row thresholds onRow and the table lowT (the junction's
-    // drop between vgMin and vgOn, for the clamp's source resistance) cover the starved stage; at Sag 0 it stays off.
-    std::vector<double> onRow; double onIr = 0, vgMin = 0; Tab2 lowT; bool lowOn = false;
+    // devices in, so the rail can sit well below nominal) the table lowT (the junction's drop between vgMin, the lowest
+    // per-rail-row onset in onRow, and vgOn, for the clamp's source resistance) covers the starved stage; at Sag 0 it stays off.
+    std::vector<double> onRow; double vgMin = 0; Tab2 lowT; bool lowOn = false;
     Tab2 td, ts; double vdq = 0, vsq = 0, rout = 50e3; int nr = 1; double rlo = 0, rhi = 0;
     void solve(double vg, double v, double& vd, double& vs) const {
         double idd = 0;
@@ -173,7 +173,7 @@ struct CSStage {
             std::vector<double> row((size_t)m);
             for (int k = 0; k < m; ++k) { const double v = rlo + (rhi - rlo) * k / (m - 1); row[(size_t)k] = bisect([&](double g) { double d, s; solve(g, v, d, s); return (g - s) - 0.3; }, gLo, gHi, 60); }
             for (int k = 0; k + 1 < m; ++k) onRow.push_back(std::min(row[(size_t)k], row[(size_t)k + 1]));
-            onRow.push_back(onRow.back()); for (double v : row) vgMin = std::min(vgMin, v); onIr = (m - 1) / (rhi - rlo);
+            onRow.push_back(onRow.back()); for (double v : row) vgMin = std::min(vgMin, v);
         }
         // rout = rd || (drain small-signal resistance with degeneration); computed from a load perturbation
         auto vdLoaded = [&](double rload) { const double rdl = rd * rload / (rd + rload), vth = vdd * rload / (rd + rload);
@@ -222,7 +222,10 @@ struct CSStage {
         clampR = r; clampV1 = vmax; const int m = std::max(nr, 2);
         clampT.init(vgOn, vmax, n, rlo, rhi, m);
         for (int k = 0; k < m; ++k) { const double v = m > 1 && nr > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd;
-            for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, v); }
+            for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, v);
+            // a starved row's gate already conducts at vgOn: its first entry is the junction solve too (the gate stays
+            // continuous with lowT below vgOn; the plain vgOn there was a 0.67 V step at a 19 V rail)
+            if (vgMin < vgOn) clampT.at(0, k) = (float)gateSolve(vgOn, r, v, vgMin - 1); }
         clampT.finalize();
         clampSlope = (clampT(vmax, rlo) - clampT(vmax - 1, rlo));
         if (!onRow.empty() && vgMin < vgOn) {   // the starved-stage extension: the junction's drop between vgMin and vgOn
@@ -234,7 +237,9 @@ struct CSStage {
     }
     inline double gate(double v, double, double rail) const {
         if (v <= vgOn) {
-            if (!lowOn || onRow.empty() || v <= onRow[(size_t)clampd((rail - rlo) * onIr, 0.0, (double)onRow.size() - 1.001)]) return v;
+            // the table itself is the junction's drop, about nothing until the starved gate conducts: no threshold to
+            // cross, so the gate stays continuous as the rail moves (a per-row threshold jumped between rows)
+            if (!lowOn || onRow.empty() || v <= vgMin) return v;
             return v - lowT(v, rail);
         }
         if (v < clampV1) return clampT(v, rail);

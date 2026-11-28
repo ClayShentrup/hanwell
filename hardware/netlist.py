@@ -20,7 +20,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(k.get("middle", 5) / 10, 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = taperA(clamp(k.get("feedback", 5) / 10, 0, 1))
-    pr = clamp(k.get("presence", 5) / 10, 0, 1); rp = D["R_PRESPOT"] * (1 - pr); rpres = (rp * D["R_PRESPAR"] / (rp + D["R_PRESPAR"]) if rp > 0 else 0) + D["R_PRESMIN"]
+    pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * taperA(1 - pr) + D["R_PRESMIN"]   # 22k audio, reversed
     jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * taperA(clamp(jub / 10, 0, 1))
     reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
     nch = 2 if two_channels else 1
@@ -112,8 +112,10 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         # speaker (current sensed)
         a(f"VSENSE{x} spk{x} sp{x} 0"); a(f"RSE{x} sp{x} n1{x} {D['SPK_RE']}"); a(f"LSE{x} n1{x} n2{x} {D['SPK_LE']}")
         a(f"RES{x} n2{x} 0 {Res}"); a(f"LES{x} n2{x} 0 {Res / (w0 * D['SPK_QMS'])}"); a(f"CES{x} n2{x} 0 {D['SPK_QMS'] / (w0 * Res)}")
+        a(f"RZB{x} sp{x} zb{x} {D['R_ZOB']}"); a(f"CZB{x} zb{x} 0 {D['C_ZOB']}")
         # feedback and presence
         a(f"RNF{x} spk{x} f{x} {D['R_NFB']}"); a(f"RFS{x} f{x} 0 {D['R_FBSHUNT']}"); a(f"CPR{x} f{x} pp{x} {D['C_PRES']}"); a(f"RPR{x} pp{x} 0 {rpres}")
+        a(f"RST{x} f{x} fs{x} {D['R_STEP']}"); a(f"CST{x} fs{x} 0 {D['C_STEP']}")
     if not loop: section("", "mw")
     else:
         # the send: 220n into the buffer's 137k (the phase inverter's input, as the Master sees it at low frequencies) and its 10p

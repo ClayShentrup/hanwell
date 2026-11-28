@@ -241,7 +241,7 @@ public:
         v2c = stages().v2a; v2c.clampR = -1; v2c.buildClamp(gn.Z[0][0], 30);
         setStrings(kn.Z[0][0]);
         echoL.init((int)(1.05 * fs)); plate.prepare(fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
-        prepared = true; reset(); update(p, true);
+        prepared = true; gliding = running = false; p = tgt; reset(); update(p, true);
     }
     void reset() {
         using namespace hwc;
@@ -259,11 +259,24 @@ public:
             Vemu = Vj - EMU_DIV_R * ipw; Vj = Bp - RFEED * (ipi + ipw); } }
     }
     // before prepare() there is nothing to rebuild: the parameters are only stored, and prepare() applies them
-    void setParams(const Params& np) { if (!prepared) { p = np; return; } if (!(np == p)) update(np, false); }
-    const Params& params() const { return p; }
+    // a knob is a pot turned by a hand, not a switch: once audio runs, a new setting glides there over kGlide seconds, the
+    // circuit rebuilt every kGlideStep samples on the way (the switches -- Bright, the cab, the echo time -- move at once).
+    // Before the first sample after prepare() a setting applies at once.
+    void setParams(const Params& np) {
+        if (!prepared) { p = tgt = np; return; }
+        if (np == tgt) return;
+        if (!running) { tgt = np; gliding = false; update(np, false); return; }
+        from = p; tgt = np; glidePos = 0; glideLen = std::max(1, (int)std::lround(kGlide * fs));
+        Params q = from; q.bright = tgt.bright; q.cabOn = tgt.cabOn; q.echoMs = tgt.echoMs;
+        from = q; if (!(q == p)) update(q, false);
+        gliding = !(q == tgt);
+    }
+    const Params& params() const { return tgt; }
 
     // mono in, stereo out: the preamp, the effects loop, then one power section per speaker
     inline void tick(double x, double& oL, double& oR) {
+        running = true;
+        if (gliding && glidePos++ % kGlideStep == 0) glide();
         double m[HW_OS]; preamp(x, m);
         if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
             double y0 = 0;
@@ -282,6 +295,19 @@ public:
     int echoCap() const { return (int)(1.0 * fs); }
 
 private:
+    static constexpr double kGlide = 0.03; static constexpr int kGlideStep = 16;
+    Params tgt, from; bool gliding = false, running = false; int glidePos = 0, glideLen = 1;
+    void glide() {
+        const double u = std::min(1.0, (double)glidePos / glideLen);
+        if (u >= 1) { gliding = false; update(tgt, false); return; }
+        auto mix = [u](double a, double b) { return a + (b - a) * u; };
+        Params q = tgt;
+        q.gain = mix(from.gain, tgt.gain); q.bass = mix(from.bass, tgt.bass); q.middle = mix(from.middle, tgt.middle); q.treble = mix(from.treble, tgt.treble);
+        q.presence = mix(from.presence, tgt.presence); q.feedback = mix(from.feedback, tgt.feedback); q.sag = mix(from.sag, tgt.sag);
+        q.jubilee = mix(from.jubilee, tgt.jubilee); q.master = mix(from.master, tgt.master); q.reverb = mix(from.reverb, tgt.reverb);
+        q.echo = mix(from.echo, tgt.echo); q.inputVolts = mix(from.inputVolts, tgt.inputVolts); q.trimDb = mix(from.trimDb, tgt.trimDb);
+        update(q, false);
+    }
     int OS = HW_OS;   // the oversampling factor at this sample rate (prepare)
 
     // the preamp, OS samples at the oversampled rate: the Master's wiper (loop out: the phase inverter's gate 1; loop in: the send)
@@ -328,7 +354,7 @@ private:
     DiffPair::Bound stackBound, pinBound;   // where the phase inverter's gate 1 surely draws nothing, behind the Master (loop out) or the return   // the currents node J (Clip) and node Y (V2a's gate) drew at the last sample
     Network<4> volN; Network<4> jy; Network<8> stack; Network<2> kn, gn;   // kn: the Clip strings' node and makeup; gn: the Clip buffer into V2a's gate
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
-        Butter8 up, dn; CoupledGate ga, gb; Network<3> spk, spkSat; Network<2> fbN, pin;   // pin: the input from the loop's return
+        Butter8 up, dn; CoupledGate ga, gb; Network<4> spk, spkSat; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
         Biquad piLA, piLB, ampLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
         double vfb = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0;   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
         bool lpA = false, lpB = false;   // the drains' Miller poles, where the oversampled rate reaches them
@@ -567,7 +593,7 @@ private:
         sagR = p.sag >= 0.05 ? clampd(p.sag / 10, 0, 1) * SAG_REFF : 0.0;
         pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
         fbAmt = taperA(clampd(p.feedback / 10, 0, 1));   // the 100k audio-taper Feedback pot, a divider from node F
-        const double pr = clampd(p.presence / 10, 0, 1), rp = R_PRESPOT * (1 - pr), rpres = rp * R_PRESPAR / (rp + R_PRESPAR) + R_PRESMIN;
+        const double pr = clampd(p.presence / 10, 0, 1), rpres = R_PRESPOT * taperA(1 - pr) + R_PRESMIN;   // the 22k audio pot, reversed
         for (auto& c : ch) {
             // the drains' stray/Miller capacitance: a pole far above audio; modelled only where the oversampled rate reaches it
             { const double fa = 1 / (2 * kPi * PI_RDA * C_MILLER), fb = 1 / (2 * kPi * PI_RDB * C_MILLER);
@@ -579,10 +605,11 @@ private:
                 n->clear(); n->rs = n == &c.spk ? RO : R_SAT;
                 const double Res = SPK_RE * SPK_QMS / SPK_QES, w = 2 * kPi * SPK_FS;
                 n->R(0, 1, SPK_RE); n->L(1, 2, SPK_LE); n->R(2, -1, Res); n->L(2, -1, Res / (w * SPK_QMS)); n->C(2, -1, SPK_QMS / (w * Res));
+                n->R(0, 3, R_ZOB); n->C(3, -1, C_ZOB);
                 n->out = 0; n->build(FSI);
             }
             c.fbN.clear(); c.fbN.rs = R_NFB;
-            c.fbN.R(0, -1, R_FBSHUNT); c.fbN.R(0, -1, R_FBPOT); c.fbN.C(0, 1, C_PRES); c.fbN.R(1, -1, rpres);
+            c.fbN.R(0, -1, R_FBSHUNT); c.fbN.R(0, -1, R_FBPOT); c.fbN.C(0, 1, C_PRES); c.fbN.R(1, -1, rpres); c.fbN.R(0, 2, R_STEP); c.fbN.C(2, -1, C_STEP);
             c.fbN.out = 0; c.fbN.build(FSI);
             setCab(c);
         }

@@ -104,11 +104,21 @@ b_pw = PW["b"]
 D.update(GV=0.485 * b_pw * 0.7, RO=72.0, AMP_BW=80e3, AMP_DROP=2.5, R_SAT=0.1)
 # speaker: 8 ohm, Re 6.4, Le 0.35 mH, fs 75 Hz, Qms 4, Qes 0.6
 D.update(SPK_RE=6.4, SPK_LE=0.35e-3, SPK_FS=75.0, SPK_QMS=4.0, SPK_QES=0.6)
-# negative feedback: speaker -> 1.5M -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k;
-# Presence = 68n + (10k lin || 22k) + 68R to ground) -> 100k audio-taper Feedback pot as a divider -> its wiper -> 1u ->
-# the phase inverter's gate 2 (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the
-# speaker times the presence shape, the pot sets how much of it returns.
-D.update(R_NFB=1.5e6, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=10e3, R_PRESPAR=22e3, R_PRESMIN=68.0, C_FB2=1e-6, R_FB2LEAK=1e6)
+# the Zobel network on each amp's output (10R + 100n, in the parts list since v1.1 but left out of the simulation until
+# 1.3): far above audio it holds the load near 10R where the speaker's inductance would let the feedback loop's gain rise.
+# Without it the simulation rang rail to rail at 128 kHz with Feedback 9 or more and Presence low.
+D.update(R_ZOB=10.0, C_ZOB=100e-9)
+# negative feedback: speaker -> 270k -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k; Presence =
+# 68n + the 22k audio pot (reversed: Presence 10 is its short end) + 68R to ground; a step network, 820R + 10n to ground,
+# holds the loop's gain down far above audio) -> 100k audio-taper Feedback pot as a divider -> its wiper -> 1u -> the phase
+# inverter's gate 2 (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the speaker times the
+# presence shape, the pot sets how much of it returns.
+# The presence network is a 2203's / 1959's (a 4k7 shunt with 0.1u + 5k to ground, corner 340 Hz) scaled to node F (68n,
+# 344 Hz). What a presence control can do is set by the feedback it shunts: a 2203 runs about 10 dB of it. Until 1.3 the
+# 1.5M here gave about 2 dB at 1 kHz at full Feedback, and Presence moved the shape about 1 dB; 270k gives about 7 dB (loop
+# gain 2.3 at 1 kHz with Presence at 0), and the step network keeps 36 deg of phase margin where the loop crosses unity
+# again near 60 kHz. At Feedback 5 the loop gain is 20 dB lower, so the default stays close to 1.2's (see hardware/README.md).
+D.update(R_NFB=270e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=22e3, R_PRESMIN=68.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 

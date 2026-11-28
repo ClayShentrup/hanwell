@@ -1,6 +1,11 @@
 // hanwell_cli in.wav out.wav [key=value ...]   (mono or stereo in -> stereo float32 out)
 // hanwell_cli --probe [key=value ...]           (stepped sines: compression and THD per input level, as measured on the captures)
+// hanwell_cli --presets                         (the factory presets as JSON: [{"name", "knobs"}])
+// a knob move during the render: key@seconds=value (applied at the start of the 64-sample block holding that time, as a
+// host does between blocks)
 #include "../source/dsp/Hanwell.h"
+#include "../source/Presets.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -47,21 +52,52 @@ static void writeWav(const char* path, const std::vector<float>& L, const std::v
     std::fclose(f);
 }
 
-static hw::Params parse(int argc, char** argv, int from) {
-    hw::Params p;
+struct Move { double t; std::string k; double v; };
+
+static bool setKey(hw::Params& p, const std::string& k, double v) {
     std::map<std::string, double*> m = {{"gain", &p.gain}, {"bass", &p.bass}, {"middle", &p.middle}, {"treble", &p.treble},
         {"presence", &p.presence}, {"feedback", &p.feedback}, {"sag", &p.sag}, {"jubilee", &p.jubilee}, {"clip", &p.jubilee}, {"master", &p.master},
         {"involts", &p.inputVolts}, {"trim", &p.trimDb}, {"reverb", &p.reverb}, {"echo", &p.echo}, {"time", &p.echoMs}};
+    if (k == "bright") p.bright = v > 0.5;
+    else if (k == "cab") p.cabOn = v > 0.5; else if (m.count(k)) *m[k] = v; else return false;
+    return true;
+}
+
+static hw::Params parse(int argc, char** argv, int from, std::vector<Move>* moves = nullptr) {
+    hw::Params p;
     for (int i = from; i < argc; ++i) {
         std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;
-        const std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
-        if (k == "bright") p.bright = v > 0.5;
-        else if (k == "cab") p.cabOn = v > 0.5; else if (m.count(k)) *m[k] = v; else std::fprintf(stderr, "unknown param %s\n", k.c_str());
+        std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
+        const auto at = k.find('@');
+        if (at != std::string::npos) {
+            const std::string key = k.substr(0, at); hw::Params q;
+            if (!setKey(q, key, v)) { std::fprintf(stderr, "unknown param %s\n", key.c_str()); continue; }
+            if (moves) moves->push_back({std::atof(k.c_str() + at + 1), key, v});
+            continue;
+        }
+        if (!setKey(p, k, v)) std::fprintf(stderr, "unknown param %s\n", k.c_str());
     }
+    if (moves) std::stable_sort(moves->begin(), moves->end(), [](const Move& a, const Move& b) { return a.t < b.t; });
     return p;
 }
 
+static void printPresets() {
+    std::printf("[");
+    bool first = true;
+    for (const auto& pr : hw::presets()) {
+        std::printf("%s\n {\"name\": \"%s\", \"knobs\": {", first ? "" : ",", pr.name); first = false;
+        bool f2 = true;
+        for (const auto& [id, val] : pr.v) {
+            const std::string k = std::strcmp(id, "jubilee") ? id : "clip";
+            std::printf("%s\"%s\": %g", f2 ? "" : ", ", k.c_str(), (double)val); f2 = false;
+        }
+        std::printf("}}");
+    }
+    std::printf("\n]\n");
+}
+
 int main(int argc, char** argv) {
+    if (argc >= 2 && !std::strcmp(argv[1], "--presets")) { printPresets(); return 0; }
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {
         const hw::Params p = parse(argc, argv, 2); const int sr = 48000;
         double g36 = 0;
@@ -82,11 +118,20 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: hanwell_cli in.wav out.wav [key=value...]\n"); return 1; }
     std::vector<float> x; int sr = 48000;
     if (!readWav(argv[1], x, sr)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
-    const hw::Params p = parse(argc, argv, 3);
+    std::vector<Move> moves;
+    hw::Params p = parse(argc, argv, 3, &moves);
     hw::Engine e; e.setParams(p); e.prepare(sr);
-    const size_t tail = (size_t)(sr * 4);
+    const size_t tail = (size_t)(sr * 4), block = 64;
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
-    for (size_t i = 0; i < L.size(); ++i) { double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r; }
+    size_t mi = 0;
+    for (size_t i = 0; i < L.size(); ++i) {
+        if (i % block == 0 && mi < moves.size()) {
+            bool moved = false;
+            while (mi < moves.size() && (size_t)std::max(0.0, moves[mi].t * sr) / block * block <= i) { setKey(p, moves[mi].k, moves[mi].v); ++mi; moved = true; }
+            if (moved) e.setParams(p);
+        }
+        double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
+    }
     writeWav(argv[2], L, R, sr);
     return 0;
 }

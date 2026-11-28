@@ -283,6 +283,21 @@ int main(int argc, char** argv) {
             }
             check(at / nm < 2.5, "a Clip nudge mid-note does not click", "%.2fx a normal step (limit %.1f)", at / nm, 2.5);
         }
+        // a knob thrown end to end mid-note glides there (a host's automation can jump): no step much above the playing's
+        {
+            for (auto& [name, a, b] : std::vector<std::tuple<const char*, Params, Params>>{
+                     {"Presence 0 -> 10 at Feedback 10", P({{"gain", 1}, {"master", 2}, {"feedback", 10}, {"presence", 0}}), P({{"gain", 1}, {"master", 2}, {"feedback", 10}, {"presence", 10}})},
+                     {"Master 10 -> 0", P({{"gain", 3}, {"master", 10}}), P({{"gain", 3}, {"master", 0}})},
+                     {"Treble 0 -> 10", P({{"gain", 2}, {"treble", 0}}), P({{"gain", 2}, {"treble", 10}})}}) {
+                Engine c; c.setParams(a); c.prepare(FS); double pv = 0, nm = 0, at = 0, after = 0;
+                for (int i = 0; i < 72000; ++i) {
+                    if (i == 48000) c.setParams(b);
+                    double l, r; c.tick(0.08 * (std::sin(2 * kPi * 196 * i / FS) + std::sin(2 * kPi * 294 * i / FS)), l, r); const double st = std::abs(l - pv); pv = l;
+                    if (i > 24000 && i < 48000) nm = std::max(nm, st); if (i >= 48000 && i < 48960) at = std::max(at, st); if (i >= 50400 && i < 62400) after = std::max(after, st);
+                }
+                check(at / std::max(nm, after) < 3, (std::string(name) + ": no click").c_str(), "%.2fx the largest step around it (limit %.0f)", at / std::max(nm, after), 3);
+            }
+        }
         // knob moves do no heavy work on the audio thread: a Clip or Gain change costs less than processing 16 samples
         // (both measured here, so the bound scales with the machine and the sanitizers)
         {
@@ -328,6 +343,18 @@ int main(int argc, char** argv) {
             check(finite && peak < 20, (std::string(name) + ": 8x-hot input, output stays finite and bounded").c_str(), "peak %.2f (limit %.0f)", finite ? peak : 1e9, 20);
             const double tail = rms(o.L, (size_t)(3.5 * FS), o.L.size());
             check(tail < 1e-5, (std::string(name) + ": silent 2.5 s after the playing stops").c_str(), "rms %.2g (limit %.0g)", tail, 1e-5);
+        }
+        // the feedback loop is stable at every Feedback and Presence: v1.2.0 oscillated rail to rail at 128 kHz (unheard, but
+        // the power amp clipping all the time) with Feedback 9 or more and Presence low, until the output's Zobel network
+        {
+            double worst = 0;
+            for (double fb : {8.0, 9.0, 10.0}) for (double pr : {0.0, 2.0, 5.0, 8.0, 10.0}) {
+                Engine e2; Params q = P({{"gain", 4}, {"master", 5}, {"feedback", fb}, {"presence", pr}}); q.cabOn = false; e2.setParams(q); e2.prepare(FS);
+                double mx = 0;
+                for (int i = 0; i < 36000; ++i) { double l, r; e2.tick(i < 12000 ? 0.5 * std::sin(2 * kPi * 110 * i / FS) : 0.0, l, r); if (i > 30000) mx = std::max(mx, std::abs(e2.speakerVolts())); }
+                worst = std::max(worst, mx);
+            }
+            check(worst < 1e-3, "Feedback 8-10 x Presence 0-10: the speaker is quiet 0.4 s after a note", "%.2g V (limit %.0g)", worst, 1e-3);
         }
     }
 
