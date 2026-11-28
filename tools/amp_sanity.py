@@ -23,6 +23,10 @@ What each check catches (all were real bugs in these amps):
                differ by more than 20 dB while playing (a one-channel collapse hides in a mono sum); an effect may lag the dry by one 10 ms frame, since a delayed
                wet-only channel's note onsets land in the next frame. Effects listed in
                fx_dynamic (a volume swell) change the level on purpose and are only covered by the stability check
+  pump         a held note and a held chord whose input envelope only decays, at every setting of the spec's pump_grid,
+               speaker signal with the cab off (a cab turns the distortion spectrum's drift into level changes that are
+               not gain): the 100 ms loudness may never rise more than 1 dB above its lowest point so far, after the
+               first 150 ms. A supply or compressor that pulls the level down and lets it swell back fails it
   range        each "character" knob in the spec's range_knobs makes a large, measurable difference across its travel in the
                context where it works (a Clip that went inert at high gain, a Sag that only turned the level down, both
                passed every other check). Optional: an amp whose spec has no range_knobs skips it.
@@ -44,16 +48,14 @@ Spec fields (all optional unless marked):
                             rise. From the knob at 0 to 10, distortion must rise by "min_distortion_db" (default 2) and
                             compression by "min_compression_db" (default 4), and neither may fall by more than 1 dB from
                             one of the "steps" (default 0, 2.5, 5, 7.5, 10) to the next (a knob that runs backwards midway).
-     measure "attack"       (a sag or supply knob) at each context, the knob at 0 and at 10, on a power chord picked hard
-                            and held 2.5 s: its attack over its body (the level of the first 30 ms over the level 100-400 ms
-                            after the pick) must grow by "min_attack_db" (default 3); the level 1.5-2 s after the pick may
-                            sit at most "max_settle_db" (default 1.5) below the knob at 0; and the note must bloom back,
-                            rising from its lowest point 50-600 ms after the pick (re the knob at 0) to that settled level
-                            by "min_bloom_db" (default 2). On the guitar DI, the attack over the body of every note (each
-                            onset in the DI: its first 30 ms over 100-400 ms after it, averaged) must grow by
-                            "min_di_attack_db" (default 3): the same squeeze in playing with gaps and fast notes, where the
-                            supply has less time to recover. (A percentile spread of all the frames is no measure of this:
-                            it only moves once most of the playing sits low, which is a level drop, not a feel.)
+     measure "supply"       (a sag or supply-impedance knob) at each context, the knob at 0, 5 and 10: realistic sag, more
+                            breakup when you dig in and some brown-out, never a swell. Soft-picking distortion (a 196 Hz
+                            sine at "soft_level", default 0.03, cab off) must rise by "min_soft_distortion_db" (default 3)
+                            from 0 to 10 and by "min_half_distortion_db" (default 2) already at 5; the loudness of steady
+                            playing (the guitar DI's loud frames, median) may fall by at most "max_level_drop_db" (default
+                            3) and must fall by at least "min_level_drop_db" (default 0.5); and a held chord's tail (cab off,
+                            0.5-2.5 s) may not decay faster than at 0 (by more than 0.05 dB/s).
+  pump_grid                 {knob: [values]} for the pump check, every combination (default: the hot corners)
 """
 
 import json, os, subprocess, sys, tempfile, time, argparse
@@ -325,17 +327,46 @@ def fund_db(y, f, sr=SR):
     return 20 * np.log10(2 * np.hypot((y * np.cos(2 * np.pi * f * t)).mean(), (y * np.sin(2 * np.pi * f * t)).mean()) + 1e-15)
 
 def held_chord():
-    """an E5 power chord (E2 B2 E3) picked hard and held 2.5 s, then 0.5 s of silence"""
-    rng = np.random.default_rng(5); st = lambda k: 82.41 * 2 ** (k / 12)
-    return np.concatenate([sum(pluck(st(d), 2.5, .45, rng) for d in (0, 7, 12)), np.zeros(SR // 2)])
+    """an E5 power chord picked hard and held 2.5 s, then 0.5 s of silence: E2, its just fifth and its octave (string periods
+    of 582, 388 and 291 samples, so the strings cannot beat and the input only decays)"""
+    rng = np.random.default_rng(5)
+    return np.concatenate([sum(pluck(SR / n, 2.5, .45, rng) for n in (582, 388, 291)), np.zeros(SR // 2)])
 
-def note_onsets(x):
-    """frames (10 ms) where the input rises by 9 dB within 30 ms, within 35 dB of its loudest: the picked notes"""
-    e = env_db(x); return [i for i in range(4, len(e) - 40) if e[i] > e[i - 3] + 9 and e[i] > e.max() - 35 and e[i - 1] <= e[i - 4] + 9]
+def loud_level_median(y):
+    e = env_db(y); return float(np.median(e[e > e.max() - 20]))
 
-def attack_over_body(y, onsets):
-    """the output's first 30 ms after each onset over its level 100-400 ms after it, averaged over the notes"""
-    e = env_db(y); return float(np.mean([e[i:i + 3].mean() - e[i + 10:i + 40].mean() for i in onsets if i + 40 <= len(e)]))
+def tail_slope(y):
+    """dB per second of a held chord's 10 ms levels from 0.5 to 2.5 s"""
+    e = env_db(y); t = np.arange(len(e)) * FL / SR; m = (t >= 0.5) & (t < 2.5); return float(np.polyfit(t[m], e[m], 1)[0])
+
+def held_note():
+    """the same chord's top string alone (E3), held"""
+    rng = np.random.default_rng(6); return np.concatenate([pluck(SR / 291, 2.5, .5, rng), np.zeros(SR // 2)])
+
+def rise_db(y, skip=0.15):
+    """how far the 100 ms loudness climbs above its lowest point so far, after the first `skip` s (within 40 dB of its peak)"""
+    w = SR // 10; h = SR // 100; n = (len(y) - w) // h
+    m = np.array([10 * np.log10(np.mean(y[i * h:i * h + w] ** 2) + 1e-20) for i in range(n)])
+    lo, r = 1e9, 0.0
+    for i, v in enumerate(m):
+        if i * h / SR < skip or v < m.max() - 40: continue
+        lo = min(lo, v); r = max(r, v - lo)
+    return r
+
+def t_pump(amp, R, pool, quick, di):
+    print("pump: held notes never swell back (speaker signal, cab off)")
+    grid = amp.s.get("pump_grid")
+    if grid:
+        import itertools
+        ks = list(grid); cases = [(", ".join(f"{k} {v}" for k, v in zip(ks, vs)), dict(zip(ks, vs))) for vs in itertools.product(*(grid[k] for k in ks))]
+    else: cases = hot_corners(amp)
+    sigs = {"chord": held_chord(), "note": held_note()}
+    for nm, x in sigs.items():
+        r_in = rise_db(x); R.check("pump", f"input {nm}", r_in < 0.5, f"the test signal itself rises {r_in:.2f} dB (must be under 0.5)")
+    res = list(pool.map(lambda j: (j, rise_db(amp.render(sigs[j[1]], j[0][1], cab=False))), [(c, s) for c in cases for s in sigs]))
+    for c in cases:
+        r = {s: v for (cc, s), v in res if cc[0] == c[0]}; worst = max(r.values())
+        R.check("pump", c[0], worst <= 1.0, f"rises at most {worst:.2f} dB after 150 ms (chord {r['chord']:.2f}, note {r['note']:.2f}; limit 1.0)")
 
 def t_range(amp, R, pool, quick, di):
     rk = amp.s.get("range_knobs", {})
@@ -358,26 +389,28 @@ def t_range(amp, R, pool, quick, di):
                 R.check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
                         f"{sp.get('min_distortion_db', 2.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
                         f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back) if back else ""))
-        elif meas == "attack":
-            ch = held_chord(); lo, hi = sp.get("steps", [0, 10])[0], sp.get("steps", [0, 10])[-1]
-            jobs = [(i, v, s) for i in range(len(ctxs)) for v in (lo, hi) for s in ("di", "chord")]
-            res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(di if j[2] == "di" else ch, dict(ctxs[j[0]], **{knob: j[1]}))), jobs))
+        elif meas == "supply":
+            ch = held_chord(); sl = sp.get("soft_level", 0.03); steps = sp.get("steps", [0, 5, 10])
+            jobs = [(i, v, w) for i in range(len(ctxs)) for v in steps for w in ("di", "chord", "soft")]
+            def rend(j):
+                i, v, w = j; k = dict(ctxs[i], **{knob: v})
+                return j, (amp.render(di, k) if w == "di" else amp.render(ch, k, cab=False) if w == "chord" else amp.render(sine(196, sl), k, cab=False))
+            res = dict(pool.map(rend, jobs))
             for i, c in enumerate(ctxs):
-                ons = note_onsets(di); a0, a1 = attack_over_body(res[(i, lo, "di")], ons), attack_over_body(res[(i, hi, "di")], ons)
-                e0, e1 = env_db(res[(i, lo, "chord")]), env_db(res[(i, hi, "chord")]); d = e1 - e0; t = np.arange(len(d)) * FL / SR
-                aob = lambda e: e[t < 0.03].mean() - e[(t >= 0.1) & (t < 0.4)].mean()
-                ca = aob(e1) - aob(e0); settle = d[(t >= 1.5) & (t < 2.0)].mean(); dip = d[(t >= 0.05) & (t < 0.6)].min(); bloom = settle - dip
-                ok = (ca >= sp.get("min_attack_db", 3.0) and settle >= -sp.get("max_settle_db", 1.5) and bloom >= sp.get("min_bloom_db", 2.0)
-                      and a1 - a0 >= sp.get("min_di_attack_db", 3.0))
-                R.check("range", f"{knob} ({ctxname(c)})", ok, f"held chord: attack over body {aob(e0):.1f} -> {aob(e1):.1f} dB ({ca:+.1f}, min "
-                        f"{sp.get('min_attack_db', 3.0):+.0f}), {dip:+.1f} dB at its lowest, settles at {settle:+.1f} dB (max -{sp.get('max_settle_db', 1.5)}), "
-                        f"blooms back {bloom:.1f} dB (min {sp.get('min_bloom_db', 2.0)}); guitar DI, {len(ons)} notes: attack over body {a0:.1f} -> "
-                        f"{a1:.1f} dB ({a1 - a0:+.1f}, min {sp.get('min_di_attack_db', 3.0):+.1f})")
+                d0, d5, d10 = (harmonic_shares(res[(i, v, "soft")], 196)[0] for v in steps)
+                lv = [loud_level_median(res[(i, v, "di")]) for v in steps]
+                tl = [tail_slope(res[(i, v, "chord")]) for v in steps]
+                drop = lv[0] - lv[-1]; ok = (d10 - d0 >= sp.get("min_soft_distortion_db", 3.0) and d5 - d0 >= sp.get("min_half_distortion_db", 2.0)
+                       and sp.get("min_level_drop_db", 0.5) <= drop <= sp.get("max_level_drop_db", 3.0) and tl[-1] >= tl[0] - 0.05)
+                R.check("range", f"{knob} ({ctxname(c)})", ok, f"soft-picking distortion {d0:.1f} / {d5:.1f} / {d10:.1f} dB re fundamental at "
+                        f"{knob} {steps[0]} / {steps[1]} / {steps[2]} (min +{sp.get('min_soft_distortion_db', 3.0):.0f} at 10, +{sp.get('min_half_distortion_db', 2.0):.0f} at 5); "
+                        f"steady level {-drop:+.1f} dB (between -{sp.get('max_level_drop_db', 3.0)} and -{sp.get('min_level_drop_db', 0.5)}); "
+                        f"held-chord tail {tl[0]:.2f} -> {tl[-1]:.2f} dB/s (may not decay faster)")
         else: R.check("range", knob, False, f"unknown measure {meas!r}")
 
 TESTS = {"stability": t_stability, "sweep": t_sweep, "touch": t_touch, "aliasing": t_alias, "continuity": t_continuity,
-         "alive": t_alive, "rates": t_rates, "channels": t_channels, "range": t_range}
-NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "range"}
+         "alive": t_alive, "rates": t_rates, "channels": t_channels, "pump": t_pump, "range": t_range}
+NEEDS_DI = {"sweep", "continuity", "alive", "rates", "channels", "pump", "range"}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")

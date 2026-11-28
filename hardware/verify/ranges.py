@@ -1,8 +1,8 @@
 """The Clip stage and the Sag circuit, ngspice against the plug-in (speaker voltage before the cab).
 Clip: 220 Hz sines at three levels through the LED clipper at gains 4, 6 and 8 (at gain 8 and Clip 10 the drive stage's
 op-amp runs into its rails): fundamental and THD over the last 0.1 s of 0.3 s.
-Sag: a 220 Hz tone held 2.5 s at Master 8 with Sag 0 and 10: the speaker's fundamental in 20 ms windows, so the droop on
-the attack and the bloom after it are compared in time, and the power amp rail itself."""
+Sag: a 220 Hz tone held 2.5 s at Master 8 with Sag 0, 5 and 10: the speaker's fundamental in 20 ms windows, so the droop
+and the steady level are compared in time, and the power amp's rail itself."""
 import numpy as np, subprocess, sys, os
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -23,10 +23,10 @@ thd = lambda h: 100 * np.sqrt((h[1:] ** 2).sum()) / h[0]
 CLIP = [dict(gain=4, master=4, feedback=4, presence=5, sag=0, jubilee=10), dict(gain=6, master=4, feedback=4, presence=5, sag=0, jubilee=5),
         dict(gain=8, master=4, feedback=4, presence=5, sag=0, jubilee=10), dict(gain=6, master=5, feedback=3, presence=3, sag=3, jubilee=8)]
 LEVELS = [0.02, 0.1, 0.4]
-SAG = [dict(gain=6, master=8, feedback=3, presence=5, sag=s) for s in (0, 5, 10)]
+SAG = [dict(gain=4, master=8, feedback=3, presence=5, sag=s) for s in (0, 5, 10)]
 WIN = [(0, 0.02), (0.02, 0.05), (0.05, 0.1), (0.1, 0.2), (0.2, 0.4), (0.4, 0.7), (0.7, 1.0), (1.0, 1.5), (1.5, 2.0), (2.0, 2.5)]
 if __name__ == "__main__":
-    jobs = [(k, a, 0.3, ["v(spk)"]) for k in CLIP for a in LEVELS] + [(k, 0.4, 2.5, ["v(spk)", "v(bp)"]) for k in SAG]
+    jobs = [(k, a, 0.3, ["v(spk)"]) for k in CLIP for a in LEVELS] + [(k, 0.4, 2.5, ["v(spk)", "v(bpo)" if k["sag"] >= 0.05 else "v(bp)"]) for k in SAG]
     with Pool(4) as p: S = p.map(spice, jobs)
     wl = wt = 0
     for (k, a, T, _), (tt, ys) in zip(jobs[:len(CLIP) * len(LEVELS)], S):

@@ -218,7 +218,7 @@ public:
         while (OS > 1 && fs * OS > 1.5 * HW_OS * 48000) OS /= 2;
 #endif
         FSI = fs * OS;
-        { const double dt = 1 / FSI; kRes = dt / CRES; kRegB = 1 / (fs * REG_C); kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kEnv = dt / SAG_CE; kBloom = dt / SAG_C1;
+        { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDropA = 1 - std::exp(-dt / SAG_TAU_A); kDropR = 1 - std::exp(-dt / SAG_TAU_R);
           cA = dt / (2 * CLIP_CF); }   // the Clip drive stage's feedback capacitor, trapezoidal
         aaup.set(19000, FSI); aadn.set(19000, FSI); fxDn.set(19000, FSI);
         for (auto& c : ch) { c.up.set(19000, FSI); c.dn.set(19000, FSI); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->build(FSI); } }
@@ -241,7 +241,7 @@ public:
         v2c = stages().v2a; v2c.clampR = -1; v2c.buildClamp(gn.Z[0][0], 30);
         setStrings(kn.Z[0][0]);
         echoL.init((int)(1.05 * fs)); plate.prepare(fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
-        prepared = true; update(p, true); reset();   // reset after the knobs: the supply settles with the Sag circuit's rest current
+        prepared = true; reset(); update(p, true);
     }
     void reset() {
         using namespace hwc;
@@ -252,8 +252,7 @@ public:
             for (auto* b : {&c.piLA, &c.piLB, &c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
         }
         // the supply at rest
-        Brp = Brn = VNL - RSRC * IQ; sagEnv = sagX = 0; sagSink(); Vgp = Vgn = Brp - REG_R * sagI; Bp = Bn = std::min(Vgp - REG_VGS, Brp - REG_DROP);
-        Vj = PI_VDD; Vemu = PI_VDD;
+        Bp = Bn = Bop = Bon = VNL - RSRC * IQ; Dp = Dn = 0; Vj = PI_VDD; Vemu = PI_VDD;
         { const auto& S = stages(); for (int it = 0; it < 200; ++it) {   // settle the JFET rails at their quiescent load
             const double ipi = 2 * ((Vj - S.pi.qa(Vj)) / PI_RDA + (Vj - S.pi.qb(Vj)) / PI_RDB);
             double vd, vs; pw.at(PW_BIAS, Vemu, vd, vs); const double ipw = 4 * (Vemu - vd) / PW_RD;
@@ -267,7 +266,6 @@ public:
     inline void tick(double x, double& oL, double& oR) {
         double m[HW_OS]; preamp(x, m);
         if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
-            sagSink();
             double y0 = 0;
             for (int k = 0; k < OS; ++k) { const double pw_ = power(ch[0], m[k]); double y; { HW_PROF(DN); y = ch[0].dn.process(pw_); } { HW_PROF(SUPPLY); supply(ch[0], ch[0]); } if (k == 0) y0 = y; }
             oL = oR = y0 * gOut; return;
@@ -279,7 +277,7 @@ public:
     void process(const float* in, float* outL, float* outR, int n) { for (int i = 0; i < n; ++i) { double l, r; tick(in[i], l, r); outL[i] = (float)l; outR[i] = (float)r; } }
 
     double speakerVolts() const { return ch[0].vspk; }
-    double railVolts() const { return Bp; }
+    double railVolts() const { return Bop; }
     double jfetRailVolts() const { return Vj; }
     int echoCap() const { return (int)(1.0 * fs); }
 
@@ -309,7 +307,6 @@ private:
     // into its own power section through that section's input coupling, on the shared supply
     static constexpr double kRet = 1 + hwc::R_RETF / hwc::R_RETG;
     inline void powerPair(double eL, double eR, double& oL, double& oR) {
-        sagSink();
         double yl = 0, yr = 0;
         for (int k = 0; k < OS; ++k) {
             double ga_, gb_;
@@ -336,14 +333,12 @@ private:
         double vfb = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0;   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
         bool lpA = false, lpB = false;   // the drains' Miller poles, where the oversampled rate reaches them
         double drop1 = 0;   // the phase inverter's gate 1: the last solve's drop across its source (where the next solve starts)
-        double drive = 0;   // gate 1's swing, for the Sag sense
     } ch[2];
     DelayLine echoL; Hall plate; Biquad echoLP, echoHP;
     bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0;
-    double gainA = 0.3, masA = 0.5, sagS = 0, sagRef = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
-    double Bp = 34, Bn = 34, Brp = 38, Brn = 38, Vgp = 38, Vgn = 38, Vj = 32, Vemu = 24;   // the LM3886s' rails, the raw rails, the regulators' gates (magnitudes)
-    double sagEnv = 0, sagX = 0, sagI = 0;   // sagEnv: the envelope capacitor; sagX: the bloom capacitor; sagI: the sink
-    double kRes = 0, kRegB = 0, kJ = 0, kEmu = 0, kEnv = 0, kBloom = 0;   // the supply's integration steps: dt / C at the oversampled rate
+    double gainA = 0.3, masA = 0.5, sagR = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
+    double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
+    double kRes = 0, kJ = 0, kEmu = 0, kDropA = 0, kDropR = 0;   // the supply's integration steps at the oversampled rate
     double cA = 0, clipA = 0, clipB = 0, clipLin = 1, clipSat = 1, clipVc = 0, clipFb = 0;   // the Clip drive stage: dt/2Cf, its coefficients, the feedback capacitor's voltage, the last inverting-input voltage
 
     // the preamp, at the oversampled rate: guitar volts in, the master's output out
@@ -399,7 +394,7 @@ private:
     inline void quiescent(double& qa, double& qb) const { qa = stages().pi.qa(Vj); qb = stages().pi.qb(Vj); }   // the phase inverter's drains at rest, on this rail
     // gate 1 carries the signal, gate 2 (AC-coupled from the feedback node) the feedback: the pair amplifies the difference
     HW_INLINE inline void piStage(Channel& c, double m, double& oa, double& ob) {
-        HW_PROF(PI); c.drive = m; stages().pi.tick(m, c.vfb, Vj, oa, ob);
+        HW_PROF(PI); stages().pi.tick(m, c.vfb, Vj, oa, ob);
         if (c.lpA) oa = c.piLA.process(oa);
         if (c.lpB) ob = c.piLB.process(ob);
     }
@@ -420,13 +415,8 @@ private:
         { HW_PROF(AMP);
         const double vth = GV * c.ampLP.process(vda - vdb);
         const double yTry = c.spk.D * vth + dotC(c.spk);
-        const double lim = yTry >= 0 ? Bp - AMP_DROP : -(Bn - AMP_DROP);
-        // the output stage saturates where its linear output would pass what the saturated stage (the rail behind R_SAT)
-        // gives the speaker: the lesser of the two, so the speaker voltage is continuous across the switch (comparing with
-        // the rail itself left a jump of R_SAT times the current, which let rounding differences grow to -80 dB at a hard-clipping setting)
-        bool sat = false;
-        if (std::abs(yTry) > std::abs(lim) - 2) { const double ySat = c.spkSat.D * lim + dotC(c.spkSat); sat = yTry >= 0 ? yTry > ySat : yTry < ySat; }
-        if (sat) {
+        const double lim = yTry >= 0 ? Bop - AMP_DROP : -(Bon - AMP_DROP);
+        if ((yTry >= 0 && yTry > lim) || (yTry < 0 && yTry < lim)) {
             const double amp = lim + 0 * yTry; y = c.spkSat.process(amp); copyState(c.spkSat, c.spk);
             c.iout = (amp - y) * (1 / R_SAT);
         } else {
@@ -471,39 +461,28 @@ private:
     static inline double buf(double v) { return clampd(v, -hwc::BUF_SWING, hwc::BUF_SWING); }   // op-amp buffer, unity, rail-limited
     template <int N> static inline double dotC(const Network<N>& n) { double s = 0; for (int k = 0; k < n.K; ++k) s += n.Cv[k] * n.st[k]; return s; }
     template <int N> static inline void copyState(const Network<N>& a, Network<N>& b) { for (int k = 0; k < a.K; ++k) b.st[k] = a.st[k]; }
-    // the Sag transconductor's current, from the bloom node: it moves on a scale of milliseconds, so it is worked out once per
-    // sample (at the start of the power sections' oversampled steps) and held across them
-    // The regulators' gates (47 ms) move as slowly: they step once per sample too, and the followers' outputs with them.
-    inline void sagSink() {
-        using namespace hwc;
-        constexpr double gReg = 1 / REG_R;
-        if (sagS == 0) sagI = SAG_I0;   // the whole reference current in the fixed sink
-        else {
-            const double b = sagEnv - sagX;   // the bloom node
-            sagI = sagRef + sagS * (SAG_I0 * std::tanh(sagEnv * (1 / SAG_E0)) + (b > 0 ? (SAG_IMAX - SAG_I0) * std::tanh(b * (1 / SAG_E1)) : 0.0));
-        }
-        // the regulators: each gate charged from its raw rail, the Sag sink pulling it down; the followers' outputs
-        Vgp += kRegB * ((Brp - Vgp) * gReg - sagI); Vgn += kRegB * ((Brn - Vgn) * gReg - sagI);
-        Bp = std::min(Vgp - REG_VGS, Brp - REG_DROP); Bn = std::min(Vgn - REG_VGS, Brn - REG_DROP);
-    }
-    // the power supply, once per oversampled step: the raw rails sag under the amp's current, the regulators follow their
-    // gates (which the Sag transconductor pulls down); the JFET rail follows the + rail through 470R / 33 uF, the
-    // power-character stage's rail through a further 100R / 10 uF. The Sag
-    // sense: the two gate-1 swings rectified and summed, an ideal diode into the envelope capacitor (bled), then the bloom
-    // network (a series capacitor into a resistor to ground: sagX is the capacitor's voltage, the bloom node envelope - sagX)
+    // the power supply, once per oversampled step: the reservoirs sag under the amp's current (0.4 ohm source, 10 mF). With Sag
+    // up each rail reaches the LM3886s through its servoed pass device, which drops D: the rail's load current times the Sag
+    // pot's source resistance, charging through an ideal diode (2 ms: the reservoir gives up charge at once) and leaking
+    // back (0.1 s: the rectifier refills it), limited to the servo's range and at least the devices' on-resistance drop; at
+    // Sag 0 a relay shorts the pass devices. The JFET rail follows the + rail through 470R / 220 uF, the power-character
+    // stage's rail through a further 100R / 47 uF.
     inline void supply(const Channel& a, const Channel& b) {
         using namespace hwc;
-        constexpr double gSrc = 1 / RSRC, gFeed = 1 / RFEED, gDiv = 1 / EMU_DIV_R, gA = 1 / SAG_RA, gR = 1 / SAG_RR, g2 = 1 / SAG_R2;
+        constexpr double gSrc = 1 / RSRC, gFeed = 1 / RFEED, gDiv = 1 / EMU_DIV_R;
         const double i0 = a.iout, i1 = b.iout;
         const double ip = IQ + std::max(i0, 0.0) + std::max(i1, 0.0), in = IQ + std::max(-i0, 0.0) + std::max(-i1, 0.0);
-        Brp += kRes * ((VNL - Brp) * gSrc - ip);
-        Brn += kRes * ((VNL - Brn) * gSrc - in);
-        const double d = std::abs(a.drive) + std::abs(b.drive);
-        sagEnv += kEnv * (std::max(d - sagEnv, 0.0) * gA - sagEnv * gR);
-        sagX += kBloom * (sagEnv - sagX) * g2;
-        // the JFET rail feeds both phase inverters' drains and (through 100R / 10 uF) both power-character stages
+        Bp += kRes * ((VNL - Bp) * gSrc - ip);
+        Bn += kRes * ((VNL - Bn) * gSrc - in);
+        if (sagR > 0) {
+            const double lp = ip - IQ, ln = in - IQ;   // the LM3886s' load currents on each rail
+            const double tp = sagR * lp, tn = sagR * ln;   // the droop the load asks for: it falls on the reservoir at once, recovers slowly
+            Dp += (tp > Dp ? kDropA : kDropR) * (tp - Dp); Dn += (tn > Dn ? kDropA : kDropR) * (tn - Dn);
+            Bop = Bp - clampd(Dp, SAG_RON * lp, SAG_DMAX); Bon = Bn - clampd(Dn, SAG_RON * ln, SAG_DMAX);
+        } else { Bop = Bp; Bon = Bn; }
+        // the JFET rail feeds both phase inverters' drains and (through 100R / 47 uF) both power-character stages
         const double ipi = a.ipi + b.ipi, ipw = a.ipw + b.ipw;
-        Vj += kJ * ((Bp - Vj) * gFeed - ipi - (Vj - Vemu) * gDiv);
+        Vj += kJ * ((Bop - Vj) * gFeed - ipi - (Vj - Vemu) * gDiv);
         Vemu += kEmu * ((Vj - Vemu) * gDiv - ipw);
     }
     inline double cab(Channel& c, double x) { if (!p.cabOn) return x; return c.cab6.process(c.cab5.process(c.cab4.process(c.cab3.process(c.cab2.process(c.cab1.process(c.cab0.process(x))))))); }
@@ -576,7 +555,7 @@ private:
             if (fxOn) { *pc = sCpl; *pg = sGnd; *sc = sCpl; *sg = sGnd * C_SEND / piC; }
             else { *sc = *pc; *sg = *pg; }
         }
-        sagS = taperA(clampd(p.sag / 10, 0, 1)); sagRef = (1 - sagS) * SAG_I0;   // the 10k audio Sag pot: the share of the reference current the playing controls
+        sagR = p.sag >= 0.05 ? clampd(p.sag / 10, 0, 1) * SAG_REFF : 0.0;   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
         fbAmt = taperA(clampd(p.feedback / 10, 0, 1));   // the 100k audio-taper Feedback pot, a divider from node F
         const double pr = clampd(p.presence / 10, 0, 1), rp = R_PRESPOT * (1 - pr), rpres = rp * R_PRESPAR / (rp + R_PRESPAR) + R_PRESMIN;
         for (auto& c : ch) {

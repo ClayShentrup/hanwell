@@ -17,40 +17,25 @@ def pick(stage, vdd, rd, rs): return next(c for c in cand[stage] if c["vdd"] == 
 V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 4700); V2A = pick("V2a", 30, 100e3, 2200)
 
 D = {}
-# supplies: +/-41.3 V unregulated from a 2 x 30 VAC toroid (0.4 ohm source, 10 mF per rail), then each rail through a
-# MOSFET source follower (IRF540N / IRF9540N on a heatsink) whose gate is fed from the raw rail through REG_R with REG_C to
-# ground (a capacitance multiplier): the LM3886s' rails are the gate voltage less REG_VGS, at most the raw rail less
-# REG_DROP. The Sag circuit sinks a current from both gates, which is how it moves the power amp's supply. +30 V regulated
-# preamp rail from its own winding; the "JFET rail" for the phase inverter and power-character stages fed from the + rail
-# through 470R into 33 uF (and on through 100R into 10 uF for the power-character stages), so it follows the power supply.
-D.update(VNL=41.3, RSRC=0.4, CRES=10e-3, IQ=0.06, REG_R=1e3, REG_C=47e-6, REG_VGS=4.0, REG_DROP=1.0,
-         PRE_VDD=30.0, RFEED=470.0, CJ=33e-6, EMU_DIV=1.0, EMU_DIV_R=100.0, EMU_DIV_C=10e-6, EMU_DIV_LOAD=60e3)
-# Sag. A valve amp's supply sits highest at rest and droops as the playing loads it: the pick lands on the full voltage, the
-# note gives way, and the supply settles lower while it rings. A stiff supply sits at the loaded voltage all the time. The
-# Sag circuit sets which of the two the power amp's rails are, with a transconductor that sinks a current from the rail
-# regulators' gates (REG_R * the current comes off the rails):
-#   at Sag 0 a fixed reference drives it, so it sinks SAG_I0 always: stiff rails at REG_V0, the voltage a valve supply
-#     settles to under steady playing;
-#   at Sag 10 the playing drives it instead: at rest it sinks nothing (the rails idle at the full supply, about 37 V), a
-#     hard attack makes it sink up to SAG_IMAX (the rails droop by up to REG_R * SAG_IMAX, starting about 15 ms after the
-#     pick, the envelope's attack, and falling with REG_R REG_C, about 50 ms),
-#     and as the note holds it settles back toward SAG_I0, so the note swells back to where Sag 0 has it.
-# The drive: a valve output stage draws more supply current the harder it is driven, the LM3886 no more once it clips, so
-# the circuit senses the drive itself:
-#   sense: a precision full-wave rectifier on each phase inverter's gate 1 (AC-coupled), the two summed;
-#   envelope: an ideal diode (op-amp) into SAG_RA / SAG_CE (attack 15 ms), bled by SAG_RR (release 0.15 s);
-#   bloom: a buffer, then SAG_C1 into SAG_R2 to ground: the envelope's rises, decaying with SAG_R2 SAG_C1;
-#   an LM13700 (two transconductance amplifiers, each I_bias tanh(v / 2 Vt)): one takes the envelope (divided so its knee
-#     is at SAG_E0), the other the bloom node (knee at SAG_E1, a diode in its output so it only sinks);
-#   the Sag pot (10k audio) splits a reference current: the part (1 - s) to a fixed sink, the part s to the first
-#     amplifier's bias, and s (SAG_IMAX - SAG_I0) / SAG_I0 times it to the second's; the three currents, summed and scaled
-#     by a current mirror, are the sink on both regulators' gates:
-#       I = (1 - s) SAG_I0 + s (SAG_I0 tanh(env / SAG_E0) + (SAG_IMAX - SAG_I0) tanh(bloom / SAG_E1)).
-#   So at Sag 0 the rails are stiff at REG_V0; at 10 they idle at the full supply, settle to REG_V0 under any sustained
-#   playing, and dip toward the floor (REG_R SAG_IMAX below the idle) right after a hard attack, recovering as the note holds.
-REG_V0 = 30.0
-D.update(SAG_RA=15e3, SAG_CE=1e-6, SAG_RR=150e3, SAG_C1=4.7e-6, SAG_R2=100e3, SAG_E0=2.0, SAG_E1=1.0, SAG_IMAX=0.020,
-         REG_V0=REG_V0, SAG_I0=(D["VNL"] - D["RSRC"] * D["IQ"] - D["REG_VGS"] - REG_V0) / D["REG_R"])
+# supplies: +/-34.5 V unregulated from a 2 x 25 VAC toroid (0.4 ohm source, 10 mF per rail); +30 V regulated preamp rail
+# from its own winding; the "JFET rail" for the phase inverter and power-character stages fed from the + rail through
+# 470R into 220 uF, so it follows the power supply (and the Sag circuit) the way a valve amp's later stages do
+D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=220e-6, EMU_DIV=1.0, EMU_DIV_R=100.0, EMU_DIV_C=47e-6, EMU_DIV_LOAD=60e3)
+# Sag: the supply's source impedance. A valve amp's supply is a reservoir capacitor behind a rectifier and a transformer
+# with real resistance: a hard attack draws it down within milliseconds (dV/dt = I/C), it stays down while the playing
+# loads it, and it comes back as the playing eases, through the rectifier. The 10 mF reservoir here is stiff, so the Sag
+# circuit puts that impedance back:
+#   each rail reaches the LM3886s through a MOSFET pass device (IRF9540N / IRF540N on the heatsink), servoed by an op-amp
+#     so that the rail is the reservoir's voltage less a droop voltage D; at Sag 0 a relay (closed by a switch on the pot)
+#     shorts the pass devices, so the supply is exactly the plain reservoir;
+#   D: the rail's load current, sensed across SAG_RSENSE and amplified so it reads s * SAG_REFF ohms (s the 10k linear
+#     Sag pot, 0..1), charges a capacitor through an ideal diode and SAG_TAU_A (the reservoir giving up charge) and leaks
+#     back through SAG_TAU_R (the rectifier refilling it); limited to SAG_DMAX by the servo's range; the pass devices drop
+#     at least their on-resistance SAG_RON times the current;
+#   so with Sag up the rails behave like a supply of up to SAG_REFF source resistance: they sit lower while the power
+#     section is worked (and the JFET rail, fed from the + rail, follows), the amp breaks up earlier, and steady playing
+#     comes out about 2 dB quieter at Sag 10.
+D.update(SAG_RSENSE=0.1, SAG_REFF=1.4, SAG_TAU_A=0.002, SAG_TAU_R=0.1, SAG_DMAX=12.0, SAG_RON=0.044)
 # input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
 D.update(RIN1=820e3, RIN2=120e3)
 # V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)

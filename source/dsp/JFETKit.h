@@ -140,7 +140,6 @@ inline double drainCurrent(double vg, double vs, double vdd, double rd) {
 // gate current included in the source node
 struct CSStage {
     double rd = 68e3, rs = 4.7e3, vdd = 30, vgOn = 0;   // vgOn: gate voltage above which the junction starts to matter
-    std::vector<double> onRow; double onIr = 0;           // the same per rail cell, for a stage tabulated over its rail
     Tab2 td, ts; double vdq = 0, vsq = 0, rout = 50e3; int nr = 1; double rlo = 0, rhi = 0;
     void solve(double vg, double v, double& vd, double& vs) const {
         double idd = 0;
@@ -161,16 +160,8 @@ struct CSStage {
         }
         td.finalize(); ts.finalize();
         solve(0, vdd, vdq, vsq);
-        // where the junction starts to conduct (vg - vs = 0.3 V). On a stage tabulated over its rail this moves with the rail
-        // (a starved stage draws less current, so its source sits lower and its gate conducts sooner): vgOn is the lowest
-        // rail's, and onRow holds, per cell between two rail rows, the lower of the two rows' thresholds (gate() tests that)
-        auto onAt = [&](double v) { return bisect([&](double g) { double d, s; solve(g, v, d, s); return (g - s) - 0.3; }, gLo, gHi, 60); };
-        vgOn = onAt(vdd); onRow.clear();
-        if (m > 1) {
-            std::vector<double> row((size_t)m); for (int k = 0; k < m; ++k) row[(size_t)k] = onAt(rlo + (rhi - rlo) * k / (m - 1));
-            for (int k = 0; k + 1 < m; ++k) onRow.push_back(std::min(row[(size_t)k], row[(size_t)k + 1]));
-            onRow.push_back(onRow.back()); for (double v : row) vgOn = std::min(vgOn, v); onIr = (m - 1) / (rhi - rlo);
-        }
+        // where the junction starts to conduct (vg - vs = 0.3 V)
+        vgOn = bisect([&](double g) { double d, s; solve(g, vdd, d, s); return (g - s) - 0.3; }, gLo, gHi, 60);
         // rout = rd || (drain small-signal resistance with degeneration); computed from a load perturbation
         auto vdLoaded = [&](double rload) { const double rdl = rd * rload / (rd + rload), vth = vdd * rload / (rd + rload);
             double vs = bisect([&](double s) { const double i = bisect([&](double ii) { return ii - J201::id(-s, std::max(vth - rdl * ii - s, 0.0)); }, 0.0, std::max(vth - s, 0.0) / rdl + 1e-12, 60);
@@ -211,24 +202,21 @@ struct CSStage {
         return g;
     }
     // the clamped gate voltage tabulated over the source voltage (and the rail) for one source resistance: rebuilt when
-    // that resistance changes (a pot moves), read by linear interpolation every sample. The table holds the junction's drop
-    // (source voltage minus gate), which is nil where the junction does not conduct: so the float table is exact there,
-    // and the gate is continuous where gate() stops reading it
+    // that resistance changes (a pot moves), read by linear interpolation every sample
     Tab2 clampT; double clampR = -1, clampV1 = 0, clampSlope = 0;
     void buildClamp(double r, double vmax, int n = 1201) {
         if (r == clampR) return;
         clampR = r; clampV1 = vmax; const int m = std::max(nr, 2);
         clampT.init(vgOn, vmax, n, rlo, rhi, m);
         for (int k = 0; k < m; ++k) { const double v = m > 1 && nr > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd;
-            for (int i = 0; i < n; ++i) { const double s = vgOn + (vmax - vgOn) * i / (n - 1); clampT.at(i, k) = (float)(s - gateExact(s, r, v)); } }
+            for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, v); }
         clampT.finalize();
-        clampSlope = 1 - (clampT(vmax, rlo) - clampT(vmax - 1, rlo));   // the gate's slope beyond the table
+        clampSlope = (clampT(vmax, rlo) - clampT(vmax - 1, rlo));
     }
     inline double gate(double v, double, double rail) const {
         if (v <= vgOn) return v;
-        if (!onRow.empty() && v <= onRow[(size_t)clampd((rail - rlo) * onIr, 0.0, (double)onRow.size() - 1.001)]) return v;
-        if (v < clampV1) return v - clampT(v, rail);
-        return clampV1 - clampT(clampV1, rail) + clampSlope * (v - clampV1);
+        if (v < clampV1) return clampT(v, rail);
+        return clampT(clampV1, rail) + clampSlope * (v - clampV1);
     }
     // for a gate whose source resistance moves with a pot: the clamp tabulated over the source voltage and u = ln r
     // (rows from rLo to rHi, fixed rail), built once; read with cubic interpolation along both, so the pot rebuilds nothing
@@ -237,14 +225,14 @@ struct CSStage {
         clampT.init(vgOn, vmax, n, std::log(rLo), std::log(rHi), rows);
         parallelRows(rows, [&](int k) {
             const double r = std::exp(clampT.r0 + k / clampT.ir);
-            for (int i = 0; i < n; ++i) { const double s = vgOn + (vmax - vgOn) * i / (n - 1); clampT.at(i, k) = (float)(s - gateExact(s, r, vdd)); }
+            for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, vdd);
         });
         clampT.finalize();
     }
     inline double gateU(double v, double u) const {
         if (v <= vgOn) return v;
-        if (v < clampV1) return v - clampT.bicubic(v, u);
-        const double a = clampV1 - clampT.bicubic(clampV1, u); return a + (a - (clampV1 - 1 - clampT.bicubic(clampV1 - 1, u))) * (v - clampV1);
+        if (v < clampV1) return clampT.bicubic(v, u);
+        const double a = clampT.bicubic(clampV1, u); return a + (a - clampT.bicubic(clampV1 - 1, u)) * (v - clampV1);
     }
 };
 

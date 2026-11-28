@@ -78,14 +78,27 @@
    ]
   },
   "sag": {
-   "measure": "attack",
+   "measure": "supply",
    "contexts": [
     {
-     "gain": 6,
+     "gain": 4,
      "master": 8,
      "feedback": 3
     }
    ]
   }
+ },
+ "pump_grid": {
+  "sag": [
+   0,
+   5,
+   10
+  ],
+  "master": [
+   3,
+   6,
+   8,
+   10
+  ]
  }
 }

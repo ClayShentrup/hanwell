@@ -22,7 +22,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     fa = taperA(clamp(k.get("feedback", 5) / 10, 0, 1))
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rp = D["R_PRESPOT"] * (1 - pr); rpres = (rp * D["R_PRESPAR"] / (rp + D["R_PRESPAR"]) if rp > 0 else 0) + D["R_PRESMIN"]
     jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * taperA(clamp(jub / 10, 0, 1))
-    sagS = taperA(clamp(k.get("sag", 2) / 10, 0, 1))   # the Sag pot's wiper: from the reference (0) to the bloom node (1)
+    reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
     L = []
@@ -31,28 +31,25 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f".include {H}/spice/j201.lib"); a(f".include {H}/spice/diodes.lib")
     a(".model DCLAMP D(IS=1e-12 N=0.05 RS=0.01)")
     a(f"VIN in 0 {source}")
-    # supplies
+    # supplies: the reservoirs bp, bn (bn the negative rail's magnitude)
     a(f"VPRE vpre 0 {D['PRE_VDD']}")
-    a(f"VNLP nlp 0 {D['VNL']}"); a(f"RSP nlp bpr {D['RSRC']}"); a(f"CBP bpr 0 {D['CRES']}")
-    a(f"VNLN nln 0 {D['VNL']}"); a(f"RSN nln bnr {D['RSRC']}"); a(f"CBN bnr 0 {D['CRES']}")   # bnr: the negative raw rail's magnitude
+    a(f"VNLP nlp 0 {D['VNL']}"); a(f"RSP nlp bp {D['RSRC']}"); a(f"CBP bp 0 {D['CRES']}")
+    a(f"VNLN nln 0 {D['VNL']}"); a(f"RSN nln bn {D['RSRC']}"); a(f"CBN bn 0 {D['CRES']}")
     if loop:   # both power sections in full
-        a(f"BIP bpr 0 I={D['IQ']} + max(I(VSENSE),0) + max(I(VSENSE_2),0)"); a(f"BIN bnr 0 I={D['IQ']} + max(-I(VSENSE),0) + max(-I(VSENSE_2),0)")
+        lp, ln = "(max(I(VSENSE),0) + max(I(VSENSE_2),0))", "(max(-I(VSENSE),0) + max(-I(VSENSE_2),0))"
     else:
-        a(f"BIP bpr 0 I={D['IQ']} + {nch}*max(I(VSENSE),0)"); a(f"BIN bnr 0 I={D['IQ']} + {nch}*max(-I(VSENSE),0)")
-    # the rail regulators: each gate fed from its raw rail (REG_R, REG_C), the Sag sink on both; the followers (behavioural:
-    # the gate less REG_VGS, at most the raw rail less REG_DROP) give the LM3886s' rails bp and bn (magnitude)
-    for r_, g_, o_ in (("bpr", "gp", "bp"), ("bnr", "gn", "bn")):
-        a(f"RREG{g_} {r_} {g_} {D['REG_R']}"); a(f"CREG{g_} {g_} 0 {D['REG_C']}"); a(f"BSAG{g_} {g_} 0 I=V(isag)")
-        a(f"BFOL{o_} {o_} 0 V=min(V({g_})-{D['REG_VGS']}, V({r_})-{D['REG_DROP']})")
-    a(f"RFEED bp vj {D['RFEED']}"); a(f"CJ vj 0 {D['CJ']}")
+        lp, ln = f"({nch}*max(I(VSENSE),0))", f"({nch}*max(-I(VSENSE),0))"
+    a(f"BIP bp 0 I={D['IQ']} + {lp}"); a(f"BIN bn 0 I={D['IQ']} + {ln}")
+    if reff > 0:   # Sag: the servoed pass devices give rails bpo, bno = the reservoir less D (relay shorting them at Sag 0)
+        ca = 1e-6
+        for o_, r_, d_, l_ in (("bpo", "bp", "dp", lp), ("bno", "bn", "dn", ln)):
+            a(f"BT{d_} t{d_} 0 V={reff}*{l_}")   # the droop the rail's load current asks for
+            a(f"B{d_} 0 {d_} I=(V(t{d_})-V({d_}))/((V(t{d_})>V({d_})) ? {D['SAG_TAU_A'] / ca} : {D['SAG_TAU_R'] / ca})"); a(f"C{d_} {d_} 0 {ca}")
+            a(f"BF{o_} {o_} 0 V=V({r_}) - min(max(V({d_}), {D['SAG_RON']}*{l_}), {D['SAG_DMAX']})")
+        rp, rn = "bpo", "bno"
+    else: rp, rn = "bp", "bn"
+    a(f"RFEED {rp} vj {D['RFEED']}"); a(f"CJ vj 0 {D['CJ']}")
     a(f"REMU vj vemu {D['EMU_DIV_R']}"); a(f"CEMU vemu 0 {D['EMU_DIV_C']}")
-    # Sag: each phase inverter's gate 1, AC-coupled, full-wave rectified and summed -> ideal diode into SAG_RA / SAG_CE
-    # (bled by SAG_RR) -> buffer -> SAG_C1 -> node e2 (SAG_R2 to ground); the two transconductors and the fixed sink, mixed by the Sag pot -> both regulators' gates
-    a(f"BREC rec 0 V=" + ("abs(V(sns)) + abs(V(sns_2))" if loop else f"{nch}*abs(V(sns))"))
-    a(f"BENV 0 env I=max(V(rec)-V(env), 0)/{D['SAG_RA']}"); a(f"CENV env 0 {D['SAG_CE']}"); a(f"RREL env 0 {D['SAG_RR']}")
-    a("EENB envb 0 env 0 1"); a(f"CSL1 envb e2 {D['SAG_C1']}"); a(f"RSL2 e2 0 {D['SAG_R2']}")
-    i0, im = D["SAG_I0"], D["SAG_IMAX"]
-    a(f"BISAG isag 0 V={(1 - sagS) * i0} + {sagS}*({i0}*tanh(V(env)/{D['SAG_E0']}) + {im - i0}*tanh(max(V(e2), 0)/{D['SAG_E1']}))")   # the sink current, as a voltage
     if nch == 2 and not loop:   # the second channel's quiescent JFET-rail load (same as this one's at rest)
         a("BJ2 vj 0 I=(V(vj)-V(pa))/" + f"{D['PI_RDA']} + (V(vj)-V(pb))/{D['PI_RDB']}")
         a("BE2 vemu 0 I=(V(vemu)-V(ea))/" + f"{D['PW_RD']} + (V(vemu)-V(eb))/{D['PW_RD']}")
@@ -98,7 +95,6 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         """one power section, node and part names suffixed x, its phase inverter's gate 1 coupled from node inp"""
         # phase inverter: gate 1 through 220n (100k to the tail junction), gate 2 from the feedback node
         a(f"CPI{x} {inp} g5{x} {D['C_PIIN']}"); a(f"RL5{x} g5{x} jj{x} {D['R_PILEAK']}"); a(f"CPA{x} g5{x} 0 {D['C_PIADD']}")
-        a(f"CSGS{x} g5{x} sns{x} 1u"); a(f"RSGS{x} sns{x} 0 10Meg")   # the Sag sense, AC-coupled to gate 1
         a(f"RFP1{x} f{x} fw{x} {D['R_FBPOT'] * (1 - fa) + 1}"); a(f"RFP2{x} fw{x} 0 {D['R_FBPOT'] * fa + 1}")
         a(f"CF2{x} fw{x} g6{x} {D['C_FB2']}"); a(f"RL6{x} g6{x} jj{x} {D['R_FB2LEAK']}")
         a(f"J5{x} pa{x} g5{x} st{x} J201"); a(f"J6{x} pb{x} g6{x} st{x} J201"); a(f"RDA{x} vj pa{x} {D['PI_RDA']}"); a(f"RDB{x} vj pb{x} {D['PI_RDB']}")
@@ -111,7 +107,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         # class AB power amp (behavioural): GV x (V(ea) - V(eb)) through 80 kHz, RO out, clamped 2.5 V inside each rail
         a(f"BDIF{x} dif{x} 0 V={D['GV']}*(V(ea{x})-V(eb{x}))"); a(f"RLP{x} dif{x} lp{x} 1k"); a(f"CLP{x} lp{x} 0 {1 / (2 * math.pi * D['AMP_BW'] * 1e3)}")
         a(f"ESRC{x} src{x} 0 lp{x} 0 1"); a(f"RO{x} src{x} spk{x} {D['RO']}")
-        a(f"BHI{x} hi{x} 0 V=V(bp)-{D['AMP_DROP']}"); a(f"BLO{x} lo{x} 0 V=-(V(bn)-{D['AMP_DROP']})")
+        a(f"BHI{x} hi{x} 0 V=V({rp})-{D['AMP_DROP']}"); a(f"BLO{x} lo{x} 0 V=-(V({rn})-{D['AMP_DROP']})")
         a(f"DHI{x} spk{x} hi{x} DCLAMP"); a(f"DLO{x} lo{x} spk{x} DCLAMP")
         # speaker (current sensed)
         a(f"VSENSE{x} spk{x} sp{x} 0"); a(f"RSE{x} sp{x} n1{x} {D['SPK_RE']}"); a(f"LSE{x} n1{x} n2{x} {D['SPK_LE']}")

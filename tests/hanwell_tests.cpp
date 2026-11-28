@@ -302,24 +302,21 @@ int main(int argc, char** argv) {
                 check(worst < 16, (std::string("a ") + knob + " move costs less than 16 samples of processing").c_str(), "%.2f samples (limit %.0f)", worst, 16);
             }
         }
-        // Sag: at 0 the rails stay put under a hard chord; at 10 they idle higher, droop on the attack and settle back to Sag 0's
-        // while the note holds (the JFET rail, which follows the power amp's rail)
+        // Sag: at 0 the supply is the plain reservoir; at 10 the power amp's rails droop fast under a hard chord, stay down while
+        // it is played, and recover once the playing stops
         {
-            double stiffAt2 = 0;
-            std::vector<float> chord((size_t)(2.5 * FS), 0.f);
-            { const auto a = plucks(2.5, 0.6); for (size_t i = 0; i < chord.size(); ++i) chord[i] = a[i]; }
+            std::vector<float> chord((size_t)(3.0 * FS), 0.f);
+            { const auto a = plucks(2.0, 0.6); for (size_t i = 0; i < a.size(); ++i) chord[i] = a[i]; }
             for (double sag : {0.0, 10.0}) {
-                Engine e2; e2.setParams(P({{"gain", 6}, {"master", 8}, {"sag", sag}, {"feedback", 3}})); e2.prepare(FS);
-                const double rest = e2.Vj; double lowest = rest, at2 = 0, at15ms = 0, at100ms = 0;
-                for (size_t i = 0; i < chord.size(); ++i) { double l, r; e2.tick(chord[i], l, r); lowest = std::min(lowest, e2.Vj);
-                    if (i == (size_t)(0.015 * FS)) at15ms = e2.Vj; if (i == (size_t)(0.1 * FS)) at100ms = e2.Vj; if (i == (size_t)(1.5 * FS)) at2 = e2.Vj; }
-                // (at 0 it still follows the power amp's own supply, which gives about 1 V under a hard chord)
-                if (sag == 0) { stiffAt2 = at2; check(rest - lowest < 1.5, "Sag 0: the JFET rail stays within 1.5 V under a hard chord", "%.2f V (limit %.1f)", rest - lowest, 1.5); }
+                Engine e2; e2.setParams(P({{"gain", 4}, {"master", 8}, {"sag", sag}, {"feedback", 3}})); e2.prepare(FS);
+                const double rest = e2.Bop; double lowest = rest, at20ms = 0, after = 0;
+                for (size_t i = 0; i < chord.size(); ++i) { double l, r; e2.tick(chord[i], l, r); lowest = std::min(lowest, e2.Bop);
+                    if (i == (size_t)(0.02 * FS)) at20ms = e2.Bop; if (i == chord.size() - 1) after = e2.Bop; }
+                if (sag == 0) check(rest - lowest < 1.5, "Sag 0: the rail is the plain reservoir (under 1.5 V of droop)", "%.2f V (limit %.1f)", rest - lowest, 1.5);
                 else {
-                    check(rest - lowest > 8, "Sag 10: the JFET rail droops more than 8 V on a hard chord", "%.1f V (limit %.0f)", rest - lowest, 8);
-                    check(rest - at15ms < (rest - lowest) / 3, "Sag 10: the pick passes first (under a third of the droop by 15 ms)", "%.1f V (limit %.1f)", rest - at15ms, (rest - lowest) / 3);
-                    check(rest - at100ms > 0.5 * (rest - lowest), "Sag 10: a fast droop (over half of it by 100 ms)", "%.1f V (limit %.1f)", rest - at100ms, 0.5 * (rest - lowest));
-                    check(std::abs(at2 - stiffAt2) < 1.5, "Sag 10: the rail settles within 1.5 V of Sag 0's while the chord holds (1.5 s)", "%.2f V (limit %.1f)", at2 - stiffAt2, 1.5);
+                    check(rest - lowest > 3 && rest - lowest <= hwc::SAG_DMAX + 1.5, "Sag 10: the rail droops 3 V or more under a hard chord", "%.1f V (limit %.0f)", rest - lowest, 3);
+                    check(rest - at20ms > 0.5 * (rest - lowest), "Sag 10: the droop comes within 20 ms (over half of it)", "%.1f V (limit %.1f)", rest - at20ms, 0.5 * (rest - lowest));
+                    check(rest - after < 0.5, "Sag 10: the rail is back within 0.5 V of rest 1 s after the playing stops", "%.2f V (limit %.1f)", rest - after, 0.5);
                 }
             }
         }
