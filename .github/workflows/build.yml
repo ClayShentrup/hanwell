@@ -50,6 +50,9 @@ jobs:
           tools/build_web.sh --check
           ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav
           node tools/web_parity.mjs --cli build/hanwell_cli --wasm docs/play/hanwell.wasm --in parity_in.wav
+      - name: Browser player's audio thread (knob changes reach the engine within 100 ms, even on a busy device)
+        if: runner.os == 'macOS'
+        run: node tools/worklet_test.mjs --wasm docs/play/hanwell.wasm
       - uses: mymindstorm/setup-emsdk@v14
         if: runner.os == 'macOS'
         with:

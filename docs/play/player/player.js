@@ -1,7 +1,12 @@
 // The browser amp player: the amp's panel (knobs, switches, help line), a built-in recording or the live input as the
 // source, and the engine running in an AudioWorklet (worklet.js). Shared by every amp: everything amp-specific comes in
-// the `amp` object (see docs/play/amp.js). Also exposes window.ampPlayer for tests (offline renders, the analysis tap,
-// a main-thread benchmark).
+// the `amp` object (see docs/play/amp.js). It mounts into any element of any page (its styles are scoped to
+// .amp-player); options:
+//   base        where amp.wasm and recordings/ live, relative to the page (default '.')
+//   recordings  the recordings list, relative to base (default 'recordings/recordings.json')
+//   lazy        true: fetch the engine and the audio only on warm() or the first Play (the page itself stays light)
+//   anchor      the section's id: the knob settings are kept in the address as #anchor&key=value&...
+// Also exposes window.ampPlayer for tests (offline renders, the analysis tap, a main-thread benchmark).
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createKnob, createToggle, snap, fmt } from './knob.js';
 import { loadAmp } from './wasm-amp.js';
@@ -23,7 +28,8 @@ export async function mountPlayer(root, amp, opts = {}) {
   const base = new URL(opts.base || '.', location.href);
   const recList = new URL(opts.recordings || 'recordings/recordings.json', base);
   const P = amp.params, byKey = Object.fromEntries(P.map((p, i) => [p.key, i]));
-  const de = document.documentElement.style;
+  root.classList.add('amp-player');
+  const de = root.style;
   for (const [k, v] of Object.entries(amp.colours || {})) de.setProperty(`--${k}`, v);
   if (amp.fonts && amp.fonts.display) de.setProperty('--display', `'${amp.fonts.display}'`);
 
@@ -38,7 +44,13 @@ export async function mountPlayer(root, amp, opts = {}) {
   fromHash();
   const S = { source: 'recording', rec: null, recIndex: 0, playing: false, loop: true, pos: 0, bypass: false, volume: 0, trim: 0, channel: 0,
               stream: null, deviceId: '', channels: 0, liveVolts: (amp.input && amp.input.volts) || 1.6 };
-  const A = { ctx: null, node: null, hint: '', ready: false, readyMs: 0, mic: null, load: 0, pending: null };
+  const A = { ctx: null, node: null, hint: '', ready: false, readyMs: 0, mic: null, load: 0, pending: null, engine: false };
+  // buffered playback (recordings, on devices too slow for real time): the engine in a worker (render-worker.js), ahead
+  // of the playhead. Mode: 'auto' (real time, unless this device measured too slow: remembered), 'realtime', 'buffered'
+  const store = { get: k => { try { return localStorage.getItem(`${amp.name}.${k}`); } catch { return null; } },
+                  set: (k, v) => { try { localStorage.setItem(`${amp.name}.${k}`, v); } catch {} } };
+  const B = { modeN: 0, worker: null, ready: null, rate: 0, active: false, speed: 0, ahead: 0, waiting: false, mode: store.get('playback') || 'auto', slow: store.get('slow') === '1', timer: 0, last: 0, hot: 0 };
+  const wantBuffered = () => S.source === 'recording' && (B.mode === 'buffered' || (B.mode === 'auto' && B.slow));
   const decoded = new Map();   // recording index -> { rate, data }
 
   // ---- page
@@ -48,11 +60,12 @@ export async function mountPlayer(root, amp, opts = {}) {
   const send = (id, v) => { if (A.node) A.node.port.postMessage({ type: 'param', id, value: v }); };
   let hashTimer = 0;
   const change = (id, v) => {
-    values[id] = v; send(id, v);
+    values[id] = v; send(id, v); if (B.active) workerValues();
     clearTimeout(hashTimer);
     hashTimer = setTimeout(() => {
       const q = P.map((p, i) => (p.kind !== 'input' && values[i] !== p.def ? `${p.key}=${values[i]}` : null)).filter(Boolean).join('&');
-      history.replaceState(null, '', q ? `#${q}` : location.pathname + location.search);
+      const hash = [opts.anchor, q].filter(Boolean).join('&');
+      history.replaceState(null, '', hash ? `#${hash}` : location.pathname + location.search);
     }, 250);
   };
   const ctl = (p, i) => {
@@ -81,7 +94,7 @@ export async function mountPlayer(root, amp, opts = {}) {
   const panel = h('section', { class: 'panel', 'aria-label': `${amp.name} controls` },
     h('div', { class: 'phead' }, jewel, h('div', { class: 'mark' }, h('div', { class: 'word', text: amp.name }), h('div', { class: 'tag', text: amp.tagline || '' })), switches),
     rows, h('div', { class: 'pfoot' }, help, h('span', { class: 'cap', text: amp.footer || '' })));
-  panel.style.backgroundImage = `url(${grain(1120, 520)})`;
+  panel.style.backgroundImage = `url(${grain(1120, 520, root)})`;
 
   // source card
   const recSel = h('select', { 'aria-label': 'Input: a recording or your guitar' });
@@ -91,8 +104,11 @@ export async function mountPlayer(root, amp, opts = {}) {
   const loopBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'true', text: 'Loop' });
   const seek = h('input', { type: 'range', min: '0', max: '1', step: '0.01', value: '0', 'aria-label': 'Position' });
   const timeTxt = h('span', { class: 'time', text: '0:00.0' });
+  // buffered mode: what has been rendered ahead of the playhead, under the seek bar (as a video shows what it has loaded)
+  const bufBar = h('div', { class: 'bufbar hide', title: 'Rendered ahead' }, h('i'), h('i'));
+  const loadBar = h('div', { class: 'loadbar hide', role: 'progressbar', 'aria-label': 'Loading' }, h('i'));
   const recPane = h('div', {},
-    h('div', { class: 'line' }, playBtn, restartBtn, loopBtn), h('div', { class: 'line' }, seek, timeTxt));
+    h('div', { class: 'line' }, playBtn, restartBtn, loopBtn), loadBar, h('div', { class: 'line' }, seek, timeTxt), bufBar);
 
   const liveBtn = h('button', { class: 'btn main', type: 'button', text: 'Allow the audio input' });
   const stopBtn = h('button', { class: 'btn hide', type: 'button', text: 'Stop input' });
@@ -101,7 +117,9 @@ export async function mountPlayer(root, amp, opts = {}) {
   const trim = h('input', { type: 'range', min: '-24', max: '24', step: '0.5', value: '0', 'aria-label': 'Input trim (dB)' });
   const trimTxt = h('span', { class: 'readout', text: '0.0 dB' });
   const latTxt = h('p', { class: 'note' });
+  const liveWarn = h('p', { class: 'warn hide', role: 'alert', text: "This device can't run the amp in real time. Try a faster computer or a desktop browser." });
   const livePane = h('div', { class: 'hide' },
+    liveWarn,
     h('div', { class: 'line' }, liveBtn, stopBtn),
     h('div', { class: 'line' }, h('label', { text: 'Device' }), devSel),
     h('div', { class: 'line' }, h('label', { text: 'Channel' }), chSel),
@@ -116,6 +134,9 @@ export async function mountPlayer(root, amp, opts = {}) {
   // monitor card
   const presetSel = h('select', { 'aria-label': 'Preset' }, h('option', { value: '', text: 'Presets…' }),
     ...(amp.presets || []).map((pr, i) => h('option', { value: String(i), text: pr.name })));
+  const modeSel = h('select', { 'aria-label': 'Playback mode' },
+    h('option', { value: 'auto', text: 'Auto' }), h('option', { value: 'realtime', text: 'Real time' }), h('option', { value: 'buffered', text: 'Buffered' }));
+  const modeTxt = h('p', { class: 'stats mode' });
   const bypassBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', text: 'Bypass' });
   const vol = h('input', { type: 'range', min: '-40', max: '6', step: '0.5', value: '0', 'aria-label': 'Volume (dB)' });
   const volTxt = h('span', { class: 'readout', text: '0.0 dB' });
@@ -124,20 +145,44 @@ export async function mountPlayer(root, amp, opts = {}) {
   const inTxt = h('span', { class: 'readout', text: '–' }), outTxt = h('span', { class: 'readout', text: '–' });
   const status = h('p', { class: 'status', role: 'status', text: 'Press Play to start: the first time, the circuit takes a moment to warm up (its tables are built in your browser).' });
   const statsTxt = h('p', { class: 'stats' });
+  const loadWarn = h('p', { class: 'status err hide', role: 'alert' });
   const monCard = h('section', { class: 'card', 'aria-label': 'Monitor' }, h('h2', { text: 'Monitor' }),
     h('div', { class: 'line' }, bypassBtn, presetSel),
+    h('div', { class: 'line' }, h('label', { text: 'Playback' }), modeSel), modeTxt,
     h('div', { class: 'line' }, h('label', { text: 'Volume' }), vol, volTxt),
     h('div', { class: 'line' }, h('label', { text: 'Input' }), inMeter, inTxt),
     h('div', { class: 'line' }, h('label', { text: 'Output' }), outMeter, outTxt),
-    status, statsTxt);
+    status, statsTxt, loadWarn);
 
   root.append(panel, h('div', { class: 'deck' }, srcCard, monCard));
 
-  // ---- loading: the engine and the recording list start downloading at once
-  const wasmBytes = fetch(new URL(amp.wasm, base)).then(r => { if (!r.ok) throw new Error(`${amp.wasm}: HTTP ${r.status}`); return r.arrayBuffer(); });
+  // ---- loading: the recording list at once; the engine and the first recording at once too, or with opts.lazy on
+  // warm() (the page calls it when the player scrolls into view) or the first Play
+  // downloads report their progress (bytes so far / expected) to the loading state on the Play button
+  const got = new Map();
+  async function download(url) {
+    const r = await fetch(url); if (!r.ok) throw new Error(`${url.split('/').pop()}: HTTP ${r.status}`);
+    const total = +r.headers.get('content-length') || 0;
+    if (!r.body || !r.body.getReader) { const b = await r.arrayBuffer(); got.set(url, [b.byteLength, b.byteLength]); busyTick(); return b; }
+    const rd = r.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; got.set(url, [n, Math.max(total, n)]); busyTick(); }
+    const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+    got.set(url, [n, n]); busyTick(); return out.buffer;
+  }
+  const wasmUrl = new URL(amp.wasm, base).href;
+  let wasmP = null;
+  const engineBytes = () => wasmP || (wasmP = download(wasmUrl));
+  // warm(): the engine and the chosen recording download, and the recording decodes at the usual 48 kHz, so Play is
+  // quick (not with the browser's data saver on: then only on Play)
+  let warmed = false;
+  const warm = () => {
+    if (warmed || (navigator.connection && navigator.connection.saveData)) return; warmed = true;
+    engineBytes().catch(() => {});
+    if (recs[S.recIndex]) decode(S.recIndex, 48000).catch(() => {});
+  };
   let recs = [];
   const recBytes = new Map();
-  const fetchBytes = url => { if (!recBytes.has(url)) recBytes.set(url, fetch(url).then(r => { if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.arrayBuffer(); })); return recBytes.get(url); };
+  const fetchBytes = url => { if (!recBytes.has(url)) recBytes.set(url, download(url)); return recBytes.get(url); };
   try {
     recs = (await (await fetch(recList)).json()).recordings || [];
   } catch (e) { setStatus(`Could not load the recordings list: ${e.message}`, true); }
@@ -150,13 +195,19 @@ export async function mountPlayer(root, amp, opts = {}) {
     if (r) { seek.max = String(r.seconds || 1); timeTxt.textContent = `${clock(S.pos)} / ${clock(r.seconds || 0)}`; }
   };
   showRec();
-  if (recs[0]) fetchBytes(new URL(recs[0].file, recList).href).catch(() => {});
+  if (!opts.lazy) warm();
 
   function setStatus(t, err) { status.textContent = t; status.classList.toggle('err', !!err); }
 
   // decode a recording at a sample rate, trying its fallbacks (another container for the same Opus stream) when the
   // browser refuses a file or decodes it to the wrong length (WebKit has had Ogg Opus quirks)
-  async function decode(i, rate, ctx) {
+  const decoding = new Map();   // one decode per recording and rate, however many callers wait for it
+  function decode(i, rate, ctx) {
+    const key = `${i}@${rate}`;
+    if (!decoding.has(key)) decoding.set(key, decodeOnce(i, rate, ctx).catch(e => { decoding.delete(key); throw e; }));
+    return decoding.get(key);
+  }
+  async function decodeOnce(i, rate, ctx) {
     const key = `${i}@${rate}`;
     if (!recs[i]) throw new Error(`no recording ${i}`);
     if (decoded.has(key)) return decoded.get(key);
@@ -182,17 +233,18 @@ export async function mountPlayer(root, amp, opts = {}) {
 
   // ---- audio: one context; low latency for the live input, a roomier buffer for recordings (some knob moves rebuild
   // a table, and the larger buffer absorbs that without a glitch)
-  async function ensureAudio(hint) {
-    if (A.ctx && (A.hint === hint || (A.hint === 'interactive' && hint === 'playback'))) { if (A.ctx.state !== 'running') await A.ctx.resume(); return; }
-    if (A.ctx) { try { A.ctx.close(); } catch {} A.ctx = null; A.node = null; A.ready = false; A.mic = null; }
+  async function ensureAudio(hint, engine = true) {
+    if (A.ctx && (A.hint === hint || (A.hint === 'interactive' && hint === 'playback')) && (A.engine || !engine)) { if (A.ctx.state !== 'running') await A.ctx.resume(); return; }
+    closeAudio();
     const ctx = new AudioContext({ latencyHint: hint });
     const resumed = ctx.resume();   // inside the click, for browsers that want the gesture
-    A.ctx = ctx; A.hint = hint; A.ready = false;
-    setStatus('Warming up the circuit: building its tables…');
+    A.ctx = ctx; A.hint = hint; A.ready = false; A.engine = engine;
+    if (engine) setStatus('Warming up the circuit: building its tables…');
     await ctx.audioWorklet.addModule(WORKLET);
+    A.engineReady = new Promise((res, rej) => { A.onReady = res; A.onFail = rej; });
     const node = new AudioWorkletNode(ctx, 'amp-player', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCountMode: 'max',
-      processorOptions: { wasm: await wasmBytes, values: values.slice(), source: S.source, loop: S.loop, bypass: S.bypass },
+      processorOptions: { wasm: engine ? await engineBytes() : null, values: values.slice(), source: S.source, loop: S.loop, bypass: S.bypass },
     });
     node.port.onmessage = e => onWorklet(e.data);
     node.connect(ctx.destination);
@@ -204,6 +256,66 @@ export async function mountPlayer(root, amp, opts = {}) {
     await resumed;
     if (S.stream) connectMic();
     showLatency();
+  }
+  function closeAudio() {
+    if (A.ctx) { try { A.ctx.close(); } catch {} }
+    A.ctx = null; A.node = null; A.ready = false; A.mic = null; A.engine = false; A.recLoaded = -1; B.active = false;
+  }
+  // ---- the worker (buffered mode)
+  async function ensureWorker() {
+    const rate = A.ctx.sampleRate;
+    if (B.worker && B.rate === rate) return B.ready;
+    if (B.worker) B.worker.terminate();
+    B.rate = rate; B.worker = new Worker(new URL('./render-worker.js', import.meta.url), { type: 'module' });
+    B.ready = new Promise((res, rej) => {
+      B.worker.onmessage = e => { const m = e.data;
+        if (m.type === 'ready') res(m); else if (m.type === 'speed') B.speed = m.speed;
+        else if (m.type === 'error') { rej(new Error(m.message)); setStatus(`Buffered playback failed: ${m.message}`, true); } };
+      B.worker.onerror = e => rej(new Error(e.message || 'the worker failed to start'));
+    });
+    engineBytes().then(w => B.worker.postMessage({ type: 'init', wasm: w, rate }));
+    return B.ready;
+  }
+  const workerVals = () => { const v = values.slice(); v[byKey.involts] = recVolts(); return v; };
+  function workerValues() {   // knob moves, at most every 100 ms (the worker goes back to the playhead each time)
+    const go = () => { B.timer = 0; B.last = performance.now(); if (B.active) B.worker.postMessage({ type: 'values', values: workerVals() }); };
+    if (B.timer) return;
+    const wait = 100 - (performance.now() - B.last);
+    if (wait <= 0) go(); else B.timer = setTimeout(go, wait);
+  }
+  // start buffered playback of the chosen recording from S.pos (the context, then the recording, then the worker's
+  // engine, then the first 0.75 s rendered)
+  async function playBuffered() {
+    if (B.active && A.node && A.recLoaded === S.recIndex) {   // resume: the buffer is still there
+      if (A.ctx.state !== 'running') await A.ctx.resume();
+      S.playing = true; A.node.port.postMessage({ type: 'transport', playing: true });
+      setBusy('buffer'); await new Promise(res => { B.onPlaying = res; });
+      setBusy(null); playBtn.textContent = 'Pause'; setStatus('Playing (buffered).'); return;
+    }
+    setBusy('download', [wasmUrl, recUrl(S.recIndex)]);
+    await ensureAudio(A.hint || 'playback', false);
+    const [d] = await Promise.all([fetchBytes(recUrl(S.recIndex)).then(() => { setBusy('decode'); return decode(S.recIndex, A.ctx.sampleRate, A.ctx); }), engineBytes()]);
+    setBusy('warm'); setStatus('Buffered playback: warming up the circuit…');
+    await ensureWorker();
+    A.node.port.postMessage({ type: 'recording', data: d.data.slice(0) }); A.recLoaded = S.recIndex; A.recRate = d.rate;
+    if (!B.active) {
+      const ch = new MessageChannel();
+      B.worker.postMessage({ type: 'port', port: ch.port1 }, [ch.port1]);
+      A.node.port.postMessage({ type: 'buffered', port: ch.port2 }, [ch.port2]);
+      B.active = true;
+    }
+    B.worker.postMessage({ type: 'start', values: workerVals(), rec: d.data, loop: S.loop, src: Math.round(S.pos * d.rate) });
+    S.playing = true; A.node.port.postMessage({ type: 'transport', playing: true });
+    setBusy('buffer'); B.waiting = true;
+    await new Promise(res => { B.onPlaying = res; });
+    setBusy(null); playBtn.textContent = 'Pause'; setStatus('Playing (buffered).'); showMode();
+  }
+  // the device measured too slow for real time: remember it and carry on buffered from here
+  async function toBuffered() {
+    B.slow = true; store.set('slow', '1');
+    const was = S.playing; pause(); closeAudio();
+    setStatus('This device can\'t run the amp in real time, so it now renders ahead and plays from a buffer (the sound is the same).');
+    if (was) play();
   }
   const recVolts = () => (recs[S.recIndex] && recs[S.recIndex].involts) || (amp.input && amp.input.volts) || 1.6;
 
@@ -218,9 +330,9 @@ export async function mountPlayer(root, amp, opts = {}) {
 
   function onWorklet(m) {
     if (m.type === 'ready') {
-      A.ready = true; A.readyMs = m.ms;
+      A.ready = true; A.readyMs = m.ms; if (A.onReady) { A.onReady(); A.onReady = null; }
       setStatus(`Ready. The circuit's tables took ${(m.ms / 1000).toFixed(1)} s to build; running at ${(m.sampleRate / 1000).toFixed(1)} kHz.`);
-    } else if (m.type === 'error') setStatus(`The engine failed to start: ${m.message}`, true);
+    } else if (m.type === 'error') { setStatus(`The engine failed to start: ${m.message}`, true); if (A.onFail) A.onFail(new Error(m.message)); }
     else if (m.type === 'meter') meterIn(m);
     else if (m.type === 'pos') { if (A.recRate) S.pos = m.pos / A.recRate; }
     else if (m.type === 'ended') { S.playing = false; S.pos = 0; playBtn.textContent = 'Play'; A.node.port.postMessage({ type: 'transport', pos: 0 }); }
@@ -250,26 +362,100 @@ export async function mountPlayer(root, amp, opts = {}) {
       const r = recs[S.recIndex]; timeTxt.textContent = `${clock(S.pos)} / ${clock(r ? r.seconds : 0)}`;
     }
     A.load = m.load;
-    statsTxt.textContent = `DSP load ${(100 * m.load).toFixed(1)}% of real time · ${(A.ctx.sampleRate / 1000).toFixed(1)} kHz` + latencyShort();
+    // buffered: the rendered-ahead stretch on the seek bar (as a video shows what it has loaded), and the playhead
+    // waiting for the buffer after a start, a seek or a run-dry
+    B.ahead = m.ahead || 0; B.waiting = !!m.waiting;
+    if (B.active && S.source === 'recording') {
+      const dur = (recs[S.recIndex] && recs[S.recIndex].seconds) || 1, a = 100 * S.pos / dur, b = Math.min(200, 100 * (S.pos + B.ahead) / dur);
+      const [i1, i2] = bufBar.children; bufBar.classList.remove('hide');
+      i1.style.left = `${a}%`; i1.style.width = `${Math.min(b, 100) - a}%`;   // to the end, then on from the start (the loop)
+      i2.style.left = '0%'; i2.style.width = `${Math.max(0, b - 100)}%`;
+      if (S.playing && !m.waiting && B.onPlaying) { B.onPlaying(); B.onPlaying = null; }
+      if (S.playing && m.waiting && !busy) { setBusy('buffer'); B.onPlaying = () => { setBusy(null); playBtn.textContent = 'Pause'; }; }
+      if (busy && busy.stage === 'buffer') busyTick();
+    } else bufBar.classList.add('hide');
+    statsTxt.textContent = (B.active && S.source === 'recording'
+      ? `Buffered · rendering at ${(100 * B.speed).toFixed(0)}% of real time · ${B.ahead.toFixed(1)} s ready` + (m.underruns ? ` · ran dry ${m.underruns}×` : '')
+      : `DSP load ${(100 * m.load).toFixed(1)}% of real time`) + ` · ${(A.ctx.sampleRate / 1000).toFixed(1)} kHz` + latencyShort();
+    // the load is measured over each second (a new figure once a second)
+    if (m.load !== A.lastLoad) {
+      A.lastLoad = m.load; A.hot = m.load > 0.85 ? (A.hot || 0) + 1 : 0;
+      const measured = A.ready && S.playing && performance.now() - (B.since || 0) > 1500;   // a whole second of playing
+      // a recording in real time on a device that can't keep up: switch to buffered (auto), once and for good
+      if (measured && S.source === 'recording' && !B.active && B.mode === 'auto' && !busy) {
+        B.hot = m.load > 0.6 ? B.hot + 1 : 0;
+        if (m.load > 0.85 || B.hot >= 2) toBuffered();
+      }
+      // the live input: real time or nothing, so say so when the device can't keep up
+      if (S.source === 'live' && A.ready && S.stream && m.load > 0.85) liveWarn.classList.remove('hide');
+    }
+    const showLoad = A.hot >= 2 && !B.active && S.source === 'recording' && B.mode === 'realtime';
+    loadWarn.classList.toggle('hide', !showLoad);
+    if (showLoad) loadWarn.textContent = `The amp is using ${Math.round(100 * m.load)}% of the time this device gives the audio, so it may crackle. Closing other tabs helps, or set Playback to Buffered.`;
+    if (++B.modeN % 15 === 0) showMode();
   }
+  function showMode() {
+    modeSel.value = B.mode;
+    modeTxt.textContent = S.source === 'live' ? 'Real time: the live input always is.'
+      : B.active || (!A.ctx && wantBuffered()) ? `Buffered: the amp renders ahead of the playhead on another thread; the sound is the same. Knob changes are heard about ${(Math.max(0.12, 1.5 * B.speed * 0.125 + 0.05) + 0.1).toFixed(1)} s later.`
+      : `Real time.${B.mode === 'auto' ? ' If this device can\'t keep up, it switches to buffered playback by itself.' : ''}`;
+  }
+  showMode();
+  modeSel.addEventListener('change', () => {
+    B.mode = modeSel.value; store.set('playback', B.mode);
+    if (B.mode === 'auto') { B.slow = false; store.set('slow', '0'); }   // measure again
+    showMode();
+    if (S.source === 'recording' && A.ctx && B.active !== wantBuffered()) { const was = S.playing; pause(); closeAudio(); if (was) play(); }
+  });
 
   // ---- transport
+  // ---- the loading state, on the Play button and the bar under it: downloads (with their real progress), then
+  // decoding, then the circuit's tables; the button only becomes Pause once the sound is actually going
+  let busy = null;   // { urls, stage }
+  function setBusy(stage, urls) {
+    if (!stage) { busy = null; playBtn.classList.remove('busy'); playBtn.removeAttribute('aria-busy'); loadBar.classList.add('hide'); return; }
+    busy = { stage, urls: urls || (busy && busy.urls) || [] };
+    playBtn.classList.add('busy'); playBtn.setAttribute('aria-busy', 'true'); loadBar.classList.remove('hide'); busyTick();
+  }
+  function busyTick() {
+    if (!busy) return;
+    let n = 0, t = 0; for (const u of busy.urls) { const g = got.get(u); if (g) { n += g[0]; t += g[1]; } else t += 1e6; }
+    const dl = t ? n / t : 1;
+    const buf = Math.min(1, B.ahead / 0.75);
+    const f = busy.stage === 'download' ? 0.6 * dl : busy.stage === 'decode' ? 0.7 : busy.stage === 'warm' ? 0.85 : busy.stage === 'buffer' ? buf : 1;
+    playBtn.textContent = busy.stage === 'download' ? `Loading ${Math.round(100 * dl)}%` : busy.stage === 'decode' ? 'Decoding…'
+      : busy.stage === 'buffer' ? `Buffering ${Math.round(100 * buf)}%` : 'Warming up…';
+    loadBar.firstChild.style.width = `${(100 * f).toFixed(1)}%`;
+    loadBar.classList.toggle('wait', busy.stage === 'decode' || busy.stage === 'warm');
+    loadBar.title = playBtn.textContent;
+  }
+  const recUrl = i => new URL(recs[i].file, recList).href;
   async function play() {
-    if (!recs.length) return;
+    if (!recs.length || busy) return;
+    if (wantBuffered()) { try { await playBuffered(); } catch (e) { setBusy(null); playBtn.textContent = 'Play'; S.playing = false; setStatus(e.message || String(e), true); } return; }
     try {
+      const needRec = A.recLoaded !== S.recIndex || !A.ctx || A.recRate !== A.ctx.sampleRate;
+      setBusy('download', [...(A.ready ? [] : [wasmUrl]), ...(needRec ? [recUrl(S.recIndex)] : [])]);
       await ensureAudio(A.hint || new URLSearchParams(location.search).get('latency') || 'playback');
-      if (A.recLoaded !== S.recIndex || A.recRate !== A.ctx.sampleRate) { setStatus(A.ready ? 'Decoding the recording…' : 'Warming up the circuit and decoding the recording…'); await loadRecording(S.recIndex, S.pos); if (A.ready) setStatus('Playing.'); }
-      S.playing = true; playBtn.textContent = 'Pause';
-      A.node.port.postMessage({ type: 'transport', playing: true, loop: S.loop });
-    } catch (e) { setStatus(e.message || String(e), true); }
+      if (A.recLoaded !== S.recIndex || A.recRate !== A.ctx.sampleRate) {
+        setStatus(A.ready ? 'Decoding the recording…' : 'Warming up the circuit and decoding the recording…');
+        await fetchBytes(recUrl(S.recIndex)); setBusy('decode');
+        await loadRecording(S.recIndex, S.pos);
+      }
+      S.playing = true;
+      A.node.port.postMessage({ type: 'transport', playing: true, loop: S.loop });   // the worklet starts it once the engine is up
+      if (!A.ready) { setBusy('warm'); await A.engineReady; }
+      setBusy(null); playBtn.textContent = 'Pause'; setStatus('Playing.'); B.hot = 0; B.since = performance.now(); showMode();
+    } catch (e) { setBusy(null); playBtn.textContent = S.playing ? 'Pause' : 'Play'; setStatus(e.message || String(e), true); }
   }
   function pause() { S.playing = false; playBtn.textContent = 'Play'; if (A.node) A.node.port.postMessage({ type: 'transport', playing: false }); }
-  playBtn.addEventListener('click', () => (S.playing ? pause() : play()));
-  restartBtn.addEventListener('click', () => { S.pos = 0; seek.value = '0'; if (A.node && A.recRate) A.node.port.postMessage({ type: 'transport', pos: 0 }); if (!S.playing) play(); });
-  loopBtn.addEventListener('click', () => { S.loop = !S.loop; loopBtn.setAttribute('aria-pressed', String(S.loop)); if (A.node) A.node.port.postMessage({ type: 'transport', loop: S.loop }); });
+  playBtn.addEventListener('click', () => (busy ? null : S.playing ? pause() : play()));
+  const jump = src => { if (B.active) B.worker.postMessage({ type: 'seek', src }); else if (A.node && A.recRate) A.node.port.postMessage({ type: 'transport', pos: src }); };
+  restartBtn.addEventListener('click', () => { S.pos = 0; seek.value = '0'; jump(0); if (!S.playing) play(); });
+  loopBtn.addEventListener('click', () => { S.loop = !S.loop; loopBtn.setAttribute('aria-pressed', String(S.loop)); if (A.node) A.node.port.postMessage({ type: 'transport', loop: S.loop }); if (B.active) B.worker.postMessage({ type: 'loop', loop: S.loop }); });
   let seeking = false;
   seek.addEventListener('input', () => { seeking = true; S.pos = +seek.value; const r = recs[S.recIndex]; timeTxt.textContent = `${clock(S.pos)} / ${clock(r ? r.seconds : 0)}`; });
-  seek.addEventListener('change', () => { seeking = false; if (A.node && A.recRate) A.node.port.postMessage({ type: 'transport', pos: Math.round(S.pos * A.recRate) }); });
+  seek.addEventListener('change', () => { seeking = false; if (A.recRate) jump(Math.round(S.pos * A.recRate)); });
   // choosing a recording keeps the knobs and keeps playing if it was; choosing the live input asks for it at once
   let resumeAfterLive = false;
   recSel.addEventListener('change', async () => {
@@ -278,10 +464,24 @@ export async function mountPlayer(root, amp, opts = {}) {
     setSource('recording');
     const keep = back ? resumeAfterLive : S.playing;
     S.recIndex = i; S.pos = 0; seek.value = '0'; showRec();
-    if (A.node) {
+    if (A.node && B.active && wantBuffered()) {
+      try {
+        if (!decoded.has(`${i}@${A.ctx.sampleRate}`)) { setBusy('download', [recUrl(i)]); await fetchBytes(recUrl(i)); setBusy('decode'); }
+        const d = await decode(i, A.ctx.sampleRate, A.ctx); A.recLoaded = i;
+        A.node.port.postMessage({ type: 'recording', data: d.data.slice(0) });
+        B.worker.postMessage({ type: 'values', values: workerVals() });
+        B.worker.postMessage({ type: 'seek', src: 0, rec: d.data });
+        setBusy(null); playBtn.textContent = S.playing ? 'Pause' : 'Play'; setStatus(S.playing ? 'Playing (buffered).' : 'Ready.');
+        if (!S.playing && keep) play();
+      } catch (e) { setBusy(null); playBtn.textContent = 'Play'; setStatus(e.message, true); }
+    } else if (A.node && wantBuffered()) { pause(); closeAudio(); if (keep) play(); }
+    else if (A.node) {
       send(byKey.involts, recVolts());
-      try { setStatus('Decoding the recording…'); S.playing = keep; await loadRecording(S.recIndex); setStatus(keep ? 'Playing.' : 'Ready.'); playBtn.textContent = keep ? 'Pause' : 'Play'; }
-      catch (e) { setStatus(e.message, true); }
+      try {
+        setStatus('Decoding the recording…'); S.playing = keep;
+        if (!decoded.has(`${i}@${A.ctx.sampleRate}`)) { setBusy('download', [recUrl(i)]); await fetchBytes(recUrl(i)); setBusy('decode'); }
+        await loadRecording(S.recIndex); setBusy(null); setStatus(keep ? 'Playing.' : 'Ready.'); playBtn.textContent = keep ? 'Pause' : 'Play';
+      } catch (e) { setBusy(null); playBtn.textContent = 'Play'; setStatus(e.message, true); }
     } else if (keep) play();
   });
 
@@ -300,6 +500,7 @@ export async function mountPlayer(root, amp, opts = {}) {
     try {
       const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 8 }, latency: { ideal: 0 } };
       if (S.deviceId) audio.deviceId = { exact: S.deviceId };
+      if (B.active) closeAudio();   // the live input always runs in real time
       const audioUp = ensureAudio('interactive');   // starts the context inside the gesture, before the permission prompt
       const stream = await navigator.mediaDevices.getUserMedia({ audio });
       if (S.stream) S.stream.getTracks().forEach(t => t.stop());
@@ -322,7 +523,7 @@ export async function mountPlayer(root, amp, opts = {}) {
     A.mic.connect(A.node);
     showLatency();
   }
-  function stopLive() {
+  function stopLive() { liveWarn.classList.add('hide');
     if (S.stream) S.stream.getTracks().forEach(t => t.stop());
     S.stream = null; if (A.mic) try { A.mic.disconnect(); } catch {} A.mic = null;
     liveBtn.classList.remove('hide'); stopBtn.classList.add('hide');
@@ -376,7 +577,7 @@ export async function mountPlayer(root, amp, opts = {}) {
   // ---- for tests: the analysis tap, offline renders through the same worklet, and a main-thread benchmark
   const knobArray = knobs => { const v = P.map(p => p.def); for (const [k, x] of Object.entries(knobs || {})) v[byKey[k]] = x; return v; };
   const api = {
-    amp, get recordings() { return recs; }, get values() { return Object.fromEntries(P.map((p, i) => [p.key, values[i]])); },
+    amp, warm, get recordings() { return recs; }, get node() { return A.node; }, get buffered() { return B.active; }, get values() { return Object.fromEntries(P.map((p, i) => [p.key, values[i]])); },
     get state() { return { ...S, stream: !!S.stream, ready: A.ready, readyMs: A.readyMs, load: A.load, sampleRate: A.ctx && A.ctx.sampleRate, ctxState: A.ctx && A.ctx.state, hint: A.hint }; },
     latency,
     set(key, v) { const i = byKey[key]; v = snap(P[i], v); if (controls[i]) controls[i].set(v); change(i, v); },
@@ -396,7 +597,7 @@ export async function mountPlayer(root, amp, opts = {}) {
       await c.audioWorklet.addModule(WORKLET);
       const vals = knobArray(knobs); if (!('involts' in knobs)) vals[byKey.involts] = (recs[recording] && recs[recording].involts) || P[byKey.involts].def;
       const node = new AudioWorkletNode(c, 'amp-player', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { wasm: await wasmBytes, values: vals, source: 'recording', recording: d.data.slice(Math.round(start * rate), Math.round(start * rate) + N), playing: true, loop: false, bypass } });
+        processorOptions: { wasm: await engineBytes(), values: vals, source: 'recording', recording: d.data.slice(Math.round(start * rate), Math.round(start * rate) + N), playing: true, loop: false, bypass } });
       node.connect(c.destination);
       let readyMs = 0;
       const ready = new Promise((res, rej) => { node.port.onmessage = e => { if (e.data.type === 'ready') { readyMs = e.data.ms; res(); } else if (e.data.type === 'error') rej(new Error(e.data.message)); }; });
@@ -412,7 +613,7 @@ export async function mountPlayer(root, amp, opts = {}) {
     // the engine on the main thread: seconds of processing per second of audio, at these knobs
     async benchmark({ recording = S.recIndex, seconds = 10, knobs = {}, rate = 48000 } = {}) {
       const d = await decode(recording, rate);
-      const eng = await loadAmp(await wasmBytes);
+      const eng = await loadAmp(await engineBytes());
       let t = performance.now(); const a = eng.create(rate); const createMs = performance.now() - t;
       knobArray(knobs).forEach((v, i) => a.setParam(i, v)); a.prepare();
       const N = Math.round(seconds * rate), B = 128, l = new Float32Array(B), r = new Float32Array(B);
@@ -427,11 +628,11 @@ export async function mountPlayer(root, amp, opts = {}) {
 }
 
 // brushed graphite: a matte black ground with fine horizontal grain (the plug-in's, from the same seed)
-function grain(W, H) {
+function grain(W, H, el) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const base = g.createLinearGradient(0, 0, 0, H);
-  const cs = getComputedStyle(document.documentElement);
+  const cs = getComputedStyle(el);
   base.addColorStop(0, cs.getPropertyValue('--graphite').trim() || '#161618'); base.addColorStop(1, cs.getPropertyValue('--black').trim() || '#0a0a0b');
   g.fillStyle = base; g.fillRect(0, 0, W, H);
   let s = 1960; const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);

@@ -3,9 +3,12 @@
 <title>hanwell</title>
 <meta name="description" content="A solid-state guitar amplifier, JFETs and a class AB power amp, simulated from its circuit: one amp, one gain knob from a singing clean to full saturation.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="play/player/player.css">
+<link rel="modulepreload" href="play/amp.js"><link rel="modulepreload" href="play/player/player.js">
 <style>
 :root{--black:#0a0a0b;--graphite:#151517;--rule:#24221f;--champ:#e6d8b8;--brass:#a8885a;--mute:#7b766d;--amber:#ffb347;color-scheme:dark}
 *{box-sizing:border-box}
+html,body{overflow-x:hidden}
 body{margin:0;background:var(--black) linear-gradient(180deg,#151517,#0a0a0b 420px);color:var(--champ);font:16px/1.65 Inter,-apple-system,"Helvetica Neue",Arial,sans-serif}
 main{max-width:940px;margin:0 auto;padding:48px 16px 80px}
 .brand{display:flex;align-items:center;gap:18px}
@@ -28,7 +31,10 @@ li{display:flex;gap:18px;padding:18px 0;border-bottom:1px solid var(--rule)}
 li.g{display:block;padding:26px 0 8px;font:400 10px/1 Michroma,sans-serif;letter-spacing:.24em;color:var(--brass);text-transform:uppercase;border-bottom:1px solid var(--rule)}
 .k2{font-size:14px;color:var(--champ);line-height:1.5}
 audio{display:block;width:100%;margin-top:10px;filter:invert(.92) sepia(.25) hue-rotate(180deg) saturate(.4)}
-label{font-size:13px;color:var(--mute);display:inline-flex;gap:8px;align-items:center;margin-bottom:12px}
+#samples label{font-size:13px;color:var(--mute);display:inline-flex;gap:8px;align-items:center;margin-bottom:12px}
+/* the player is wider than the text column: it takes the window's width, up to the plug-in panel's */
+#player{width:min(1120px,calc(100vw - 32px));margin-left:calc(50% - min(560px,50vw - 16px))}
+#play .lead{max-width:760px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 22px;margin:0}
 dt{font:400 10px/1.9 Michroma,sans-serif;letter-spacing:.16em;color:var(--champ);text-transform:uppercase}
 dd{margin:0;color:#bdb4a0;font-size:15px}
@@ -38,14 +44,15 @@ footer{margin-top:56px;font:400 9px/1.8 Michroma,sans-serif;letter-spacing:.24em
 </style></head><body><main>
 <div class="brand"><span class="jewel" aria-hidden="true"></span><h1>hanwell</h1></div>
 <div class="sub">JFET / CLASS AB / TWO SPEAKERS</div>
-<img src="screenshot.png" alt="The Hanwell plugin: a matte black panel with champagne lettering, ten black knobs with thin lit arcs, and an amber pilot light">
 <p>A guitar amplifier built as a solid-state circuit, JFET gain stages and a class AB power amp, and simulated part by part. One amp with one sound: the gain knob runs continuously from a clean that sings to full saturation, and Clip, Sag, the tone stack, Feedback and Master shape that voice. An echo and a plate sit in its effects loop.</p>
-<div class="btns"><a class="btn main" href="play/">Play it in your browser</a><a class="btn" href="https://github.com/ClayShentrup/hanwell/releases/latest">Download for Mac or Windows</a><a class="btn" href="#samples">Listen</a><a class="btn" href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></div>
+<div class="btns"><a class="btn main" href="#play">Play it in your browser</a><a class="btn" href="https://github.com/ClayShentrup/hanwell/releases/latest">Download for Mac or Windows</a><a class="btn" href="#samples">Listen</a><a class="btn" href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></div>
 <p style="font-size:14px;color:var(--mute)">Mac: Hanwell.pkg. Windows: Hanwell-Setup.exe. VST3, AU, CLAP and a standalone app.</p>
 <p style="font-size:14px;color:var(--mute)">Or with Homebrew on a Mac:<br><code>brew tap clayshentrup/tap</code><br><code>brew trust clayshentrup/tap</code><br><code>brew install --cask hanwell</code><br>The installer package asks for your Mac password, since it puts the plug-ins in the system-wide plug-in folders.</p>
 
 <section id="play"><h2>PLAY IT</h2>
-<p><a href="play/">Play hanwell in your browser</a>. It is the same engine as the plug-in, compiled to WebAssembly, so every knob does exactly what it does in the plug-in; the test suite holds the browser build to the native one sample for sample. Turn the knobs over a dry guitar recording, or plug your own guitar into an audio interface and play through it (headphones, please).</p>
+<p class="lead">This is the amp itself, not a recording of it: the same circuit simulation as the plug-in, compiled to WebAssembly and running in your browser, so every knob does exactly what it does in the plug-in (the test suite holds the two to each other sample for sample). Pick a dry guitar recording and press Play, or choose your own guitar through an audio interface (headphones, please). Drag a knob up or right to turn it up, double-click it to reset; it works from the keyboard too. The settings stay in the address, so a sound can be shared as a link.</p>
+<div id="player"></div>
+<noscript><p>The player needs JavaScript and a browser with Web Audio and WebAssembly. The samples below play anywhere.</p></noscript>
 </section>
 
 <section id="samples"><h2>SAMPLES</h2>
@@ -102,7 +109,21 @@ footer{margin-top:56px;font:400 9px/1.8 Michroma,sans-serif;letter-spacing:.24em
 <p class="small">Marshall, JCM800 and Silver Jubilee are trademarks of their owner, named only to describe where the Clip idea comes from. Hanwell is not affiliated with Marshall.</p>
 <footer>LONDON</footer>
 </main>
+<script type="module">
+// the player (docs/play/player, shared by every amp; this amp's knobs, presets and look in docs/play/amp.js). The engine
+// and the recordings download only when the player scrolls into view (after the page has loaded) or on the first Play.
+import { amp } from './play/amp.js';
+import { mountPlayer } from './play/player/player.js';
+const el = document.getElementById('player');
+mountPlayer(el, amp, { base: 'play/', lazy: true, anchor: 'play' }).then(p => {
+  if (/^#play&/.test(location.hash)) document.getElementById('play').scrollIntoView();   // a shared sound: #play&gain=6&...
+  const watch = () => { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { p.warm(); io.disconnect(); } }, { threshold: 0.2 }); io.observe(el); };
+  if (document.readyState === 'complete') watch(); else addEventListener('load', watch, { once: true });
+}).catch(e => { const m = document.createElement('p'); m.textContent = 'The player could not start: ' + (e && e.message || e); el.append(m); });
+</script>
 <script>
+// one sound at a time: a sample pauses the others and the player
+document.addEventListener('play', e => { if (window.ampPlayer && window.ampPlayer.state.playing) window.ampPlayer.pause(); }, true);
 document.addEventListener('play', e => { document.querySelectorAll('audio').forEach(a => { if (a !== e.target) a.pause(); }); }, true);
 document.addEventListener('ended', e => { const all = [...document.querySelectorAll('audio')]; const i = all.indexOf(e.target); if (i >= 0 && i + 1 < all.length && document.getElementById('cont').checked) all[i + 1].play(); }, true);
 </script>
