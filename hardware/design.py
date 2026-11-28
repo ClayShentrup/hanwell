@@ -63,6 +63,14 @@ D.update(K_STACK=K_S, R_SSRC=78.0, C_TT=4.7e-9, R_TREB=25e3, R_SLOPE=3.3e3, C_TB
          C_PIIN=220e-9, R_PILEAK=100e3, C_PIADD=330e-12)
 g_pi = PI["a"] * V2A["b"]
 D.update(R_PIIN=0.0)
+# effects loop, switched in by a relay when Echo or Reverb is up. Send: the Master's wiper -> 220n -> a JFET-input op-amp
+# buffer biased through 137k (about 10p at its input), the load the phase inverter's input puts on the Master at low
+# frequencies (its 100k leak, bootstrapped by the tail junction, looks like 138k), and no DC reaches the converters. The
+# gate's own 368p (330p plus the junction's 38p) is left to the return side, so the loop adds no second treble pole. Returns: each of the DSP's two outputs drives its own
+# power section from a non-inverting op-amp stage (gain 1 + 15.8k/100k, +/-13.5 V) through 22k -> 220n -> that phase
+# inverter's gate 1. The 22k is about the Master's own output resistance, so the gate's junction conducts (and blocks)
+# against the return as it does against the Master with the loop out; the stage's gain makes up the 22k / 138k divider.
+D.update(R_SEND=137e3, C_SEND=10e-12, R_RET=22e3, R_RETF=15.8e3, R_RETG=100e3)
 # phase inverter: J201 pair, same topology as the valve original (self-biased tail)
 D.update(PI_RDA=PI["rda"], PI_RDB=PI["rdb"], PI_RB=PI["rb"], PI_RT=PI["rt"], PI_VDD=PI.get("vdd", 33.0), C_MILLER=10e-12)
 # PI -> power-character stage: coupling cap + series resistor + 220k leak to a +0.75 V bias, ratio a_pwr * b_PI

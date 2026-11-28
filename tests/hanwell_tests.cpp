@@ -13,6 +13,7 @@
 #include <array>
 #include <tuple>
 #include <initializer_list>
+#include <chrono>
 #define private public   // the tests reach into the solvers; headers above are already included
 #include "../source/dsp/Hanwell.h"
 #undef private
@@ -183,13 +184,26 @@ int main(int argc, char** argv) {
         check(jw < 1e-9, "J201 gate junction behind a source: KVL error", "%.2g V (limit %.0g)", jw, 1e-9);
         // the gate-clamp tables against their exact solve, and the source tables against the device equations
         Engine e; e.prepare(FS); e.setParams(P({{"gain", 7}}));
-        double ce = 0;
-        for (double v = e.cold.vgOn; v < 25; v += 0.0173) ce = std::max(ce, std::abs(e.cold.gate(v, 0, hwc::PRE_VDD) - e.cold.gateExact(v, e.cold.clampR, hwc::PRE_VDD)));
+        const CSStage& cold = stages().cold;
+        double ce = 0;   // the cold clipper's clamp is tabulated over its source resistance too: check it between the rows
+        for (double r : {97.7, 433.0, 1500.0, 4321.0, 8074.0, 12876.0})
+            for (double v = cold.vgOn; v < hwc::BUF_SWING; v += 0.0173) ce = std::max(ce, std::abs(cold.gateU(v, std::log(r)) - cold.gateExact(v, r, hwc::PRE_VDD)));
         for (double v = e.v2a.vgOn; v < 25; v += 0.0173) ce = std::max(ce, std::abs(e.v2a.gate(v, 0, hwc::PRE_VDD) - e.v2a.gateExact(v, e.v2a.clampR, hwc::PRE_VDD)));
-        check(ce < 3e-3, "gate clamps (tables) against their exact solve", "%.2g V (limit %.0g)", ce, 3e-3);
+        check(ce < 1e-3, "gate clamps (tables) against their exact solve", "%.2g V (limit %.0g)", ce, 1e-3);
+        int unbracketed = 0;   // the exact solve itself brackets its root to 1e-10 V (it once stalled 60 mV from the root)
+        for (double r : {97.7, 1500.0, 12876.0}) for (double v = cold.vgOn + 1e-3; v < hwc::BUF_SWING; v += 0.0037) {
+            auto f = [&](double g) { return (v - g) / r - J201::IS * std::expm1((g - cold.ts(g, hwc::PRE_VDD)) / J201::VT); };
+            const double g = cold.gateExact(v, r, hwc::PRE_VDD); unbracketed += !(f(g - 1e-10) >= 0 && f(g + 1e-10) <= 0); }
+        check(unbracketed == 0, "gate clamp exact solve: root bracketed to 1e-10 V", "%.0f points off (limit %.0f)", unbracketed, 0);
         double te = 0;
-        for (double g = -2.9; g < 2.9; g += 0.0131) { double d, s_, dt, st; e.cold.solve(g, hwc::PRE_VDD, d, s_); e.cold.at(g, hwc::PRE_VDD, dt, st); te = std::max(te, std::max(std::abs(d - dt), std::abs(s_ - st))); }
-        check(te < 2e-3, "cold clipper table against the J201 equations", "%.2g V (limit %.0g)", te, 2e-3);
+        for (double g = -2.9; g < 13.4; g += 0.0131) { double d, s_, dt, st; cold.solve(g, hwc::PRE_VDD, d, s_); cold.at(g, hwc::PRE_VDD, dt, st); te = std::max(te, std::max(std::abs(d - dt), std::abs(s_ - st))); }
+        check(te < 2e-3, "cold clipper table against the J201 equations (gate to 13.4 V)", "%.2g V (limit %.0g)", te, 2e-3);
+        double cle = 0;   // Clip in closed form against a bracketed Newton solve of the full sidechain equation
+        for (double clip : {0.5, 3.0, 6.0, 10.0}) for (double fs : {44100.0, 96000.0}) {
+            Engine c; c.prepare(fs); c.setParams(P({{"jubilee", clip}})); const double z = c.jy.Z[0][0];
+            for (double v0 = -15; v0 <= 15; v0 += 0.00137) cle = std::max(cle, std::abs(z * c.clipCurrent(v0) - (v0 - c.clipSolve(v0, z))));
+        }
+        check(cle < 1e-9, "Clip sidechain (closed form) against its Newton solve", "%.2g V (limit %.0g)", cle, 1e-9);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };
@@ -234,6 +248,35 @@ int main(int argc, char** argv) {
             if (i > 24000 && i < 48000) normal = std::max(normal, st); if (i >= 48123 && i < 48200) atMove = std::max(atMove, st);
         }
         check(atMove / normal < 2.5, "a knob nudge mid-note does not click", "%.2fx a normal step (limit %.1f)", atMove / normal, 2.5);
+        {   // the same for Clip, at a gain where its strings conduct
+            Engine c; c.prepare(FS); Params q = P({{"gain", 8}, {"jubilee", 5}}); c.setParams(q);
+            double pv = 0, nm = 0, at = 0;
+            for (int i = 0; i < 96000; ++i) {
+                if (i == 48123) { q.jubilee = 5.3; c.setParams(q); }
+                double l, r; c.tick(0.3 * std::sin(2 * kPi * 110 * i / FS), l, r); const double st = std::abs(l - pv); pv = l;
+                if (i > 24000 && i < 48000) nm = std::max(nm, st); if (i >= 48123 && i < 48200) at = std::max(at, st);
+            }
+            check(at / nm < 2.5, "a Clip nudge mid-note does not click", "%.2fx a normal step (limit %.1f)", at / nm, 2.5);
+        }
+        // knob moves do no heavy work on the audio thread: a Clip or Gain change costs less than processing 16 samples
+        // (both measured here, so the bound scales with the machine and the sanitizers)
+        {
+            Engine c; c.prepare(FS); Params q = P({{"gain", 6}, {"jubilee", 5}}); c.setParams(q);
+            std::vector<float> in(4096, 0.1f), oL(4096), oR(4096);
+            auto now = [] { return std::chrono::steady_clock::now(); };
+            auto t0 = now(); for (int k = 0; k < 8; ++k) c.process(in.data(), oL.data(), oR.data(), 4096);
+            const double perSample = std::chrono::duration<double>(now() - t0).count() / (8 * 4096);
+            for (const char* knob : {"Clip", "Gain"}) {
+                std::vector<double> cost;
+                for (int k = 0; k < 101; ++k) {
+                    if (knob[0] == 'C') q.jubilee = 0.1 * k; else q.gain = 0.1 * k;
+                    auto t = now(); c.setParams(q); cost.push_back(std::chrono::duration<double>(now() - t).count());
+                }
+                std::sort(cost.begin(), cost.end());
+                const double worst = cost[cost.size() - 3] / perSample;   // all but the two slowest (a preemption is not the engine's)
+                check(worst < 16, (std::string("a ") + knob + " move costs less than 16 samples of processing").c_str(), "%.2f samples (limit %.0f)", worst, 16);
+            }
+        }
         // the amp never oscillates by itself and never blows up
         std::vector<float> burst = plucks(1.0, 4.0); burst.resize((size_t)(4 * FS), 0.f);
         for (auto& [name, pp] : std::vector<std::pair<const char*, Params>>{{"all on 10", ALL10}, {"all on 0", P({{"gain", 0}, {"master", 0}, {"bass", 0}, {"middle", 0}, {"treble", 0}, {"presence", 0}, {"feedback", 0}, {"sag", 0}})}}) {
@@ -242,6 +285,39 @@ int main(int argc, char** argv) {
             check(finite && peak < 20, (std::string(name) + ": 8x-hot input, output stays finite and bounded").c_str(), "peak %.2f (limit %.0f)", finite ? peak : 1e9, 20);
             const double tail = rms(o.L, (size_t)(3.5 * FS), o.L.size());
             check(tail < 1e-5, (std::string(name) + ": silent 2.5 s after the playing stops").c_str(), "rms %.2g (limit %.0g)", tail, 1e-5);
+        }
+    }
+
+    std::printf("the effects loop\n");
+    {
+        // hard playing for 3 s: a pluck burst every 0.5 s
+        std::vector<float> x((size_t)(3.2 * FS), 0.f);
+        for (int k = 0; k < 6; ++k) { const auto b = plucks(0.5, 0.5); for (size_t i = 0; i < b.size(); ++i) x[(size_t)(k * 0.5 * FS) + i] += b[i]; }
+        auto env = [](const std::vector<double>& y) { std::vector<double> e; for (size_t i = 0; i + 480 <= y.size(); i += 480) { double s = 0; for (size_t j = i; j < i + 480; ++j) s += y[j] * y[j]; e.push_back(db(s / 480)); } return e; };
+        // each speaker's power section with the effects in, against the same setting with them out: no channel may drop
+        // out (a power section once blocked for seconds when the plate's DC gain multiplied the phase inverter's bias shift)
+        for (auto& [name, base] : std::vector<std::pair<const char*, Params>>{{"master 10", P({{"master", 10}})},
+                 {"gain, clip, master 10", P({{"gain", 10}, {"jubilee", 10}, {"master", 10}})}}) {
+            const Out dry = render(base, x); const auto ed = env(dry.L);
+            double top = -1e9; for (double v : ed) top = std::max(top, v);
+            for (auto& [fxName, fx] : std::vector<std::pair<const char*, std::pair<double, double>>>{{"reverb 5", {0, 5}}, {"reverb 10", {0, 10}}, {"echo 10", {10, 0}}, {"echo 10, reverb 10", {10, 10}}}) {
+                Params p = base; p.echo = fx.first; p.reverb = fx.second; const Out wet = render(p, x);
+                for (int c = 0; c < 2; ++c) {
+                    const auto ew = env(c ? wet.R : wet.L); int loud = 0, drop = 0;
+                    for (size_t i = 0; i < ed.size(); ++i) if (ed[i] > top - 30) { ++loud; drop += ew[i] < ed[i] - 12; }
+                    const double frac = 100.0 * drop / std::max(loud, 1);
+                    check(frac < 0.5, (std::string(name) + ", " + fxName + ": " + (c ? "right" : "left") + " channel never drops out").c_str(), "%.1f%% of the loud frames (limit %.1f)", frac, 0.5);
+                }
+            }
+        }
+        // with the effects passing the send straight through, the loop in matches the loop out at normal settings
+        for (auto& [name, base] : std::vector<std::pair<const char*, Params>>{{"gain 4, master 4", P({{"gain", 4}, {"master", 4}})},
+                 {"gain 7, clip 7, master 5, sag 5", P({{"gain", 7}, {"jubilee", 7}, {"master", 5}, {"sag", 5}, {"feedback", 5}})}, {"gain 6, master 8, sag 7", P({{"gain", 6}, {"master", 8}, {"sag", 7}, {"feedback", 3}})}}) {
+            Engine a; a.prepare(FS); a.setParams(base);
+            Params q = base; q.reverb = 1; Engine b; b.prepare(FS); b.setParams(q);
+            double ea = 0, eb = 0;
+            for (size_t i = 0; i < x.size(); ++i) { double l, r, l2, r2, m[8]; a.tick(x[i], l, r); b.preamp(x[i], m); const double d = b.send(m); b.powerPair(d, d, l2, r2); (void)r; ea += l * l; eb += l2 * l2; }
+            check(std::abs(db(eb / ea)) < 0.25, (std::string("loop in matches loop out: ") + name).c_str(), "%+.3f dB (limit %.2f)", db(eb / ea), 0.25);
         }
     }
 

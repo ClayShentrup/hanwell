@@ -51,5 +51,9 @@
   "presence": {
    "feedback": 10
   }
- }
+ },
+ "fx_knobs": [
+  "echo",
+  "reverb"
+ ]
 }

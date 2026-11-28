@@ -90,6 +90,15 @@ struct Tab2 {
         const double lo = catmull(a, f, i, nx), hi = catmull(b, f, i, nx);
         return lo + g * (hi - lo);
     }
+    // cubic along both axes (Catmull-Rom along x in four rows, then across them)
+    inline double bicubic(double x, double r) const {
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
+        const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
+        auto row = [&](int kk) { return catmull(&y[(size_t)kk * nx + i], f, i, nx); };
+        const double y1 = row(k), y2 = row(k + 1);
+        const double y0 = k > 0 ? row(k - 1) : 2 * y1 - y2, y3 = k + 2 < nr ? row(k + 2) : 2 * y2 - y1;
+        return y1 + 0.5 * g * (y2 - y0 + g * (2 * y0 - 5 * y1 + 4 * y2 - y3 + g * (3 * (y1 - y2) + y3 - y0)));
+    }
 };
 
 // run f(k) for k in [0, n) on several threads (table builds: each rail row is independent)
@@ -124,10 +133,14 @@ struct CSStage {
     void build(double gLo, double gHi, int n, double railLo = -1, double railHi = -1, int m = 1) {
         rlo = railLo > 0 ? railLo : vdd; rhi = railHi > 0 ? railHi : vdd + 1; nr = m;
         td.init(gLo, gHi, n, rlo, rhi, std::max(m, 2)); ts.init(gLo, gHi, n, rlo, rhi, std::max(m, 2));
-        parallelRows(std::max(m, 2), [&](int k) {
-            const double v = m > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd;
+        if (m > 1) parallelRows(m, [&](int k) {
+            const double v = rlo + (rhi - rlo) * k / (m - 1);
             for (int i = 0; i < n; ++i) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), v, d, s); td.at(i, k) = (float)d; ts.at(i, k) = (float)s; }
         });
+        else {   // one rail: solve the row once, in interleaved slices across the threads, and repeat it as the second row
+            parallelRows(16, [&](int t) { for (int i = t; i < n; i += 16) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), vdd, d, s); td.at(i, 0) = (float)d; ts.at(i, 0) = (float)s; } });
+            for (int i = 0; i < n; ++i) { td.at(i, 1) = td.at(i, 0); ts.at(i, 1) = ts.at(i, 0); }
+        }
         solve(0, vdd, vdq, vsq);
         // where the junction starts to conduct (vg - vs = 0.3 V)
         vgOn = bisect([&](double g) { double d, s; solve(g, vdd, d, s); return (g - s) - 0.3; }, gLo, gHi, 60);
@@ -154,15 +167,19 @@ struct CSStage {
         // f(g) = (v - g)/r - Ig(g - vs(g)) falls with g; Newton inside a shrinking bracket (vs: the exact source solve, tabulated)
         double lo = vgOn - 1, hi = v, g = std::min(v, ts(v, rail) + 0.6);
         if (!(g > lo && g < hi)) g = 0.5 * (lo + hi);
-        for (int it = 0; it < 60; ++it) {
+        // converged only when the KVL residual (in volts) is nil or the bracket has closed: a Newton step can be tiny far
+        // from the root where the junction's slope is huge, so a step that does not halve the residual is a bisection
+        double fPrev = 1e300;
+        for (int it = 0; it < 200; ++it) {
             const double vgs = g - ts(g, rail), ex = std::exp(std::min(vgs / J201::VT, 80.0));
             const double f = (v - g) / r - J201::IS * (ex - 1);
+            if (std::abs(f) * r < 1e-12 || hi - lo < 1e-13) return g;
             if (f > 0) lo = g; else hi = g;
             const double dts = (ts(g + 1e-5, rail) - ts(g - 1e-5, rail)) / 2e-5;   // the source follows the gate a little
             const double df = -1 / r - J201::IS / J201::VT * ex * (1 - dts);
-            double n = g - f / df; if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
-            if (std::abs(n - g) < 1e-12 || hi - lo < 1e-12) return n;
-            g = n;
+            double n = g - f / df;
+            if (!(n > lo && n < hi) || std::abs(f) > 0.5 * fPrev) n = 0.5 * (lo + hi);
+            fPrev = std::abs(f); g = n;
         }
         return g;
     }
@@ -181,6 +198,21 @@ struct CSStage {
         if (v <= vgOn) return v;
         if (v < clampV1) return clampT(v, rail);
         return clampT(clampV1, rail) + clampSlope * (v - clampV1);
+    }
+    // for a gate whose source resistance moves with a pot: the clamp tabulated over the source voltage and u = ln r
+    // (rows from rLo to rHi, fixed rail), built once; read with cubic interpolation along both, so the pot rebuilds nothing
+    void buildClampR(double rLo, double rHi, int rows, double vmax, int n = 1201) {
+        clampR = 0; clampV1 = vmax;
+        clampT.init(vgOn, vmax, n, std::log(rLo), std::log(rHi), rows);
+        parallelRows(rows, [&](int k) {
+            const double r = std::exp(clampT.r0 + k / clampT.ir);
+            for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, vdd);
+        });
+    }
+    inline double gateU(double v, double u) const {
+        if (v <= vgOn) return v;
+        if (v < clampV1) return clampT.bicubic(v, u);
+        const double a = clampT.bicubic(clampV1, u); return a + (a - clampT.bicubic(clampV1 - 1, u)) * (v - clampV1);
     }
 };
 

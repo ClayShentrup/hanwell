@@ -1,5 +1,6 @@
-"""The whole amplifier as an ngspice netlist, for any knob setting, from the part values in design.py. Effects loop out
-(its converters and DSP are not circuit). The class AB power amp is a behavioural block with the plug-in's own
+"""The whole amplifier as an ngspice netlist, for any knob setting, from the part values in design.py. Effects loop out,
+or in (loop=(gL, gR)): the send buffer, then the DSP as a behavioural block (each return = its gain x the send; the
+converters and the effects are not circuit), the two return stages and both power sections in full on the shared supply. The class AB power amp is a behavioural block with the plug-in's own
 definition (open-circuit gain GV through an 80 kHz pole, output resistance RO, clipping 2.5 V inside each rail); every
 other part is a component: J201s (vendor model), the Clip strings (LED + 1N4007 models), resistors, capacitors,
 the speaker's electrical model, the feedback and presence network, the rails and the sag circuit."""
@@ -10,9 +11,11 @@ H = os.path.dirname(os.path.abspath(__file__))
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 1.8 * (x - 0.5)
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 
-def cir(k, source, analysis, probes, two_channels=True):
+def cir(k, source, analysis, probes, two_channels=True, loop=None):
     """k: knob dict (gain, bass, middle, treble, presence, feedback, sag, jubilee (the Clip knob), master, bright). source: an ngspice
-    source line body for VIN (e.g. 'SIN(0 0.1 220)' or 'DC 0 AC 1'). analysis: the .tran/.ac line. probes: wrdata list."""
+    source line body for VIN (e.g. 'SIN(0 0.1 220)' or 'DC 0 AC 1'). analysis: the .tran/.ac line. probes: wrdata list.
+    loop: None (loop out: the Master drives the phase inverter; the second power section is the first one's twin) or the
+    DSP's gains (gL, gR) from the send to each return. The second power section's nodes carry the suffix _2."""
     gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
     t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(k.get("middle", 5) / 10, 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
@@ -32,12 +35,15 @@ def cir(k, source, analysis, probes, two_channels=True):
     a(f"VPRE vpre 0 {D['PRE_VDD']}")
     a(f"VNLP nlp 0 {D['VNL']}"); a(f"RSP nlp bp {D['RSRC']}"); a(f"CBP bp 0 {D['CRES']}")
     a(f"VNLN nln 0 {D['VNL']}"); a(f"RSN nln bn {D['RSRC']}"); a(f"CBN bn 0 {D['CRES']}")   # bn: the negative rail's magnitude
-    a(f"BIP bp 0 I={D['IQ']} + {nch}*max(I(VSENSE),0)"); a(f"BIN bn 0 I={D['IQ']} + {nch}*max(-I(VSENSE),0)")
+    if loop:   # both power sections in full
+        a(f"BIP bp 0 I={D['IQ']} + max(I(VSENSE),0) + max(I(VSENSE_2),0)"); a(f"BIN bn 0 I={D['IQ']} + max(-I(VSENSE),0) + max(-I(VSENSE_2),0)")
+    else:
+        a(f"BIP bp 0 I={D['IQ']} + {nch}*max(I(VSENSE),0)"); a(f"BIN bn 0 I={D['IQ']} + {nch}*max(-I(VSENSE),0)")
     a(f"RFEED bp vj {D['RFEED']}"); a(f"CJ vj 0 {D['CJ']}")
     a(f"REMU vj vemu {D['EMU_DIV_R']}"); a(f"CEMU vemu 0 {D['EMU_DIV_C']}")
-    a(f"BISE 0 isn I={nch}*abs(I(VSENSE))"); a(f"RISE isn 0 1"); a(f"CISE isn 0 {D['SAG_TAU']}")
+    a(f"BISE 0 isn I=" + ("abs(I(VSENSE)) + abs(I(VSENSE_2))" if loop else f"{nch}*abs(I(VSENSE))")); a(f"RISE isn 0 1"); a(f"CISE isn 0 {D['SAG_TAU']}")
     a(f"BSAG vj 0 I=min({gsag}*V(isn), {D['SAG_IMAX']})")
-    if nch == 2:   # the second channel's quiescent JFET-rail load (same as this one's at rest)
+    if nch == 2 and not loop:   # the second channel's quiescent JFET-rail load (same as this one's at rest)
         a("BJ2 vj 0 I=(V(vj)-V(pa))/" + f"{D['PI_RDA']} + (V(vj)-V(pb))/{D['PI_RDB']}")
         a("BE2 vemu 0 I=(V(vemu)-V(ea))/" + f"{D['PW_RD']} + (V(vemu)-V(eb))/{D['PW_RD']}")
     a(f"VBIAS vb 0 {D['PW_BIAS']}")
@@ -74,27 +80,37 @@ def cir(k, source, analysis, probes, two_channels=True):
     a(f"RSL s4b x {D['R_SLOPE']}"); a(f"CTB x tb {D['C_TB']}"); a(f"CTM x mt {D['C_TM']}")
     a(f"RB tb mt {D['R_BASS'] * b + 1}"); a(f"RM mt 0 {D['R_MID'] * m + D['R_MIDMIN']}")
     a(f"RMA tw mw {D['R_MASTER'] * (1 - mA) + 1}"); a(f"RMB mw 0 {D['R_MASTER'] * mA + 1}")
-    # phase inverter: gate 1 from the Master through 22n (1M to the tail junction), gate 2 from the feedback node
-    a(f"CPI mw g5 {D['C_PIIN']}"); a(f"RL5 g5 jj {D['R_PILEAK']}"); a(f"CPA g5 0 {D['C_PIADD']}")
-    a(f"RFP1 f fw {D['R_FBPOT'] * (1 - fa) + 1}"); a(f"RFP2 fw 0 {D['R_FBPOT'] * fa + 1}")
-    a(f"CF2 fw g6 {D['C_FB2']}"); a(f"RL6 g6 jj {D['R_FB2LEAK']}")
-    a(f"J5 pa g5 st J201"); a(f"J6 pb g6 st J201"); a(f"RDA vj pa {D['PI_RDA']}"); a(f"RDB vj pb {D['PI_RDB']}")
-    a(f"RBT st jj {D['PI_RB']}"); a(f"RTT jj 0 {D['PI_RT']}")
-    a(f"CMA pa 0 {D['C_MILLER']}"); a(f"CMB pb 0 {D['C_MILLER']}")
-    # coupling to the power-character stage (series resistor, 220k leak to +0.9 V)
-    for s_, src in (("a", "pa"), ("b", "pb")):
-        a(f"CC{s_} {src} c{s_} {D['C_PW']}"); a(f"RSE{s_} c{s_} g{s_} {D['R_PWSER']}"); a(f"RGL{s_} g{s_} vb {D['R_PWLEAK']}")
-        a(f"J{s_}E e{s_} g{s_} so{s_} J201"); a(f"RDE{s_} vemu e{s_} {D['PW_RD']}"); a(f"RSO{s_} so{s_} 0 {D['PW_RS']}")
-    # class AB power amp (behavioural): GV x (V(ea) - V(eb)) through 80 kHz, RO out, clamped 2.5 V inside each rail
-    a(f"BDIF dif 0 V={D['GV']}*(V(ea)-V(eb))"); a("RLP dif lp 1k"); a(f"CLP lp 0 {1 / (2 * math.pi * D['AMP_BW'] * 1e3)}")
-    a(f"ESRC src 0 lp 0 1"); a(f"RO src spk {D['RO']}")
-    a(f"BHI hi 0 V=V(bp)-{D['AMP_DROP']}"); a(f"BLO lo 0 V=-(V(bn)-{D['AMP_DROP']})")
-    a("DHI spk hi DCLAMP"); a("DLO lo spk DCLAMP")
-    # speaker (current sensed)
-    a(f"VSENSE spk sp 0"); a(f"RSE sp n1 {D['SPK_RE']}"); a(f"LSE n1 n2 {D['SPK_LE']}")
-    a(f"RES n2 0 {Res}"); a(f"LES n2 0 {Res / (w0 * D['SPK_QMS'])}"); a(f"CES n2 0 {D['SPK_QMS'] / (w0 * Res)}")
-    # feedback and presence
-    a(f"RNF spk f {D['R_NFB']}"); a(f"RFS f 0 {D['R_FBSHUNT']}"); a(f"CPR f pp {D['C_PRES']}"); a(f"RPR pp 0 {rpres}")
+    def section(x, inp):
+        """one power section, node and part names suffixed x, its phase inverter's gate 1 coupled from node inp"""
+        # phase inverter: gate 1 through 220n (100k to the tail junction), gate 2 from the feedback node
+        a(f"CPI{x} {inp} g5{x} {D['C_PIIN']}"); a(f"RL5{x} g5{x} jj{x} {D['R_PILEAK']}"); a(f"CPA{x} g5{x} 0 {D['C_PIADD']}")
+        a(f"RFP1{x} f{x} fw{x} {D['R_FBPOT'] * (1 - fa) + 1}"); a(f"RFP2{x} fw{x} 0 {D['R_FBPOT'] * fa + 1}")
+        a(f"CF2{x} fw{x} g6{x} {D['C_FB2']}"); a(f"RL6{x} g6{x} jj{x} {D['R_FB2LEAK']}")
+        a(f"J5{x} pa{x} g5{x} st{x} J201"); a(f"J6{x} pb{x} g6{x} st{x} J201"); a(f"RDA{x} vj pa{x} {D['PI_RDA']}"); a(f"RDB{x} vj pb{x} {D['PI_RDB']}")
+        a(f"RBT{x} st{x} jj{x} {D['PI_RB']}"); a(f"RTT{x} jj{x} 0 {D['PI_RT']}")
+        a(f"CMA{x} pa{x} 0 {D['C_MILLER']}"); a(f"CMB{x} pb{x} 0 {D['C_MILLER']}")
+        # coupling to the power-character stage (series resistor, 220k leak to +0.9 V)
+        for s_, src in (("a", "pa"), ("b", "pb")):
+            a(f"CC{s_}{x} {src}{x} c{s_}{x} {D['C_PW']}"); a(f"RSE{s_}{x} c{s_}{x} g{s_}{x} {D['R_PWSER']}"); a(f"RGL{s_}{x} g{s_}{x} vb {D['R_PWLEAK']}")
+            a(f"J{s_}E{x} e{s_}{x} g{s_}{x} so{s_}{x} J201"); a(f"RDE{s_}{x} vemu e{s_}{x} {D['PW_RD']}"); a(f"RSO{s_}{x} so{s_}{x} 0 {D['PW_RS']}")
+        # class AB power amp (behavioural): GV x (V(ea) - V(eb)) through 80 kHz, RO out, clamped 2.5 V inside each rail
+        a(f"BDIF{x} dif{x} 0 V={D['GV']}*(V(ea{x})-V(eb{x}))"); a(f"RLP{x} dif{x} lp{x} 1k"); a(f"CLP{x} lp{x} 0 {1 / (2 * math.pi * D['AMP_BW'] * 1e3)}")
+        a(f"ESRC{x} src{x} 0 lp{x} 0 1"); a(f"RO{x} src{x} spk{x} {D['RO']}")
+        a(f"BHI{x} hi{x} 0 V=V(bp)-{D['AMP_DROP']}"); a(f"BLO{x} lo{x} 0 V=-(V(bn)-{D['AMP_DROP']})")
+        a(f"DHI{x} spk{x} hi{x} DCLAMP"); a(f"DLO{x} lo{x} spk{x} DCLAMP")
+        # speaker (current sensed)
+        a(f"VSENSE{x} spk{x} sp{x} 0"); a(f"RSE{x} sp{x} n1{x} {D['SPK_RE']}"); a(f"LSE{x} n1{x} n2{x} {D['SPK_LE']}")
+        a(f"RES{x} n2{x} 0 {Res}"); a(f"LES{x} n2{x} 0 {Res / (w0 * D['SPK_QMS'])}"); a(f"CES{x} n2{x} 0 {D['SPK_QMS'] / (w0 * Res)}")
+        # feedback and presence
+        a(f"RNF{x} spk{x} f{x} {D['R_NFB']}"); a(f"RFS{x} f{x} 0 {D['R_FBSHUNT']}"); a(f"CPR{x} f{x} pp{x} {D['C_PRES']}"); a(f"RPR{x} pp{x} 0 {rpres}")
+    if not loop: section("", "mw")
+    else:
+        # the send: 220n into the buffer's 137k (the phase inverter's input, as the Master sees it at low frequencies) and its 10p
+        a(f"CSND mw snd {D['C_PIIN']}"); a(f"RSND snd 0 {D['R_SEND']}"); a(f"CSNA snd 0 {D['C_SEND']}")
+        kret = 1 + D["R_RETF"] / D["R_RETG"]
+        for x, gx in (("", loop[0]), ("_2", loop[1])):   # the DSP (a gain per return), each return stage, 22k, its power section
+            a(f"BRT{x} rt{x} 0 V=max(min({kret * gx}*V(snd), {sw}), {-sw})"); a(f"RRET{x} rt{x} ri{x} {D['R_RET']}")
+            section(x, f"ri{x}")
     a(analysis)
     a(".options reltol=1e-4 abstol=1e-11 vntol=1e-6 gmin=1e-11 itl4=200")
     a(".control"); a("run"); a(f"wrdata OUT {' '.join(probes)}"); a(".endc"); a(".end")
