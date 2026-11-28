@@ -1,0 +1,8 @@
+{
+  "about": "Written by tools/build_web.sh. CI checks sources_sha256 against the source and wasm_sha256 against the file.",
+  "emscripten": "7.0.1",
+  "flags": "-std=c++20 -O3 -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576",
+  "sources": "source/dsp/Hanwell.h source/dsp/HanwellCircuit.h source/dsp/JFETKit.h source/dsp/TubeKit.h web/hanwell_web.cpp tools/build_web.sh",
+  "sources_sha256": "4c5180d42c607ffeb35084571885231f611eb845d5ab07eed85a31ae1064d0e5",
+  "wasm_sha256": "6e7e4b9f84e8793c3f14f13a4ad4523c6654e08261796696958a6786d7173b3b"
+}

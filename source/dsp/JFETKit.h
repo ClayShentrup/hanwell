@@ -5,7 +5,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "TubeKit.h"
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #include <thread>
+#define JK_THREADS 1
+#endif
 
 namespace jk {
 using tk::clampd;
@@ -91,10 +94,15 @@ struct Tab2 {
 
 // run f(k) for k in [0, n) on several threads (table builds: each rail row is independent)
 template <class F> inline void parallelRows(int n, F f) {
+#ifndef JK_THREADS   // the browser build (WebAssembly without threads): the same rows, one after another
+    for (int k = 0; k < n; ++k) f(k);
+    return;
+#else
     const int nt = std::max(1, std::min(n, (int)std::thread::hardware_concurrency()));
     std::vector<std::thread> th; th.reserve((size_t)nt);
     for (int t = 0; t < nt; ++t) th.emplace_back([&, t] { for (int k = t; k < n; k += nt) f(k); });
     for (auto& x : th) x.join();
+#endif
 }
 
 // drain current of a J201 with drain load rd to vdd and the source at vs, for gate voltage vg

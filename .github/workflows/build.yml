@@ -44,6 +44,22 @@ jobs:
           command -v ffmpeg >/dev/null || brew install ffmpeg
           python3 -m pip install --quiet --break-system-packages numpy scipy pyloudnorm
           python3 tools/check_samples.py docs
+      - name: Browser engine (the committed WebAssembly matches the source and the native renderer)
+        if: runner.os == 'macOS'
+        run: |
+          tools/build_web.sh --check
+          ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav
+          node tools/web_parity.mjs --cli build/hanwell_cli --wasm docs/play/hanwell.wasm --in parity_in.wav
+      - uses: mymindstorm/setup-emsdk@v14
+        if: runner.os == 'macOS'
+        with:
+          version: 7.0.1
+      - name: Browser engine (a fresh build from the source matches the native renderer too)
+        if: runner.os == 'macOS'
+        run: |
+          OUT=fresh.wasm tools/build_web.sh
+          node tools/web_parity.mjs --cli build/hanwell_cli --wasm fresh.wasm --in parity_in.wav
+          if cmp -s fresh.wasm docs/play/hanwell.wasm; then echo "fresh build is byte-identical to docs/play/hanwell.wasm"; else echo "fresh build differs in bytes from docs/play/hanwell.wasm (another compiler build); both pass parity"; fi
       - name: Package (macOS installer)
         if: runner.os == 'macOS'
         run: |
