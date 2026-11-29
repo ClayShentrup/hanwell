@@ -2123,6 +2123,7 @@ DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
 SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
 
 SPICE_LIVE_DB = 30.0   # a band is judged only where the netlist's output is within this of its loudest band
+SPICE_TARGET_DB = {"clean": -30.0, "hot": -20.0}   # the agreement aimed at (the gate is max_band_db, tightened toward these)
 SPICE_TOP_HZ = 16000.0 # ... and up to this centre (16 kHz, whose band ends at 17.8 kHz): above it the engines' own anti-aliasing
                        # filters (Butter8 at 18-19 kHz, intentional, absent from a netlist) dominate the 20 kHz band's residual
                        # (Rindu: -3 to -4 dB there against -12 or better below); convergence and the third-octave rules judge 20 kHz
@@ -2164,7 +2165,10 @@ def t_spice_null(amp, R, pool, quick):
     phrase is 34-44 dB down in some bands, where a small absolute mismatch reads large) and centred at or under SPICE_TOP_HZ
     (16 kHz: above it the engines' anti-aliasing filters, which a netlist has not, dominate). FAIL: that worst judged band over
     max_band_db, the per-amp limit set from what its netlist and engine achieve, with a margin (circuit-is-the-product: the
-    plug-in must agree with the netlist). No max_band_db: reported as WARN. spice_null.py holds the three adapters."""
+    plug-in must agree with the netlist). No max_band_db: reported as WARN. Beside the gate, a target (SPICE_TARGET_DB: -30 dB
+    per judged band at clean and moderate settings, -20 dB at hot ones, sp_hot: a gain knob at 8 or more) is reported as a
+    per-setting, per-band "target misses" WARN row: the builders' to-do list, toward which max_band_db is tightened. spice_null.py
+    holds the three adapters."""
     sp = amp.s.get("spice_null")
     if not sp:
         R.check("spice_null", "netlist", False, "[not covered] no spice_null in the spec (deep tier: the repo's netlist in ngspice against the engine)", warn_only=True); return
@@ -2177,14 +2181,19 @@ def t_spice_null(amp, R, pool, quick):
     sets = [(c["name"], c["knobs"]) for c in sp.get("settings", [{"name": "base", "knobs": {}}])]
     lim = sp.get("max_band_db")
     print(f"spice_null: {sp['kind']} netlist in ngspice (step {sp.get('dt_us', 1.3)} us) on {len(sigs)} signals x {len(sets)} settings, against the {which} engine, cab off")
-    jobs = [(si, c) for si in range(len(sigs)) for c in sets]
+    jobs = [(si, c) for si in range(len(sigs)) for c in sets]; misses = []
     def run(j):
         si, (n, kn) = j; x = sigs[si][1]; full = {**amp.s.get("fixed", {}), **amp.s["base"], **kn}
         f5 = int(0.005 * fs); w5 = np.ones(len(x)); w5[:f5] = np.linspace(0, 1, f5); w5[-f5:] = np.linspace(1, 0, f5)   # the same fades spice_null gives its input
-        ys = SN.render(sp["kind"], sp.get("repo", "."), full, x, fs, sp.get("dt_us", 1.3)); ye = a32.render(x * w5, kn, cab=False, sr=fs, keep_channels=True)[:, 0]
+        try:
+            ys = SN.render(sp["kind"], sp.get("repo", "."), full, x, fs, sp.get("dt_us", 1.3))
+        except Exception as e:   # a netlist that does not generate or run is a FAIL, not a crash
+            return j, f"{type(e).__name__}: {str(e).strip().splitlines()[-1] if str(e).strip() else ''}"[:400], None
+        ye = a32.render(x * w5, kn, cab=False, sr=fs, keep_channels=True)[:, 0]
         return j, ys, ye
     for (si, (n, kn)), ys, ye in pool.map(run, jobs):
         nm = f"{n}, {sigs[si][0]}"
+        if ye is None: R.check("spice_null", nm, False, f"the netlist did not run: {ys}"); continue
         if not (np.all(np.isfinite(ys)) and np.all(np.isfinite(ye))): R.check("spice_null", nm, False, "NaN/Inf"); continue
         skip = int(0.2 * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
         L = 1 << int(np.ceil(np.log2(2 * len(a)))); A = np.fft.rfft(a, L); B = np.fft.rfft(b, L); w = np.fft.rfftfreq(L) * 2 * np.pi
@@ -2211,10 +2220,25 @@ def t_spice_null(amp, R, pool, quick):
         lv, nl, bl = np.array(lv), np.array(nl), np.array(bl); live = np.isfinite(nl) & (bl > bl.max() - SPICE_LIVE_DB) & (cs <= SPICE_TOP_HZ)
         wi = int(np.nanargmax(np.where(live, nl, np.nan))); worst = nl[wi]
         ok = lim is not None and worst <= lim
+        hot = sp_hot(amp, kn); tgt = SPICE_TARGET_DB["hot" if hot else "clean"]
+        miss = [(c_, v) for c_, v, k_ in zip(cs, nl, live) if k_ and v > tgt]
+        misses.append((n, sigs[si][0], "hot" if hot else "clean/moderate", tgt, miss))
         R.check("spice_null", nm, ok, f"worst judged third octave {worst:+.1f} dB at {cs[wi]:.0f} Hz after its own gain/phase/delay ({int(live.sum())} bands within {SPICE_LIVE_DB:g} dB of the loudest)"
                 + (f", limit {lim:+.1f} dB" if lim is not None else ", reported: no max_band_db in the spec")
                 + f"; residual {10 * np.log10(e):.1f} dB in all (engine x {g:.4g}, delay {-dlt:+.2f} samples); by judged band (level difference / residual): "
                 + ", ".join(f"{c_:.0f} {l_:+.1f}/{v:+.0f}" for c_, l_, v, k_ in zip(cs, lv, nl, live) if k_), warn_only=lim is None)
+    if misses: _spice_targets(R, misses)
+
+def sp_hot(amp, kn):
+    """a hot setting for the spice target: any gain knob (or hot_context knob) at 8 or more in the setting (with base)"""
+    full = {**amp.s["base"], **kn}
+    return any(float(full.get(g, 0)) >= 8 for g in set(amp.s["gain_knobs"]) | set(amp.s.get("hot_context", [])))
+
+def _spice_targets(R, misses):
+    n_miss = sum(len(m) for *_, m in misses)
+    rows = [f"{n} / {s} ({cls}, target {t:+.0f} dB): " + (", ".join(f"{c:.0f} Hz {v:+.0f}" for c, v in m) if m else "meets it") for n, s, cls, t, m in misses]
+    R.check("spice_null", "target misses (to-do)", n_miss == 0, f"{n_miss} band(s) over the target ({SPICE_TARGET_DB['clean']:+.0f} dB clean and moderate, "
+            f"{SPICE_TARGET_DB['hot']:+.0f} dB hot; the gate is max_band_db, tightened toward the target as builders close the gaps): " + " | ".join(rows), warn_only=True)
 
 TESTS["spice_null"] = t_spice_null
 DEEP_ONLY.add("spice_null")
