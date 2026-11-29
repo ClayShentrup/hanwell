@@ -49,10 +49,14 @@ D.update(V1_RD=V1["rd"], V1_RS=V1["rs"], V1_CS=1.5e-6)
 # resistance / k, so its transfer function is unchanged; each gate it feeds gets (k - 1) x its input capacitance added,
 # so the Miller roll-off is unchanged too. Buffers swing +/-13.5 V around their bias (30 V single supply).
 D.update(BUF_SWING=13.5, R_BUFIN=10e6)   # each buffer's input: 100 uF in, biased through 10M
-# gain network, k = 10: V1 -> buffer -> 3.83k -> 220n -> 16k || 15n -> 100k log Gain pot (10n Bright across its upper part)
+# gain network, k = 10: V1 -> buffer -> 3.83k -> 220n -> 16k || 15n -> 100k log Gain pot (Bright: 33n in series with 220k
+# and a vactrol across its upper part)
+# Bright: the vactrol (an LED-lit LDR, its LED driven through an RC) fades in and out over about 100 ms, so the switch never
+# clicks. 1.2's bare 10n across the pot's upper part was a volume switch at low Gain (+21 dB at Gain 0, +6 at 2.5, +12 dB at
+# 8 kHz); the series 220k keeps the level change under 3 dB at every Gain, so it adds top end without turning the amp up.
 # -> wiper -> cold clipper gate (+100p)
 K_G = 10.0
-D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=10e-9, C_GADD=100e-12, R_BRSW_ON=10.0, R_BRSW_OFF=10e6)
+D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=33e-9, C_GADD=100e-12, R_BRSW_ON=220e3, R_BRSW_OFF=10e6)
 # cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
 D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
 # The interstage network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n ->

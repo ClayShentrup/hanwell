@@ -240,7 +240,7 @@ public:
         coldUClip = std::log(gn.Z[0][0]);
         setStrings(kn.Z[0][0]);
         echoL.init((int)(1.05 * fs)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fs)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; plate.prepare(fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
-        prepared = true; gliding = running = false; p = tgt; reset(); update(p, true);
+        prepared = true; gliding = running = brGlide = false; p = tgt; brU = p.bright ? 1 : 0; reset(); update(p, true);
     }
     void reset() {
         using namespace hwc;
@@ -259,12 +259,14 @@ public:
     }
     // before prepare() there is nothing to rebuild: the parameters are only stored, and prepare() applies them
     // a knob is a pot turned by a hand, not a switch: once audio runs, a new setting glides there over kGlide seconds, the
-    // circuit rebuilt every kGlideStep samples on the way (the switches -- Bright, the cab, the echo time -- move at once).
+    // circuit rebuilt every kGlideStep samples on the way (the cab and the echo time move at once; Bright's switch is a vactrol,
+    // which fades its resistance between off and on over 100 ms).
     // Before the first sample after prepare() a setting applies at once.
     void setParams(const Params& np) {
         if (!prepared) { p = tgt = np; return; }
         if (np == tgt) return;
-        if (!running) { tgt = np; gliding = false; update(np, false); return; }
+        if (!running) { tgt = np; gliding = brGlide = false; brU = np.bright ? 1 : 0; update(np, false); return; }
+        if (np.bright != tgt.bright) { brFrom = brU; brGlide = true; brPos = 0; brLen = std::max(1, (int)std::lround(kBright * fs)); }
         from = p; tgt = np; glidePos = 0; glideLen = std::max(1, (int)std::lround(kGlide * fs));
         Params q = from; q.bright = tgt.bright; q.cabOn = tgt.cabOn; q.echoMs = tgt.echoMs;
         from = q; if (!(q == p)) update(q, false);
@@ -276,6 +278,7 @@ public:
     inline void tick(double x, double& oL, double& oR) {
         running = true;
         if (gliding && glidePos++ % kGlideStep == 0) glide();
+        if (brGlide && brPos++ % kGlideStep == 0) brightStep();
         double m[HW_OS]; preamp(x, m);
         if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
             double y0 = 0;
@@ -296,6 +299,13 @@ public:
 private:
     static constexpr double kGlide = 0.03; static constexpr int kGlideStep = 16;
     Params tgt, from; bool gliding = false, running = false; int glidePos = 0, glideLen = 1;
+    double brU = 0, brFrom = 0; bool brGlide = false; int brPos = 0, brLen = 1;   // Bright's vactrol: 0 off .. 1 on, where its fade started
+    static constexpr double kBright = 0.1;   // the vactrol's fade (its LED driven through an RC)
+    void brightStep() {
+        const double u = std::min(1.0, (double)brPos / brLen), s = u * u * (3 - 2 * u), to = tgt.bright ? 1 : 0;
+        brU = brFrom + (to - brFrom) * s; if (u >= 1) brGlide = false;
+        update(p, true);
+    }
     void glide() {
         const double u = std::min(1.0, (double)glidePos / glideLen);
         if (u >= 1) { gliding = false; update(tgt, false); return; }
@@ -570,7 +580,7 @@ private:
         volN.C(0, 1, C_V1);
         volN.R(1, 2, R_GSER); volN.C(1, 2, C_GSER);
         volN.R(2, 3, R_GAIN * (1 - gainA) + 1);
-        volN.C(2, 4, C_BRIGHT); volN.R(4, 3, p.bright ? R_BRSW_ON : R_BRSW_OFF);   // Bright: the cap is always there, its switch in series (it keeps its charge, no pop)
+        volN.C(2, 4, C_BRIGHT); volN.R(4, 3, std::exp(std::log(R_BRSW_OFF) + (std::log(R_BRSW_ON) - std::log(R_BRSW_OFF)) * brU));   // Bright: the cap is always there, a vactrol in series (it fades over 100 ms: no click)
         volN.R(3, -1, R_GAIN * gainA + 1);
         volN.C(3, -1, S.cinCold + C_GADD);   // with Clip up, C_CLIPPAD (the gate's size) takes the gate's place: the same load
         jubOn = p.jubilee >= 0.05;   // the Clip pot's switch: closed at 0 (the wiper is the gate: a port), open above
@@ -635,7 +645,12 @@ private:
             c.fbN.out = 0; c.fbN.build(FSI);
             setCab(c);
         }
-        if (fxOn && !wasLoop) ch[1] = ch[0];   // the second speaker's section comes in where the first one is
+        if (fxOn && !wasLoop) {   // the second speaker's section comes in where the first one is
+            ch[1] = ch[0];
+            // the converters: with the relay out the send buffer's input is open, so the DSP's converters have been running on
+            // silence; their filters start empty (left alone they replayed the last playing when the loop came back)
+            fxDn.reset(); ch[0].up.reset(); ch[1].up.reset();
+        }
         gOut = std::pow(10.0, p.trimDb / 20) * kOut;
     }
     // the tone pots' laws: Bass a log taper through BASS_Q1/Q2/Q3 at the quarters (linear to the first, geometric after),
