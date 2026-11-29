@@ -11,11 +11,11 @@ namespace hw {
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 4}, {"jubilee", 0}, {"bass", 5f}, {"middle", 8.1f}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 2}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5f}, {"middle", 8.1f}, {"treble", 6}, {"presence", 5}, {"master", 4}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
-        {"Edge of breakup", {{"gain", 3.5f}, {"jubilee", 0}, {"bass", 5f}, {"middle", 8.6f}, {"treble", 6}, {"presence", 6}, {"master", 4.5f}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Hanwell", {{"gain", 4}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 2}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 1.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 5}, {"master", 4}, {"sag", 3}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 3.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.6f}, {"treble", 6}, {"presence", 6}, {"master", 4.5f}, {"sag", 4}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
         {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4.2f}, {"middle", 8.1f}, {"treble", 7}, {"presence", 6}, {"master", 5}, {"sag", 3}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
-        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 5f}, {"middle", 9.1f}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 5}, {"middle", 9.1f}, {"treble", 6}, {"presence", 6}, {"master", 6}, {"sag", 3}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
         {"Full gain", {{"gain", 9}, {"jubilee", 0}, {"bass", 6.5f}, {"middle", 6.6f}, {"treble", 6}, {"presence", 6}, {"master", 5}, {"sag", 2}, {"feedback", 6}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
     };
     return p;
