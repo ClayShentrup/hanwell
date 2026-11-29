@@ -42,6 +42,23 @@ template <class F> inline double bisect(F f, double lo, double hi, int n = 100) 
     for (int i = 0; i < n; ++i) { const double m = 0.5 * (lo + hi), fm = f(m); if ((fm > 0) == (flo > 0)) { lo = m; flo = fm; } else hi = m; }
     return 0.5 * (lo + hi);
 }
+// (1.3, for the table builds) the same root by Illinois false position: a bracket [lo, hi] with f(lo), f(hi) of opposite sign,
+// shrunk until it is under tol wide (or f is nil): 6-12 evaluations where bisect takes 60-70; a bisection step whenever false
+// position stalls. Falls back to bisect if the ends do not bracket a root.
+template <class F> inline double rootFP(F f, double lo, double hi, double tol = 1e-13) {
+    double flo = f(lo), fhi = f(hi);
+    if (flo == 0) return lo;
+    if (fhi == 0) return hi;
+    if ((flo > 0) == (fhi > 0)) return bisect(f, lo, hi, 70);
+    int side = 0; double x = 0.5 * (lo + hi);
+    for (int it = 0; it < 200 && hi - lo > tol; ++it) {
+        x = (lo * fhi - hi * flo) / (fhi - flo);
+        if (!(x > lo && x < hi) || it % 8 == 7) x = 0.5 * (lo + hi);
+        const double fx = f(x); if (fx == 0) return x;
+        if ((fx > 0) == (flo > 0)) { lo = x; flo = fx; if (side == 1) fhi *= 0.5; side = 1; } else { hi = x; fhi = fx; if (side == -1) flo *= 0.5; side = -1; }
+    }
+    return x;
+}
 
 // W(z) from ln z, principal branch (Newton on w + ln w = ln z from an asymptotic start; exact to rounding)
 inline double lambertWln(double lnz) {
@@ -176,7 +193,7 @@ template <class F> inline void parallelRows(int n, F f) {
 
 // drain current of a J201 with drain load rd to vdd and the source at vs, for gate voltage vg
 inline double drainCurrent(double vg, double vs, double vdd, double rd) {
-    return bisect([&](double i) { return i - J201::id(vg - vs, std::max(vdd - rd * i - vs, 0.0)); }, 0.0, std::max(vdd - vs, 0.0) / rd + 1e-12, 60);
+    return rootFP([&](double i) { return i - J201::id(vg - vs, std::max(vdd - rd * i - vs, 0.0)); }, 0.0, std::max(vdd - vs, 0.0) / rd + 1e-12, 1e-18);
 }
 
 // the drain node of a J201 with drain load rd to vdd, its source at vs and gate at vg, with its gate-drain junction (the
@@ -184,7 +201,7 @@ inline double drainCurrent(double vg, double vs, double vdd, double rd) {
 // Master does, and holds the drain there): f(d) = (vdd - d)/rd + igd(vg - d) - id(vg - vs, d - vs) falls with d. Returns the
 // drain voltage; ich the channel's current (drain to source), igd the junction's (gate into drain)
 inline double drainNode(double vg, double vs, double vdd, double rd, double& ich, double& igd) {
-    const double d = bisect([&](double x) { return (vdd - x) / rd + J201::ig(vg - x) - J201::id(vg - vs, std::max(x - vs, 0.0)); }, std::min(vs, vg) - 1.0, vdd, 64);
+    const double d = rootFP([&](double x) { return (vdd - x) / rd + J201::ig(vg - x) - J201::id(vg - vs, std::max(x - vs, 0.0)); }, std::min(vs, vg) - 1.0, vdd, 1e-12);
     igd = J201::ig(vg - d); ich = (vdd - d) / rd + igd; return d;
 }
 
@@ -607,15 +624,16 @@ struct DiffPair {
 // q(vg) (Cgs0 Q(vgs) + Cgd0 Q(vgd), the drain and source following the stage's own solve, so the Miller capacitance is the
 // instant's), linearized about a predicted gate voltage into i = gq vg + hq. A gate seen from its network as a Thevenin
 // (v0, r) then sees (v0 - r hq, r) / (1 + r gq): solve the junction against that, re-linearize where the gate landed if it is
-// more than TOL_V off, and commit. Q is any table with a withSlope(v, &dq) (pC, per volt).
+// more than TOL_V off, and commit. Q is any table reader with a withSlope(v, &dq) (pC, per volt), held by value.
 // Integrated by the trapezoidal rule, as these gates' linear capacitances were (their poles, 39-60 kHz at a 384 kHz rate, are not
 // stiff, and BDF2's larger in-band error showed at V1's: -0.07 dB and -0.6 deg at 20 kHz against ngspice, where trapezoidal is exact).
 template <class Q> struct GateCharge {
     static constexpr double TOL_V = 1e-3;
-    const Q* qT = nullptr; double fs = 0, qa = 0, ia = 0, g1 = 0, g2 = 0, g3 = 0, vgp = 0, qp = 0, ce = 0, gq = 0, hq = 0;
-    void reset(double v) { g1 = g2 = g3 = v; double c; qa = 1e-12 * qT->withSlope(v, c); ia = 0; }
+    Q q;   // the charge table's reader, held by value (an engine's copy, a snapshot or the relay's shadow, needs no rebinding)
+    double fs = 0, qa = 0, ia = 0, g1 = 0, g2 = 0, g3 = 0, vgp = 0, qp = 0, ce = 0, gq = 0, hq = 0;
+    void reset(double v) { g1 = g2 = g3 = v; double c; qa = 1e-12 * q.withSlope(v, c); ia = 0; }
     inline void linearize(double v) {
-        vgp = v; double c; qp = 1e-12 * qT->withSlope(v, c); ce = 1e-12 * c;
+        vgp = v; double c; qp = 1e-12 * q.withSlope(v, c); ce = 1e-12 * c;
         gq = 2 * ce * fs; hq = 2 * (qp - ce * vgp - qa) * fs - ia;
     }
     inline void prepare() { linearize(3 * g1 - 3 * g2 + g3); }
@@ -628,7 +646,7 @@ template <class Q> struct GateCharge {
 struct PairQ { const Tab3* t = nullptr; double g2 = 0, rail = 0; inline double withSlope(double v, double& s) const { return t->withSlope(v - g2, g2, rail, s); } };
 // V1's charge read at the stage's source voltage, smoothed (its bias, not its ripple: against ngspice the ripple read through the
 // table put V1's gain 0.02 dB off at every frequency; at the smoothed bias V1 matches to 0.00 dB)
-struct BypassedQ { const Tab2* t = nullptr; const double* vs = nullptr; inline double withSlope(double v, double& s) const { return t->withSlope(v - *vs, *vs, s); } };
+struct BypassedQ { const Tab2* t = nullptr; double vs = 0; inline double withSlope(double v, double& s) const { return t->withSlope(v - vs, vs, s); } };
 // a Tab2 read at a fixed second coordinate (a fixed-rail stage's charge over its gate voltage)
 struct Tab2At { const Tab2* t = nullptr; double r = 0; inline double withSlope(double x, double& s) const { return t->withSlope(x, r, s); } };
 
