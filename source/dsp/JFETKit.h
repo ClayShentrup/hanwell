@@ -379,6 +379,10 @@ struct Tab3 {
     std::vector<float> y, cf; double x0, ix, c0, ic, r0, ir; int nx, nc, nr;
     std::vector<double> P;   // the rows' antiderivatives along x, for pairMean (built by withPrefix)
     void finalize() { cubicRows(y, nx, cf); }
+    // (1.3) across c the rows are blended by Catmull-Rom (four rows), not linearly: the pair's drains curve with the feedback
+    // gate's swing, and a linear blend's kinks every 0.5 V put the phase inverter's 10-16 kHz products 0.8 dB off ngspice
+    static inline void crw(double g, double* w) { const double g2 = g * g, g3 = g2 * g; w[0] = 0.5 * (-g3 + 2 * g2 - g); w[1] = 0.5 * (3 * g3 - 5 * g2 + 2); w[2] = 0.5 * (-3 * g3 + 4 * g2 + g); w[3] = 0.5 * (g3 - g2); }
+    inline void rows4(int j, int* jj) const { for (int q = 0; q < 4; ++q) jj[q] = std::min(std::max(j - 1 + q, 0), nc - 1); }
     void withPrefix() { cubicPrefix(cf, nx, P); }
     void init(double xa, double xb, int n, double ca, double cb, int m, double ra, double rb, int l) {
         x0 = xa; nx = n; ix = (n - 1) / (xb - xa); c0 = ca; nc = m; ic = (m - 1) / (cb - ca); r0 = ra; nr = l; ir = (l - 1) / (rb - ra);
@@ -388,18 +392,17 @@ struct Tab3 {
     inline double operator()(double x, double c, double r) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
-        auto plane = [&](int kk) {
-            const float* a = &cf[(((size_t)kk * nc + j) * nx + i) * 4]; const float* b = a + 4 * nx;
-            const double lo = cubicAt(a, f), hi = cubicAt(b, f); return lo + g * (hi - lo); };
+        double w[4]; int jj[4]; crw(g, w); rows4(j, jj);
+        auto plane = [&](int kk) { double s = 0; for (int q = 0; q < 4; ++q) s += w[q] * cubicAt(&cf[(((size_t)kk * nc + jj[q]) * nx + i) * 4], f); return s; };
         const double p0 = plane(k), p1 = plane(k + 1); return p0 + h * (p1 - p0);
     }
     // two tables on the same grid read at the same point (the indices found once)
     static inline void pair(const Tab3& A, const Tab3& B, double x, double c, double r, double& a, double& b) {
         const double t = clampd((x - A.x0) * A.ix, 0.0, A.nx - 1.001), u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
         const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
-        const size_t o0 = (((size_t)k * A.nc + j) * A.nx + i) * 4, o1 = o0 + (size_t)A.nc * A.nx * 4; const int nx = A.nx;
-        auto plane = [&](const float* p) { const double lo = cubicAt(p, f), hi = cubicAt(p + 4 * nx, f); return lo + g * (hi - lo); };
-        const double a0 = plane(&A.cf[o0]), a1 = plane(&A.cf[o1]), b0 = plane(&B.cf[o0]), b1 = plane(&B.cf[o1]);
+        double w[4]; int jj[4]; crw(g, w); A.rows4(j, jj);
+        auto plane = [&](const Tab3& T, int kk) { double s = 0; for (int q = 0; q < 4; ++q) s += w[q] * cubicAt(&T.cf[(((size_t)kk * T.nc + jj[q]) * T.nx + i) * 4], f); return s; };
+        const double a0 = plane(A, k), a1 = plane(A, k + 1), b0 = plane(B, k), b1 = plane(B, k + 1);
         a = a0 + h * (a1 - a0); b = b0 + h * (b1 - b0);
     }
     // two tables' means over x in [xa, xb] at (c, r) (first-order ADAA; both need withPrefix)
@@ -410,20 +413,21 @@ struct Tab3 {
         if (std::abs(xb - xa) * A.ix < 0.5) { pair(A, B, 0.5 * (xa + xb), c, r, a, b); return; }
         const double u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
         const int j = (int)u, k = (int)v; const double g = u - j, h = v - k, ta = (xa - A.x0) * A.ix, tb = (xb - A.x0) * A.ix;
-        const size_t r00 = (size_t)k * A.nc + j, r01 = r00 + 1, r10 = r00 + A.nc, r11 = r10 + 1; const int nx = A.nx;
+        double w[4]; int jj[4]; crw(g, w); A.rows4(j, jj); const int nx = A.nx;
         auto m4 = [&](const Tab3& T) {
-            const double p00 = rowMean(T.cf, T.P, r00, nx, ta, tb), p01 = rowMean(T.cf, T.P, r01, nx, ta, tb), p10 = rowMean(T.cf, T.P, r10, nx, ta, tb), p11 = rowMean(T.cf, T.P, r11, nx, ta, tb);
-            const double p0 = p00 + g * (p01 - p00), p1 = p10 + g * (p11 - p10); return p0 + h * (p1 - p0); };
+            double p0 = 0, p1 = 0;
+            for (int q = 0; q < 4; ++q) { p0 += w[q] * rowMean(T.cf, T.P, (size_t)k * T.nc + jj[q], nx, ta, tb); p1 += w[q] * rowMean(T.cf, T.P, (size_t)(k + 1) * T.nc + jj[q], nx, ta, tb); }
+            return p0 + h * (p1 - p0); };
         a = m4(A); b = m4(B);
     }
     // the same interpolant and its slope along x (the derivative of the Catmull-Rom cubic, blended as the values are)
     inline double withSlope(double x, double c, double r, double& dydx) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
-        auto cat = [&](const float* p, double& d) { d = cubicSlope(p, f) * ix; return cubicAt(p, f); };
-        auto plane = [&](int kk, double& d) {
-            const float* a = &cf[(((size_t)kk * nc + j) * nx + i) * 4]; const float* b = a + 4 * nx; double da, db;
-            const double lo = cat(a, da), hi = cat(b, db); d = da + g * (db - da); return lo + g * (hi - lo); };
+        double w[4]; int jj[4]; crw(g, w); rows4(j, jj);
+        auto plane = [&](int kk, double& d) { double s = 0; d = 0;
+            for (int q = 0; q < 4; ++q) { const float* p = &cf[(((size_t)kk * nc + jj[q]) * nx + i) * 4]; s += w[q] * cubicAt(p, f); d += w[q] * cubicSlope(p, f) * ix; }
+            return s; };
         double d0, d1; const double p0 = plane(k, d0), p1 = plane(k + 1, d1);
         dydx = d0 + h * (d1 - d0); return p0 + h * (p1 - p0);
     }
@@ -450,14 +454,29 @@ struct DiffPair {
     }
     // the same, with the junction's voltage jj; ig1 here is gate 1's junction currents (source and drain) and its whole leak
     void solveJ(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj) const { double vs; solveJS(g1, g2, v, oa, ob, ig1, jj, vs); }
-    void solveJS(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj, double& vsOut) const {
+    void solveJS(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj, double& vsOut, double hint = 1e300) const {
         // each drain with its gate-drain junction (drainNode): a gate driven above its drain feeds that drain directly
         double ia = 0, ib = 0, ja = 0, jb = 0, I = 0;
         const double c1 = rl1 > 0 ? 1 / rl1 : 0.0, c2 = rl2 > 0 ? 1 / rl2 : 0.0, den = 1 + rt * (c1 + c2);
         auto jOf = [&](double cur) { return rt * (cur + g1 * c1 + g2 * c2) / den; };
-        const double vs = bisect([&](double s) {
+        auto f = [&](double s) {
             drainNode(g1, s, v, rda, ia, ja); drainNode(g2, s, v, rdb, ib, jb);
-            I = ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s); return jOf(I) + rb * I - s; }, -v, v, 60);
+            I = ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s); return jOf(I) + rb * I - s; };
+        double vs;
+        if (hint > 1e299) vs = bisect(f, -v, v, 60);
+        else {   // (table builds) from the neighbouring cell's root: a bracket grown about it, then Illinois false position (f falls in s)
+            double lo = hint - 0.02, hi = hint + 0.02, flo = f(lo), fhi = f(hi), w = 0.02;
+            while (flo < 0 && lo > -v) { w *= 2; lo = std::max(-v, hint - w); flo = f(lo); }
+            while (fhi > 0 && hi < v) { w *= 2; hi = std::min(v, hint + w); fhi = f(hi); }
+            if (!(flo >= 0 && fhi <= 0)) vs = bisect(f, -v, v, 60);
+            else { int side = 0; vs = lo;
+                for (int it = 0; it < 100 && hi - lo > 1e-13; ++it) {
+                    vs = (lo * fhi - hi * flo) / (fhi - flo); if (!(vs > lo && vs < hi)) vs = 0.5 * (lo + hi);
+                    const double fv = f(vs); if (fv == 0) break;
+                    if (fv > 0) { lo = vs; flo = fv; if (side == 1) fhi *= 0.5; side = 1; } else { hi = vs; fhi = fv; if (side == -1) flo *= 0.5; side = -1; }
+                    if (std::abs(fv) < 1e-15) break;
+                } }
+        }
         oa = drainNode(g1, vs, v, rda, ia, ja); ob = drainNode(g2, vs, v, rdb, ib, jb);
         I = ia + ib + J201::ig(g1 - vs) + J201::ig(g2 - vs); jj = jOf(I); vsOut = vs;
         ig1 = J201::ig(g1 - vs) + ja + (g1 - jj) * c1;
@@ -483,7 +502,7 @@ struct DiffPair {
         rail0 = nominal; smallSignal(nominal);
         // gate 1's swing from U_LO to U_HI: a hot Master drives it to -21 V (harder playing further) (its coupling cap's charge on top of the
         // swing), where the pair is cut off and gate 1's leak current is all the netlist's (see rl1); the table must reach it
-        const int NU = 379, NC = 17;
+        const int NU = 757, NC = 33;   // (1.3) converged: doubling either axis moves the 10-16 kHz products under 1 dB of residual
         ta.init(U_LO, U_HI, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta; tq = ta;
         qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
         parallelRows(m * NC, [&](int row) {
@@ -491,9 +510,10 @@ struct DiffPair {
             const double v = railLo + (railHi - railLo) * k / (m - 1), j0 = junction0(v);
             double a0, b0, g0; solve(j0, j0, v, a0, b0, g0);
             if (jc == 0) { qa.y[(size_t)k] = (float)a0; qb.y[(size_t)k] = (float)b0; qj.y[(size_t)k] = (float)j0; }
+            double hint = 1e300;
             for (int i = 0; i < NU; ++i) {
                 const double u = U_LO + (U_HI - U_LO) * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
-                double a, b, g, jj, vs; solveJS(j0 + c + u, j0 + c, v, a, b, g, jj, vs);
+                double a, b, g, jj, vs; solveJS(j0 + c + u, j0 + c, v, a, b, g, jj, vs, hint); hint = vs;
                 if (rl1 > 0) g -= (c + u) * (1 - kj) / rl1;   // the linear part of gate 1's leak is the drive network's (see rl1)
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
                 { using DQ = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>; double c1, c2; const double g1 = j0 + c + u;   // gate 1's junction charge (pC)
@@ -627,14 +647,20 @@ struct DrainCharge {
     double charge(double vd, double vg, double& c) const { double cj; const double q = cm * vd - CGD0 * DQ::q(vg - vd, cj); c = cm + CGD0 * cj; return q; }
     void reset(double vdRest, double vgRest) { rest = vdRest; d1 = d2 = d3 = vdRest; double c; qa = qb = charge(vdRest, vgRest, c); b0 = 1; z1 = 0; }
     // this sample's map from the static drain (AC) to the drain (AC), with the gate at vg (absolute)
-    inline void prepare(double vg, double vdRest) {
-        rest = vdRest; vgNow = vg; vdp = 3 * d1 - 3 * d2 + d3; qp = charge(vdp, vg, ce);
+    inline void prepare(double vg, double vdRest) { rest = vdRest; vgNow = vg; linearize(3 * d1 - 3 * d2 + d3); }
+    inline void linearize(double v) {
+        vdp = v; qp = charge(vdp, vgNow, ce);
         const double g = 1.5 * ce * fs, h = (1.5 * (qp - ce * vdp) - 2 * qa + 0.5 * qb) * fs, G = 1 / R + g;
         b0 = (1 / R) / G; z1 = b0 * rest - rest - h / G;
     }
-    inline double commit(double vstatic) {   // after prepare(): the drain (AC) for this static drain, committed
-        const double vd = b0 * vstatic + z1, va = vd + rest;
-        const double q = qp + ce * (va - vdp); qb = qa; qa = q; d3 = d2; d2 = d1; d1 = va; return vd;
+    static constexpr double TOL_V = 1e-3;
+    // after prepare(): the drain (AC) for this static drain, committed; re-linearized where the drain landed (Newton on the
+    // charge) while it lands more than TOL_V from the linearization (a hot Master flips the drain tens of volts in a sample,
+    // where the junction's capacitance changes several-fold and a charge kept off its law would drift)
+    inline double commit(double vstatic) {
+        double vd = b0 * vstatic + z1;
+        for (int it = 0; it < 12 && std::abs(vd + rest - vdp) > TOL_V; ++it) { linearize(vd + rest); vd = b0 * vstatic + z1; }
+        const double va = vd + rest, q = qp + ce * (va - vdp); qb = qa; qa = q; d3 = d2; d2 = d1; d1 = va; return vd;
     }
 };
 
