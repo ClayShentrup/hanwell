@@ -9,8 +9,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -eu
 cd "$(dirname "$0")/.."
-SOURCES="source/dsp/Hanwell.h source/dsp/HanwellCircuit.h source/dsp/JFETKit.h source/dsp/TubeKit.h web/hanwell_web.cpp tools/build_web.sh extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h"
-FLAGS="-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576"
+SOURCES="source/dsp/Hanwell.h source/dsp/HanwellCircuit.h source/dsp/JFETKit.h source/dsp/TubeKit.h web/hanwell_web.cpp tools/hanwell_tables.cpp tools/build_web.sh extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h"
+# the tables (1.3): recorded by a native build of tools/hanwell_tables.cpp and embedded (HW_TABLES), so the browser replays them
+FLAGS="-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 -DHW_TABLES=1 -Wno-c++26-extensions"
 hash() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 SRCHASH=$(hash $SOURCES | awk '{print $1}' | hash | awk '{print $1}')
 
@@ -27,6 +28,9 @@ if [ "${1:-}" = "--check" ]; then
 fi
 
 OUT=${OUT:-docs/play/hanwell.wasm}
+TABLES_TOOL=$(mktemp -t hanwell_tables.XXXXXX)
+${CXX:-c++} -std=c++20 -O3 -ffp-contract=off -Iextern/rootstock/include tools/hanwell_tables.cpp -o "$TABLES_TOOL"
+"$TABLES_TOOL" web/hanwell_tables.bin; rm -f "$TABLES_TOOL"
 # at most 4 compile threads (a busy machine stays responsive)
 BINARYEN_CORES=${BINARYEN_CORES:-4} EMCC_CORES=${EMCC_CORES:-4} em++ $FLAGS web/hanwell_web.cpp -o "$OUT"
 VERSION=$(em++ --version | head -1 | sed 's/.*) \([0-9][0-9.]*\).*/\1/')

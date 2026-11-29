@@ -5,6 +5,15 @@
 #include "../source/dsp/Hanwell.h"
 #include <emscripten/emscripten.h>
 
+#ifdef HW_TABLES   // the shared stages' tables, recorded natively (tools/hanwell_tables.cpp) and replayed on the first create
+namespace {
+const unsigned char kTables[] = {
+#embed "hanwell_tables.bin"
+};
+const bool kTablesSet = jk::tableIO().replayFrom(kTables, sizeof kTables);
+}
+#endif
+
 namespace {
 // parameter ids, in the order of the `params` list in docs/play/amp.js
 enum Id { GAIN, CLIP, BASS, MIDDLE, TREBLE, PRESENCE, MASTER, SAG, FEEDBACK, BRIGHT, ECHO, TIME, REVERB, OUTPUT, INVOLTS, NPARAM };
@@ -23,7 +32,9 @@ struct Amp {
 extern "C" {
 // a new amp at this sample rate, prepared with the plug-in's defaults (the first call also builds the shared tables)
 EMSCRIPTEN_KEEPALIVE Amp* amp_create(double sampleRate) {
-    auto* a = new Amp; a->sr = sampleRate; a->e.setParams(a->p); a->e.prepare(sampleRate); return a;
+    auto* a = new Amp; a->sr = sampleRate; a->e.setParams(a->p); a->e.prepare(sampleRate);
+    jk::tableIO().src = {}; jk::tableIO().rsz = {};   // the replayed copy is no longer needed once the shared stages exist
+    return a;
 }
 EMSCRIPTEN_KEEPALIVE void amp_destroy(Amp* a) { for (auto* s : a->snaps) delete s; delete a; }
 // the engine's whole state (every capacitor, delay line and supply node, and the settings) copied into a numbered slot,

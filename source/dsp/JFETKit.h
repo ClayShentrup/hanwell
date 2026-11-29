@@ -7,6 +7,8 @@
 #include "TubeKit.h"
 #include <rootstock/dsp/jfet.h>
 #include <rootstock/dsp/junction.h>
+#include <cstring>
+#include <cstdint>
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #include <thread>
 #define JK_THREADS 1
@@ -59,6 +61,45 @@ template <class F> inline double rootFP(F f, double lo, double hi, double tol = 
     }
     return x;
 }
+
+// (1.3) The expensive tables' values recorded once and replayed: tools/hanwell_tables.cpp records every table the shared stages
+// fill (in build order) into a blob; the browser build embeds that blob and replays it, so a phone does not spend tens of seconds
+// solving the phase inverter's grid (the plug-in builds them on its threads, as before). Replay checks each table's size
+// against the recorded one and, at the first mismatch (a blob from other sources), stops replaying and computes the rest.
+struct TableIO {
+    enum Mode { Off, Record, Replay } mode = Off;
+    std::vector<float> rec; std::vector<uint32_t> sizes;            // recording
+    std::vector<float> src; std::vector<uint32_t> rsz; size_t pos = 0, k = 0;   // replaying
+    bool take(std::vector<float>& y) {
+        if (mode != Replay) return false;
+        if (k >= rsz.size() || rsz[k] != y.size() || pos + y.size() > src.size()) { mode = Off; return false; }
+        std::copy(src.begin() + (long)pos, src.begin() + (long)(pos + y.size()), y.begin()); pos += y.size(); ++k; return true;
+    }
+    void put(const std::vector<float>& y) { if (mode == Record) { rec.insert(rec.end(), y.begin(), y.end()); sizes.push_back((uint32_t)y.size()); } }
+    // the blob: "HWT2", the table count, each table's size, then the values: each table's float32 bit patterns XOR'd with their
+    // predecessor's (smooth tables share their high bits), split into four byte planes (exact, and it compresses to about a
+    // third: the transport's gzip carries it)
+    std::vector<unsigned char> blob() const {
+        const size_t N = rec.size(); std::vector<uint32_t> u(N); std::memcpy(u.data(), rec.data(), 4 * N);
+        for (size_t i = N, t = sizes.size(); t-- > 0;) { const size_t s = sizes[t]; for (size_t j = i - 1; j > i - s; --j) u[j] ^= u[j - 1]; i -= s; }
+        std::vector<unsigned char> b(8 + 4 * sizes.size() + 4 * N); std::memcpy(b.data(), "HWT2", 4); const uint32_t n = (uint32_t)sizes.size(); std::memcpy(b.data() + 4, &n, 4);
+        std::memcpy(b.data() + 8, sizes.data(), 4 * sizes.size()); unsigned char* d = b.data() + 8 + 4 * sizes.size();
+        for (size_t i = 0; i < N; ++i) for (int p = 0; p < 4; ++p) d[(size_t)p * N + i] = (unsigned char)(u[i] >> (8 * p));
+        return b;
+    }
+    bool replayFrom(const unsigned char* b, size_t len) {
+        if (len < 8 || std::memcmp(b, "HWT2", 4)) return false; uint32_t n; std::memcpy(&n, b + 4, 4);
+        if (len < 8 + 4 * (size_t)n) return false; rsz.resize(n); std::memcpy(rsz.data(), b + 8, 4 * (size_t)n);
+        size_t N = 0; for (auto s : rsz) N += s; if (len != 8 + 4 * (size_t)n + 4 * N) return false;
+        const unsigned char* d = b + 8 + 4 * (size_t)n; src.resize(N);   // decoded straight into the values (no second copy)
+        for (size_t i = 0, t = 0; t < rsz.size(); i += rsz[t++]) { uint32_t prev = 0;
+            for (size_t j = i; j < i + rsz[t]; ++j) {
+                uint32_t u = (uint32_t)d[j] | (uint32_t)d[N + j] << 8 | (uint32_t)d[2 * N + j] << 16 | (uint32_t)d[3 * N + j] << 24;
+                if (j > i) u ^= prev; prev = u; std::memcpy(&src[j], &u, 4); } }
+        pos = k = 0; mode = Replay; return true;
+    }
+};
+inline TableIO& tableIO() { static TableIO t; return t; }
 
 // W(z) from ln z, principal branch (Newton on w + ln w = ln z from an asymptotic start; exact to rounding)
 inline double lambertWln(double lnz) {
@@ -200,8 +241,16 @@ inline double drainCurrent(double vg, double vs, double vdd, double rd) {
 // netlist's J201 carries it: it conducts when the drain is pulled below the gate, as a phase inverter hammered from a hot
 // Master does, and holds the drain there): f(d) = (vdd - d)/rd + igd(vg - d) - id(vg - vs, d - vs) falls with d. Returns the
 // drain voltage; ich the channel's current (drain to source), igd the junction's (gate into drain)
-inline double drainNode(double vg, double vs, double vdd, double rd, double& ich, double& igd) {
-    const double d = rootFP([&](double x) { return (vdd - x) / rd + J201::ig(vg - x) - J201::id(vg - vs, std::max(x - vs, 0.0)); }, std::min(vs, vg) - 1.0, vdd, 1e-12);
+inline double drainNode(double vg, double vs, double vdd, double rd, double& ich, double& igd, double* hint = nullptr) {
+    auto f = [&](double x) { return (vdd - x) / rd + J201::ig(vg - x) - J201::id(vg - vs, std::max(x - vs, 0.0)); };   // falls with x
+    const double lo0 = std::min(vs, vg) - 1.0; double d;
+    if (hint && *hint > lo0 && *hint < vdd) {   // (table builds) a bracket grown about the last root
+        double w = 1e-3, lo = std::max(lo0, *hint - w), hi = std::min(vdd, *hint + w);
+        while (f(lo) < 0 && lo > lo0) { w *= 4; lo = std::max(lo0, *hint - w); }
+        while (f(hi) > 0 && hi < vdd) { w *= 4; hi = std::min(vdd, *hint + w); }
+        d = rootFP(f, lo, hi, 1e-12);
+    } else d = rootFP(f, lo0, vdd, 1e-12);
+    if (hint) *hint = d;
     igd = J201::ig(vg - d); ich = (vdd - d) / rd + igd; return d;
 }
 
@@ -223,7 +272,8 @@ struct CSStage {
     void build(double gLo, double gHi, int n, double railLo = -1, double railHi = -1, int m = 1) {
         rlo = railLo > 0 ? railLo : vdd; rhi = railHi > 0 ? railHi : vdd + 1; nr = m;
         td.init(gLo, gHi, n, rlo, rhi, std::max(m, 2)); ts.init(gLo, gHi, n, rlo, rhi, std::max(m, 2));
-        if (m > 1) parallelRows(m, [&](int k) {
+        if (tableIO().take(td.y) && tableIO().take(ts.y)) {}   // replayed (TableIO)
+        else if (m > 1) parallelRows(m, [&](int k) {
             const double v = rlo + (rhi - rlo) * k / (m - 1);
             for (int i = 0; i < n; ++i) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), v, d, s); td.at(i, k) = (float)d; ts.at(i, k) = (float)s; }
         });
@@ -231,6 +281,7 @@ struct CSStage {
             parallelRows(16, [&](int t) { for (int i = t; i < n; i += 16) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), vdd, d, s); td.at(i, 0) = (float)d; ts.at(i, 0) = (float)s; } });
             for (int i = 0; i < n; ++i) { td.at(i, 1) = td.at(i, 0); ts.at(i, 1) = ts.at(i, 0); }
         }
+        tableIO().put(td.y); tableIO().put(ts.y);
         td.finalize(); ts.finalize();
         solve(0, vdd, vdq, vsq);
         // where the junction starts to conduct (vg - vs = 0.3 V)
@@ -320,10 +371,11 @@ struct CSStage {
     void buildClampR(double rLo, double rHi, int rows, double vmax, int n = 1201) {
         clampR = 0; clampV1 = vmax;
         clampT.init(vgOn, vmax, n, std::log(rLo), std::log(rHi), rows);
-        parallelRows(rows, [&](int k) {
+        if (!tableIO().take(clampT.y)) parallelRows(rows, [&](int k) {
             const double r = std::exp(clampT.r0 + k / clampT.ir);
             for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, vdd);
         });
+        tableIO().put(clampT.y);
         clampT.finalize();
     }
     inline double gateU(double v, double u) const {
@@ -476,8 +528,9 @@ struct DiffPair {
         double ia = 0, ib = 0, ja = 0, jb = 0, I = 0;
         const double c1 = rl1 > 0 ? 1 / rl1 : 0.0, c2 = rl2 > 0 ? 1 / rl2 : 0.0, den = 1 + rt * (c1 + c2);
         auto jOf = [&](double cur) { return rt * (cur + g1 * c1 + g2 * c2) / den; };
+        double ha = 1e300, hb = 1e300; double* pa = hint < 1e299 ? &ha : nullptr; double* pb = hint < 1e299 ? &hb : nullptr;   // the drains' roots, warm
         auto f = [&](double s) {
-            drainNode(g1, s, v, rda, ia, ja); drainNode(g2, s, v, rdb, ib, jb);
+            drainNode(g1, s, v, rda, ia, ja, pa); drainNode(g2, s, v, rdb, ib, jb, pb);
             I = ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s); return jOf(I) + rb * I - s; };
         double vs;
         if (hint > 1e299) vs = bisect(f, -v, v, 60);
@@ -522,7 +575,9 @@ struct DiffPair {
         const int NU = 757, NC = 33;   // (1.3) converged: doubling either axis moves the 10-16 kHz products under 1 dB of residual
         ta.init(U_LO, U_HI, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta; tq = ta;
         qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
-        parallelRows(m * NC, [&](int row) {
+        auto& io = tableIO();
+        const bool replayed = io.take(ta.y) && io.take(tb.y) && io.take(tg.y) && io.take(tq.y) && io.take(qa.y) && io.take(qb.y) && io.take(qj.y);
+        if (!replayed) parallelRows(m * NC, [&](int row) {
             const int k = row / NC, jc = row % NC;
             const double v = railLo + (railHi - railLo) * k / (m - 1), j0 = junction0(v);
             double a0, b0, g0; solve(j0, j0, v, a0, b0, g0);
@@ -537,6 +592,7 @@ struct DiffPair {
                   tq.at(i, jc, k) = (float)(1e12 * (rootstock::dsp::j201::Junctions::cgs0 * DQ::exact(g1 - vs, c1) + rootstock::dsp::j201::Junctions::cgd0 * DQ::exact(g1 - a, c2))); }
             }
         });
+        for (auto* y : {&ta.y, &tb.y, &tg.y, &tq.y, &qa.y, &qb.y, &qj.y}) io.put(*y);
         ta.finalize(); tb.finalize(); tg.finalize(); tq.finalize(); qa.finalize(); qb.finalize(); qj.finalize(); ta.withPrefix(); tb.withPrefix();
         // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
         uOn = 14;
@@ -703,9 +759,10 @@ struct CoupledGate {
     static void buildCharge(const CSStage& st, double gLo, double gHi, int n, Tab2& q) {
         const int m = std::max(st.nr, 2); const bool fixed = st.nr <= 1;   // a fixed-rail stage: two equal rows about its rail
         q.init(gLo, gHi, n, fixed ? st.vdd - 1 : st.rlo, fixed ? st.vdd + 1 : st.rhi, m);
-        parallelRows(m, [&](int k) { const double v = st.nr > 1 ? st.rlo + (st.rhi - st.rlo) * k / (m - 1) : st.vdd;
+        if (!tableIO().take(q.y)) parallelRows(m, [&](int k) { const double v = st.nr > 1 ? st.rlo + (st.rhi - st.rlo) * k / (m - 1) : st.vdd;
             for (int i = 0; i < n; ++i) { const double vg = gLo + (gHi - gLo) * i / (n - 1); double d, s, c1, c2; st.solve(vg, v, d, s);
                 q.at(i, k) = (float)(1e12 * (CGS0 * DQ::exact(vg - s, c1) + CGD0 * DQ::exact(vg - d, c2))); } });
+        tableIO().put(q.y);
         q.finalize();
     }
     const Tab2* qT = nullptr;
