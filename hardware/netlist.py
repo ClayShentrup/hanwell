@@ -89,8 +89,8 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         a(f"RCG wb fi {D['CLIP_RG']}"); a(f"RCF fi vd {rclip}"); a(f"EOA oar 0 0 fi 1e5"); a(f"BOA vd 0 V={sat("V(oar)")}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
-            a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 D1N4007")
-            a(f"DD1_{n} dn1_{n} kk D1N4007"); a(f"DD2_{n} 0 dn1_{n} D1N4007")
+            a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 LEDRED")
+            a(f"DD1_{n} 0 kk LEDRED")
         a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat("V(kk)")}")
         a(f"RCF2 kb hi {rclip}"); a(f"RCG2 hi lc {D['CLIP_RG']}"); a(f"EOH loar 0 0 hi 1e5"); a(f"BBU4 lc 0 V={sat("V(loar)")}"); a(f"RCO lc wg {rout}")
         cg = "wg"

@@ -70,15 +70,15 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdle;
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
-        {"gain", "gain", 118, 214, 92, "Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
-        {"jubilee", "clip", 250, 214, 60, "Clip: red LEDs clip the tops of the notes you dig in on, the same at every Gain (the stage sits before the Gain pot), with an asymmetric edge; a second gang on the pot undoes its drive, so softer playing passes untouched and Clip adds no volume. 0 switches the stage out. Clearest at low and middle Gain."},
+        {"gain", "gain", 118, 214, 92, "Gain: a 100k pot on a smooth audio taper between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top."},
+        {"jubilee", "clip", 250, 214, 60, "Clip: what kind of distortion, while Gain sets how much. At 0 the JFET stages do the squashing, soft and round; turned up, the same amount moves to red LEDs (two one way, one the other): a hard, lopsided edge with more even harmonics, at the same loudness. A ganged pot undoes its own drive, so the stage is exactly unity below the LEDs' knee. Subtle at clean settings, where there is little distortion to move."},
         {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
         {"middle", "middle", 500, 214, 60, "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
         {"treble", "treble", 600, 214, 60, "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other."},
-        {"presence", "presence", 700, 214, 60, "Presence: 68 nF and a 22k pot shunt treble out of the speaker feedback, so the top end opens up, as on a 2203. It acts through the feedback: strongest with Feedback high, nothing to act on at 0."},
-        {"master", "master", 850, 214, 60, "Master: a 100k log pot after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Push it for power-amp compression and sag."},
+        {"presence", "presence", 700, 214, 60, "Presence: 100 nF and a 50k reverse-log pot shunt treble out of the speaker feedback, as on a 2203, so the top end opens up. It acts through the feedback: strongest with Feedback high, gentler at the default, nothing to act on at 0."},
+        {"master", "master", 850, 214, 60, "Master: a 100k pot on a smooth audio taper after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Push it for power-amp compression and sag."},
         {"sag", "sag", 950, 214, 60, "Sag: the supply's give. At 0 the power amp's rails are stiff; turned up, they droop with the load like a valve rectifier's: earlier breakup when you dig in, dirtier soft picking, a spongier feel, longer notes and some brown-out, with no swell. Strongest with Master up."},
-        {"feedback", "feedback", 1050, 214, 60, "Feedback: a 100k pot sets how much of the speaker signal (through 270k) returns to the phase inverter. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks."},
+        {"feedback", "feedback", 1050, 214, 60, "Feedback: a 100k pot sets how much of the speaker signal (through 62k) returns to the phase inverter: up to about 13 dB of feedback. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks."},
         {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo in the effects loop, after the master. One knob raises its level and its repeats together."},
         {"time", "time", 500, 370, 60, "Time: the echo's delay, 60 ms (slapback) to one second."},
         {"reverb", "reverb", 600, 370, 60, "Reverb: a plate after the echo, in the effects loop; with either effect up, each speaker gets its own power stage. One knob raises its level and its length together."},
@@ -98,7 +98,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     }
     struct T { const char* id; const char* label; const char* help; };
     const T ts[] = {
-        {"bright", "bright", "Bright: a 10 nF cap across the top of the gain pot. Adds sparkle at low gain; it fades out of the picture as the gain comes up."},
+        {"bright", "bright", "Bright: 330 pF and 22k across the top of the gain pot, through a vactrol that fades in over 100 ms (no click). Adds treble at low gain, about 6 dB at 8 kHz, without turning the amp up; it fades out of the picture as the gain comes up."},
     };
     for (auto& t : ts) {
         auto tg = std::make_unique<Toggle>(t.label);

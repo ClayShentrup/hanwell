@@ -68,8 +68,9 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 # the Clip pot (closed at 0) joins the wiper to the gate directly; turned up, the switch opens and the wiper drives:
 #   drive: a buffer, then an inverting OPA2134 stage, gain -G = -Rf / CLIP_RG, Rf gang A of a two-gang 100k digital pot set by
 #     the head's controller from the Clip and Gain knobs (G from CLIP_GMIN, an attenuator, to 30);
-#   the LEDs: CLIP_RS into five strings in parallel to ground, each a red LED + 1N4007 one way and two 1N4007s the other, so
-#     the clipping is strongly asymmetric (about 1.85 V against 0.96 V at 1 mA): even harmonics, a lopsided edge;
+#   the LEDs: CLIP_RS into five strings in parallel to ground, each two red LEDs in series one way and one red LED the other
+#     (the Jubilee's red LEDs on both sides; the asymmetry from the count, about 2.7 V against 1.4 V at 1 mA): even
+#     harmonics, a lopsided edge;
 #     a unity buffer reads their node;
 #   level hold: an inverting stage with gang B (the same value as gang A) in and CLIP_RG as its feedback: exactly -1 / G, so
 #     below the strings' knee the stage is unity at every setting; then CLIP_ROUT into the cold clipper's gate, a third
@@ -84,8 +85,8 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 # Gain 4 and barely anything at Gain 10.
 NV = 0.025865   # kT/q at 27 C
 LED_N, LED_IS, D_N, D_IS = 3.63, 93.1e-12, 1.80803, 7.02767e-9   # hardware/spice/diodes.lib
-up_nvt = (LED_N + D_N) * NV; up_v = LED_N * NV * math.log(1e-3 / LED_IS) + D_N * NV * math.log(1e-3 / D_IS)   # one string at 1 mA
-dn_nvt = 2 * D_N * NV; dn_v = 2 * D_N * NV * math.log(1e-3 / D_IS)
+up_nvt = 2 * LED_N * NV; up_v = up_nvt * math.log(1e-3 / LED_IS)   # one string at 1 mA: two red LEDs
+dn_nvt = LED_N * NV; dn_v = dn_nvt * math.log(1e-3 / LED_IS)          # one red LED
 D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.2, CLIP_LAW=0.7, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
          N_STRINGS=NSTR, JUB_UP_V=up_v - up_nvt * math.log(NSTR), JUB_UP_NVT=up_nvt, JUB_DN_V=dn_v - dn_nvt * math.log(NSTR), JUB_DN_NVT=dn_nvt)
 D.update(CLIP_VLED=math.sqrt(D["JUB_UP_V"] * D["JUB_DN_V"]))
