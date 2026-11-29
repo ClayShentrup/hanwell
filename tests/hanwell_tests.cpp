@@ -190,7 +190,9 @@ int main(int argc, char** argv) {
         double ce = 0;   // the cold clipper's clamp is tabulated over its source resistance too: check it between the rows
         for (double r : {97.7, 433.0, 1500.0, 4321.0, 8074.0, 12876.0})
             for (double v = cold.vgOn; v < hwc::BUF_SWING; v += 0.0173) ce = std::max(ce, std::abs(cold.gateU(v, std::log(r)) - cold.gateExact(v, r, hwc::PRE_VDD)));
-        for (double v = e.v2a.vgOn; v < 25; v += 0.0173) ce = std::max(ce, std::abs(e.v2a.gate(v, 0, hwc::PRE_VDD) - e.v2a.gateExact(v, e.v2a.clampR, hwc::PRE_VDD)));
+        // (1.3) V2a's and the power-character gates' clamps are exact solves behind a one-exp early-out: against the full solve
+        { const CSStage& v2 = stages().v2a; for (double r : {8e3, 19e3, 40e3}) for (double v = v2.vgOn; v < 25; v += 0.0173)
+            ce = std::max(ce, std::abs(CoupledGate::clampGate(v2, v, r, hwc::PRE_VDD) - v2.gateExact(v, r, hwc::PRE_VDD))); }
         check(ce < 1e-3, "gate clamps (tables) against their exact solve", "%.2g V (limit %.0g)", ce, 1e-3);
         int unbracketed = 0;   // the exact solve itself brackets its root to 1e-10 V (it once stalled 60 mV from the root)
         for (double r : {97.7, 1500.0, 12876.0}) for (double v = cold.vgOn + 1e-3; v < hwc::BUF_SWING; v += 0.0037) {
@@ -202,7 +204,7 @@ int main(int argc, char** argv) {
         check(te < 2e-3, "cold clipper table against the J201 equations (gate to 13.4 V)", "%.2g V (limit %.0g)", te, 2e-3);
         double cle = 0;   // the Clip strings in closed form against a bracketed Newton solve of their equation behind node K
         {
-            Engine c; c.prepare(FS); const double rt = c.kn.Z[0][0];
+            Engine c; c.prepare(FS); const double rt = c.kn.Z[0][0] * (1 + c.kT);   // the strings solve behind (1 + kT) x the port (their stored charge, 1.3)
             for (double v0 = -15; v0 <= 15; v0 += 0.00137) {
                 auto f = [&](double i) { const double av = std::abs(v0), x = av - rt * i, is = v0 >= 0 ? c.jub.isU : c.jub.isD, nvt = v0 >= 0 ? c.jub.nvtU : c.jub.nvtD;
                     return i - is * std::expm1(x / nvt); };   // falls... rises in i: the string current for which KVL holds
@@ -213,12 +215,12 @@ int main(int argc, char** argv) {
             }
         }
         check(cle < 1e-9, "Clip LED strings (closed form) against bisection, as volts", "%.2g V (limit %.0g)", cle, 1e-9);
-        // the Clip law: the drive and hold are exact inverses (the ganged pot: the stage is unity below the LEDs' knee, so Clip
+        // the Clip law: the hold is the drive's inverse times its measured makeup (1.3: the ganged pot; below the LEDs' knee the stage is the makeup, so Clip
         // changes the clipping, never the gain), the drive's gain stays inside the pot's range, and the LEDs' clipping level moves
         // from above anything the wiper carries at Clip 0+ down to CLIP_VKNEE at Clip 10, at every Gain
         double rng = 0, thr0 = 1e9, thr10 = 0;
         for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.0, 0.5, 2.5, 5.0, 7.5, 10.0}) {
-            const double gA = std::clamp(hw::potA(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA);
+            const double gA = std::clamp(hw::potA(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA, g / 10);
             if (G < hwc::CLIP_GMIN - 1e-12 || G > hwc::R_CLIP / hwc::CLIP_RG + 1e-9) rng = 1;
             if (clip == 0.0) thr0 = std::min(thr0, hwc::CLIP_VLED / G / (hwc::BUF_SWING * gA));
             if (g >= 6 && clip == 10.0) thr10 = std::max(thr10, hwc::CLIP_VLED / G);
