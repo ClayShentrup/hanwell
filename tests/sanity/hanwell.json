@@ -1,6 +1,8 @@
 {
  "name": "Hanwell",
  "cli": "build/hanwell_cli",
+ "cli_32x": "build/hanwell_cli_ref32",
+ "block_arg": true,
  "io": "wav",
  "fixed": {
   "echo": 0,
@@ -436,5 +438,31 @@
  "tone_dead_share": {
   "bass": 0.12
  },
- "tone_floor_notes": "2026-11-28: Hanwell's tone stack is a stock 2203 / Super Lead TMB (impedance-scaled, values unchanged); its pots' laws were retuned so every quarter is heard. The suite's generic floors (Middle 10 dB at 500 Hz re 2 kHz, Treble 10, Bass top quarter 1.5, tone_min_db 5, tone_dead_share 0.15) are not reachable by that circuit, so the floors here are its own measured values less a small margin: small_signal from ngspice on the stock values at base (Bass 12.1 dB, top quarter 1.0; Treble 6.8; Middle 1.9; Presence, a 2203 presence network on full Feedback, 4 kHz re 150 Hz below its 340 Hz corner, 2.2 down / 7.4 up from 5); tone_min_db from the plug-in's shape check (Middle 4.6 at base and gain 2 / master 3, 2.3 and 4.0 at master 8; Treble 3.9 and Presence 3.7 / 4.6 at master 8, where the power section clips); Bass's top quarter 13-14% of its move (the TMB's bass control saturates above a quarter of its pot, whatever the taper)."
+ "tone_floor_notes": "2026-11-28: Hanwell's tone stack is a stock 2203 / Super Lead TMB (impedance-scaled, values unchanged); its pots' laws were retuned so every quarter is heard. The suite's generic floors (Middle 10 dB at 500 Hz re 2 kHz, Treble 10, Bass top quarter 1.5, tone_min_db 5, tone_dead_share 0.15) are not reachable by that circuit, so the floors here are its own measured values less a small margin: small_signal from ngspice on the stock values at base (Bass 12.1 dB, top quarter 1.0; Treble 6.8; Middle 1.9; Presence, a 2203 presence network on full Feedback, 4 kHz re 150 Hz below its 340 Hz corner, 2.2 down / 7.4 up from 5); tone_min_db from the plug-in's shape check (Middle 4.6 at base and gain 2 / master 3, 2.3 and 4.0 at master 8; Treble 3.9 and Presence 3.7 / 4.6 at master 8, where the power section clips); Bass's top quarter 13-14% of its move (the TMB's bass control saturates above a quarter of its pot, whatever the taper).",
+ "_round3_note": "2026-11-28 (QA owner): synced from the repo's tests/sanity spec; known_exceptions removed (no point exceptions); cli_32x names the 32x build the convergence and standard checks need (CMake target, -DHW_OS=32); set block_arg true once the renderer takes block=N; spice_null runs in the deep tier only",
+ "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
+ "spice_null": {
+  "kind": "hanwell",
+  "repo": ".",
+  "settings": [
+   {
+    "name": "base",
+    "knobs": {}
+   },
+   {
+    "name": "crunch",
+    "knobs": {
+     "gain": 5,
+     "master": 4
+    }
+   },
+   {
+    "name": "lead",
+    "knobs": {
+     "gain": 8,
+     "master": 5
+    }
+   }
+  ]
+ }
 }

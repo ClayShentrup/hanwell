@@ -2,11 +2,13 @@
 // one-channel file as L, R pairs)
 // hanwell_cli --probe [key=value ...]           (stepped sines: compression and THD per input level, as measured on the captures)
 // hanwell_cli --presets                         (the factory presets as JSON: [{"name", "knobs"}])
-// a knob move during the render: key@seconds=value (applied at the start of the 64-sample block holding that time, as a
-// host does between blocks)
+// a knob move during the render: key@seconds=value (applied at the start of the first block at or after that time, as a
+// host does between blocks); block=N renders in N-sample blocks (default 64), calling setParams before every block as the
+// plug-in's processBlock does
 #include "../source/dsp/Hanwell.h"
 #include "../source/Presets.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -76,7 +78,7 @@ static hw::Params parse(int argc, char** argv, int from, std::vector<Move>* move
             if (moves) moves->push_back({std::atof(k.c_str() + at + 1), key, v});
             continue;
         }
-        if (k != "interleaved" && !setKey(p, k, v)) std::fprintf(stderr, "unknown param %s\n", k.c_str());
+        if (k != "interleaved" && k != "block" && !setKey(p, k, v)) std::fprintf(stderr, "unknown param %s\n", k.c_str());
     }
     if (moves) std::stable_sort(moves->begin(), moves->end(), [](const Move& a, const Move& b) { return a.t < b.t; });
     return p;
@@ -124,14 +126,15 @@ int main(int argc, char** argv) {
     for (int i = 3; i < argc; ++i) if (!std::strcmp(argv[i], "interleaved=1")) {   // a one-channel file holding L, R pairs: take L
         std::vector<float> l(x.size() / 2); for (size_t k = 0; k < l.size(); ++k) l[k] = x[2 * k]; x.swap(l); }
     hw::Engine e; e.setParams(p); e.prepare(sr);
-    const size_t tail = (size_t)(sr * 4), block = 64;
+    size_t block = 64;
+    for (int i = 3; i < argc; ++i) if (!std::strncmp(argv[i], "block=", 6)) block = (size_t)std::max(1, std::atoi(argv[i] + 6));
+    const size_t tail = (size_t)(sr * 4);
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
     size_t mi = 0;
     for (size_t i = 0; i < L.size(); ++i) {
-        if (i % block == 0 && mi < moves.size()) {
-            bool moved = false;
-            while (mi < moves.size() && (size_t)std::max(0.0, moves[mi].t * sr) / block * block <= i) { setKey(p, moves[mi].k, moves[mi].v); ++mi; moved = true; }
-            if (moved) e.setParams(p);
+        if (i % block == 0) {
+            while (mi < moves.size() && std::ceil(std::max(0.0, moves[mi].t * sr) - 1e-9) <= (double)i) { setKey(p, moves[mi].k, moves[mi].v); ++mi; }
+            e.setParams(p);
         }
         double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
     }

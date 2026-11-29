@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
 """reference_check: the engine against the committed reference set (tests/reference/), rendered once by the reference
-engine (the plug-in's engine built with -DHW_REFERENCE=1: 8x oversampling and every original numerical path).
+engine. (2026-11-28, round 3) The reference engine is the same source built at 32x oversampling (Hanwell -DHW_OS=32, UH-20
+-DUH20_OS=32, Rindu -DRND_OS=32; a CMake target <amp>_cli_ref32 next to <amp>_cli_ref): the converged ground truth. An 8x
+reference only proved an optimization matched the 8x engine, whose own error (Rindu Glass 10: +2.9 dB at 18 kHz against 32x;
+Hanwell Feedback 10 +0.65 dB) it could never see. Re-render the set with --write --cli build/<amp>_cli_ref32.
 
 Like comparing an MP3 with its WAV: a faster engine may differ from the reference in the waveform, but not audibly. A
 change passes when, for every signal and setting:
   tone       each third-octave band from 50 Hz to 20 kHz is within 0.5 dB of the reference, in each channel (to 20 kHz:
              a cab moved to the base rate passed to 8 kHz but was up to 1 dB bright at 16-20 kHz, and was heard)
   loudness   integrated loudness is within 0.2 LU
-  aliasing   on 880 and 1318 Hz tones through the hot corners: within amp_sanity's limit (-50 dB, the 'all gain 10' corner
-             exempt there as in amp_sanity) and no more than 3 dB above the reference, by amp_sanity's measure and by an
-             exact one (every product of a steady tone lands on a bin of a 1 s FFT: whatever is not a harmonic is aliasing;
-             amp_sanity's +/-250 Hz masks hide aliases that happen to fall near a harmonic, which they do at some
-             oversampling ratios)
+  aliasing   (round 3) on 880, 1318, 1760 and 2637 Hz tones at 0.3 through the hot corners, cab on: no aliased line above
+             its masked threshold (perceptual.alias_audibility, the masking model amp_sanity's alias_masked gates on; no
+             corner exempt: no point exceptions); the exact off-harmonic share and amp_sanity's old measure are reported
+  difference (round 3) PEAQ (ITU-R BS.1387 basic version, peaq.py) of each DI's render against the reference engine's
+             (--ref-cli, each channel): Total NMR at most nmr_db (-10 dB: the noise-to-mask margin audio coding treats as
+             transparent; Valimaki, Pekonen & Nam 2012 use the same -10 dB) and the share of frames with a band over its
+             mask by 1.5 dB (RelDistFrames) at most rdf (1 %). The ODG is reported, not gated: for near-identical signals the
+             basic network is unstable (a -90 dB difference moves AvgModDiff2 from 0 to 5.6, since its modulation
+             differences are relative to the reference's own, near zero in held notes; engine A/Bs at Total NMR -56 dB read
+             ODG drops of 0.1-2.3). PEAQ's ear model barely weights the top octave (the 1 dB 16-20 kHz boost Clay heard reads
+             NMR -36 dB): the third-octave rule to 20 kHz stays the gate for that
   behaviour  amp_sanity's touch and sweep checks: 0 FAIL
-Waveform residuals against the reference engine (--ref-cli) are reported for information; they are not a gate.
+Waveform residuals against the reference engine (--ref-cli) are reported for information; they are not a gate. PEAQ needs --ref-cli.
 
 Usage:
-  reference_check.py --cli build/hanwell_cli [--ref-cli build/hanwell_cli_ref] [--quick] [--json out.json]
-  reference_check.py --cli build/hanwell_cli_ref --tight     the reference engine reproduces its own set (CI)
-  reference_check.py --write --cli build/hanwell_cli_ref     render the set again (only when the reference is meant to change)
+  reference_check.py --cli build/hanwell_cli [--ref-cli build/hanwell_cli_ref32] [--quick] [--json out.json]
+  reference_check.py --cli build/hanwell_cli_ref32 --tight   the reference engine reproduces its own set (CI)
+  reference_check.py --write --cli build/hanwell_cli_ref32   render the set again (only when the reference is meant to change)
 Needs numpy, scipy, soundfile, pyloudnorm. Exit status: the number of failed checks.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -32,8 +41,11 @@ import amp_sanity  # noqa: E402
 
 REF = os.path.join(ROOT, "tests", "reference")
 SR = 48000
-TOL = {"band_db": 0.5, "lufs": 0.2, "alias_rise_db": 3.0, "alias_limit_db": amp_sanity.LIMITS["alias_db"]}
-TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_rise_db": 0.1, "alias_limit_db": amp_sanity.LIMITS["alias_db"]}
+import perceptual  # noqa: E402  (vendored next to amp_sanity)
+import peaq  # noqa: E402
+TOL = {"band_db": 0.5, "lufs": 0.2, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -10.0, "rdf": 0.01}
+TIGHT = {"band_db": 0.01, "lufs": 0.01, "alias_audible_db": amp_sanity.LIMITS.get("alias_audible_db", 0.0), "nmr_db": -30.0, "rdf": 0.0}
+ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
 # the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
@@ -139,8 +151,13 @@ def measure(render, pool, ref_render=None):
     def one(j):
         y = render(sig[j[0]], SETTINGS[j[1]])
         m = {"bands": np.round(bands(y), 4).tolist(), "lufs": round(float(meter.integrated_loudness(y)), 4)}
-        if ref_render:   # the waveform against the reference engine's, for information
+        if ref_render:   # the waveform against the reference engine's, for information; PEAQ on the DIs (the gate)
             r = ref_render(sig[j[0]], SETTINGS[j[1]]); m["residual"], m["aligned"] = residuals(y, r)
+            if j[0].startswith("DI"):
+                o = []
+                for c in range(y.shape[1]):
+                    oy, mv = peaq.basic(r[:, c], y[:, c]); orr, _ = peaq.basic(r[:, c], r[:, c]); o.append((oy - orr, mv["TotalNMRB"], mv["RelDistFramesB"]))
+                m["odg_drop"] = float(-min(v[0] for v in o)); m["nmr"] = float(max(v[1] for v in o)); m["rdf"] = float(max(v[2] for v in o))
         return j, m
     tone = {}
     for j, m in pool.map(one, jobs):
@@ -148,10 +165,11 @@ def measure(render, pool, ref_render=None):
     al = {}
     ac = alias_cases(spec)
     def two(j):
-        n, f = j; y = render(amp_sanity.sine(f, 0.2).astype(np.float32), ac[n])
-        return j, amp_sanity.harmonic_shares(y.mean(1), f)[1], alias_exact(y, f)
-    for (n, f), s, e in pool.map(two, [(n, f) for n in ac for f in (880, 1318)]):
-        al.setdefault(n, {})[str(f)] = {"sanity": round(float(s), 3), "exact": round(float(e), 3)}
+        n, f = j; y = render(amp_sanity.sine(f, 0.3).astype(np.float32), ac[n]); seg = y[SR:2 * SR]
+        mk = max(max(perceptual.alias_audibility(seg[:, c], f, SR)[b]["line"] for b in ("below f0", "f0-5 kHz", "5-20 kHz")) for c in range(y.shape[1]))
+        return j, amp_sanity.harmonic_shares(y.mean(1), f)[1], alias_exact(y, f), mk
+    for (n, f), s_, e, mk in pool.map(two, [(n, f) for n in ac for f in ALIAS_NOTES]):
+        al.setdefault(n, {})[str(f)] = {"sanity": round(float(s_), 3), "exact": round(float(e), 3), "masked": round(float(mk), 2)}
     return tone, al
 
 
@@ -164,14 +182,15 @@ def main():
     with ThreadPoolExecutor(a.jobs) as pool:
         tone, al = measure(Renderer(a.cli), pool, Renderer(a.ref_cli) if a.ref_cli else None)
         if a.write:
-            json.dump({"about": "Measured from the reference engine (-DHW_REFERENCE=1, 8x) by tools/reference_check.py --write. "
+            json.dump({"reference_engine": "32x", "about": "Measured from the reference engine (the same source at 32x oversampling) by tools/reference_check.py --write. "
                        "bands: third-octave levels in dB, 50 Hz - 20 kHz (centres listed), per channel; lufs: integrated loudness; "
-                       "alias: off-harmonic share in dB of 880/1318 Hz tones at amp_sanity's hot corners, its measure and the exact one.",
+                       "alias: 880/1318/1760/2637 Hz tones at 0.3 at amp_sanity's hot corners: the masked margin (dB over the masked threshold), the exact off-harmonic share and amp_sanity's old measure.",
                        "band_centres": np.round(BANDS, 2).tolist(), "settings": SETTINGS, "defaults": DEFAULTS,
                        "tone": tone, "alias": al}, open(os.path.join(REF, "reference.json"), "w"), indent=0)
             print(f"wrote tests/reference/reference.json ({sum(len(v) for v in tone.values())} renders, {time.time() - t0:.0f} s)"); return 0
         ref = json.load(open(os.path.join(REF, "reference.json"))); tol = TIGHT if a.tight else TOL
         if ref["settings"] != SETTINGS or ref["defaults"] != DEFAULTS: print("FAIL the settings differ from the ones the reference was rendered at"); return 1
+        if ref.get("reference_engine") != "32x": print("FAIL the reference set was rendered by an 8x engine: re-render it from the 32x build (--write --cli build/<amp>_cli_ref32)"); return 1
         res = {(s, n): (tone[s][n]["residual"], tone[s][n]["aligned"]) for s in tone for n in tone[s] if "residual" in tone[s][n]}
         sanity = None
         if not a.no_sanity:
@@ -190,15 +209,23 @@ def main():
             extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
             line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {m['lufs'] - r['lufs']:+.3f} LU{extra}"
             print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": m["lufs"] - r["lufs"], "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
-    print(f"\naliasing (limit {tol['alias_limit_db']} dB, at most {tol['alias_rise_db']} dB above the reference; exact measure and amp_sanity's)")
-    for n in ref["alias"]:
-        for f in ref["alias"][n]:
-            r = ref["alias"][n][f]; m = al[n][f]
-            rise = max(m["sanity"] - r["sanity"], m["exact"] - r["exact"])
-            lim_ok = n == "all gain 10" or m["sanity"] < tol["alias_limit_db"]
-            ok = rise <= tol["alias_rise_db"] and lim_ok; fails += not ok
-            print(f"  {'PASS' if ok else 'FAIL'}  {n}, {f} Hz: exact {m['exact']:.1f} dB (ref {r['exact']:.1f}), amp_sanity {m['sanity']:.1f} dB (ref {r['sanity']:.1f})")
-            rows.append({"alias": n, "f": f, "ok": bool(ok), "exact": m["exact"], "sanity": m["sanity"], "ref_exact": r["exact"], "ref_sanity": r["sanity"]})
+    print(f"\naliasing: no aliased line over its masked threshold (limit {tol['alias_audible_db']:+.0f} dB, every corner); exact share and amp_sanity's measure reported")
+    for n in al:
+        for f in al[n]:
+            m = al[n][f]; r = ref["alias"].get(n, {}).get(f, {})
+            ok = m["masked"] <= tol["alias_audible_db"]; fails += not ok
+            print(f"  {'PASS' if ok else 'FAIL'}  {n}, {f} Hz: masked margin {m['masked']:+.1f} dB (32x {r.get('masked', float('nan')):+.1f}), exact {m['exact']:.1f} dB (32x {r.get('exact', float('nan')):.1f}), amp_sanity {m['sanity']:.1f} dB")
+            rows.append({"alias": n, "f": f, "ok": bool(ok), "masked": m["masked"], "exact": m["exact"], "sanity": m["sanity"], "ref": r})
+    pq = {(s_, n): (tone[s_][n]["odg_drop"], tone[s_][n]["nmr"], tone[s_][n]["rdf"]) for s_ in tone for n in tone[s_] if "odg_drop" in tone[s_][n]}
+    if pq:
+        print(f"\ndifference audibility (PEAQ basic, each DI against the reference engine's render: Total NMR at most {tol['nmr_db']} dB, "
+              f"distorted frames at most {tol['rdf']:.0%}; the ODG drop is reported, not gated)")
+        for (s_, n), (d, nmr, rdf) in pq.items():
+            ok = nmr <= tol["nmr_db"] and rdf <= tol["rdf"]; fails += not ok
+            print(f"  {'PASS' if ok else 'FAIL'}  {s_} / {n}: Total NMR {nmr:.1f} dB, distorted frames {rdf:.1%}, ODG drop {d:+.3f} (information)")
+            rows.append({"peaq": s_, "setting": n, "ok": bool(ok), "odg_drop": d, "nmr": nmr, "rdf": rdf})
+    else:
+        print("\ndifference audibility: not measured (needs --ref-cli, the reference engine, to render the waveforms PEAQ compares)")
     if sanity is not None: fails += sanity.fails; print(f"\namp_sanity touch and sweep: {sanity.fails} FAIL")
     if res:
         v = np.array(list(res.values()))

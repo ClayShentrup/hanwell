@@ -6,6 +6,8 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
 
 add_subdirectory(JUCE)
 add_subdirectory(clap-juce-extensions EXCLUDE_FROM_ALL)
+# Rootstock: the shared amp framework (header-only rootstock::dsp: half-band oversampling, ADAA, zero-delay feedback, knob laws, guards)
+add_subdirectory(extern/rootstock)
 
 juce_add_plugin(Hanwell
     COMPANY_NAME "Hanwell"
@@ -47,6 +49,9 @@ add_executable(hanwell_cli tools/hanwell_cli.cpp)
 add_executable(hanwell_cli_ref tools/hanwell_cli.cpp)
 target_compile_definitions(hanwell_cli_ref PRIVATE HW_REFERENCE=1)
 add_executable(hanwell_bench tools/hanwell_bench.cpp)
+# the converged ground truth (round 3): the same engine at 32x oversampling, for the reference set, convergence and standard checks
+add_executable(hanwell_cli_ref32 tools/hanwell_cli.cpp)
+target_compile_definitions(hanwell_cli_ref32 PRIVATE HW_OS=32)
 
 # tests: tests/hanwell_tests.cpp (run with ctest, or hanwell_tests --update to rewrite the goldens on purpose)
 enable_testing()
@@ -56,6 +61,10 @@ add_test(NAME hanwell_tests COMMAND hanwell_tests)
 add_executable(hanwell_tests_reference tests/hanwell_tests.cpp)
 target_compile_definitions(hanwell_tests_reference PRIVATE HW_REFERENCE=1)
 add_test(NAME hanwell_tests_reference COMMAND hanwell_tests_reference)
+
+foreach(t Hanwell hanwell_screenshot hanwell_cli hanwell_cli_ref hanwell_cli_ref32 hanwell_bench hanwell_tests hanwell_tests_reference)
+    target_link_libraries(${t} PRIVATE rootstock::dsp)
+endforeach()
 
 juce_add_binary_data(HanwellFonts SOURCES resources/Michroma-Regular.ttf)
 target_link_libraries(Hanwell PRIVATE HanwellFonts)

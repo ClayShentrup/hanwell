@@ -12,18 +12,19 @@ HanwellProcessor::HanwellProcessor()
 juce::AudioProcessorValueTreeState::ParameterLayout HanwellProcessor::createLayout() {
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout l;
+    const hw::Params d;   // the defaults: the engine's own (one place for the plug-in, the renderer, the tests and the suite)
     auto knob = [&](const char* id, const char* name, float def) {
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, name, NormalisableRange<float>(0.f, 10.f, 0.1f), def));
     };
-    knob("gain", "Gain", 4.f);
-    knob("bass", "Bass", 5.f);
-    knob("middle", "Middle", 8.1f);
-    knob("treble", "Treble", 6.f);
-    knob("presence", "Presence", 5.f);
-    knob("feedback", "Feedback", 5.f);
-    knob("sag", "Sag", 0.8f);
-    knob("jubilee", "Clip", 0.f);   // ID kept "jubilee" so saved sessions and presets load
-    knob("master", "Master", 5.f);
+    knob("gain", "Gain", (float)d.gain);
+    knob("bass", "Bass", (float)d.bass);
+    knob("middle", "Middle", (float)d.middle);
+    knob("treble", "Treble", (float)d.treble);
+    knob("presence", "Presence", (float)d.presence);
+    knob("feedback", "Feedback", (float)d.feedback);
+    knob("sag", "Sag", (float)d.sag);
+    knob("jubilee", "Clip", (float)d.jubilee);   // ID kept "jubilee" so saved sessions and presets load
+    knob("master", "Master", (float)d.master);
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f, 0.1f), 0.f));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));
     knob("echo", "Echo", 0.f);

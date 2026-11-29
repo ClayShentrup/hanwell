@@ -48,7 +48,7 @@ D.update(V1_RD=V1["rd"], V1_RS=V1["rs"], V1_CS=1.5e-6)
 # driven from a JFET-input op-amp buffer (OPA2134) through a series resistor equal to the original stage's output
 # resistance / k, so its transfer function is unchanged; each gate it feeds gets (k - 1) x its input capacitance added,
 # so the Miller roll-off is unchanged too. Buffers swing +/-13.5 V around their bias (30 V single supply).
-D.update(BUF_SWING=13.5, R_BUFIN=10e6)   # each buffer's input: 100 uF in, biased through 10M
+D.update(BUF_SWING=13.5, BUF_KNEE=0.5, R_BUFIN=10e6)   # each buffer's input: 100 uF in, biased through 10M; the output runs into its swing over a 0.5 V soft knee
 # gain network, k = 10: V1 -> buffer -> 3.83k -> 220n -> 16k || 15n -> 100k log Gain pot (Bright: 33n in series with 220k
 # and a vactrol across its upper part)
 # Bright: the vactrol (an LED-lit LDR, its LED driven through an RC) fades in and out over about 100 ms, so the switch never
@@ -56,7 +56,7 @@ D.update(BUF_SWING=13.5, R_BUFIN=10e6)   # each buffer's input: 100 uF in, biase
 # 8 kHz); the series 220k keeps the level change under 3 dB at every Gain, so it adds top end without turning the amp up.
 # -> wiper -> cold clipper gate (+100p)
 K_G = 10.0
-D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=33e-9, C_GADD=100e-12, R_BRSW_ON=220e3, R_BRSW_OFF=10e6)
+D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=330e-12, C_GADD=100e-12, R_BRSW_ON=22e3, R_BRSW_OFF=10e6)
 # cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
 D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
 # The interstage network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n ->
@@ -66,24 +66,29 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 # Clip, a character knob: Gain sets how much distortion there is, Clip sets what kind. It sits between the Gain pot's wiper and
 # the cold clipper's gate, where the signal already carries the Gain setting, so it works the same at every Gain. A switch on
 # the Clip pot (closed at 0) joins the wiper to the gate directly; turned up, the switch opens and the wiper drives:
-#   drive: a buffer, then an OPA2134 non-inverting stage, gain G = 1 + Rf / CLIP_RG, Rf the Clip pot's gang A (100k, an
-#     exponential law of ratio CLIP_K: Rf = 100k (K^c - 1) / (K - 1), c = Clip / 10), so G rises evenly in dB from 1 to
-#     about 31 (30 dB) across the travel;
-#   the LEDs: CLIP_RS into five strings in parallel to ground (each a red LED + 2 x 1N4007 one way, a red LED + 1N4007 the
-#     other), so the clipping is asymmetric; a unity buffer reads their node;
-#   level hold: the drive's feedback network upside down (gang B over CLIP_RG, a divider of exactly 1 / G), then a buffer
-#     and CLIP_ROUT into the cold clipper's gate. Below the LEDs' knee the stage is unity at every Clip setting.
-#   So the LEDs clip the signal at about 2.3 V / G, referred to the gate: at Clip 0+ far above anything the gate sees (the
-#     JFET stages do all the squashing), at Clip 10 near 0.07 V, under the level where the cold clipper and V2a start to
-#     squash (about 0.1 V at the gate). Turning Clip up moves the same clipping from the JFET stages' soft squash to the
-#     LEDs' hard, asymmetric edge, while the hold brings the drive into the JFET stages down by the same amount: the amount of
-#     distortion stays where Gain put it, the kind of distortion changes.
-#   At the switch the Gain network keeps the same load: a capacitor the size of the gate's (C_CLIPPAD) is switched onto the
-#     wiper in the gate's place.
+#   drive: a buffer, then an inverting OPA2134 stage, gain -G = -Rf / CLIP_RG, Rf gang A of a two-gang 100k digital pot set by
+#     the head's controller from the Clip and Gain knobs (G from CLIP_GMIN, an attenuator, to 30);
+#   the LEDs: CLIP_RS into five strings in parallel to ground, each a red LED + 1N4007 one way and two 1N4007s the other, so
+#     the clipping is strongly asymmetric (about 1.85 V against 0.96 V at 1 mA): even harmonics, a lopsided edge;
+#     a unity buffer reads their node;
+#   level hold: an inverting stage with gang B (the same value as gang A) in and CLIP_RG as its feedback: exactly -1 / G, so
+#     below the strings' knee the stage is unity at every setting; then CLIP_ROUT into the cold clipper's gate, a third
+#     digital pot the controller sets to the Gain network's own source resistance at the wiper, so the gate sees the same
+#     source with the stage in or out (switching it in at Clip 0+ changes nothing).
+#   The strings clip at CLIP_VLED / G referred to the gate (CLIP_VLED: the two sides' geometric mean): at Clip 0+ above
+#     anything the wiper can carry (CLIP_VPK = the buffers' swing, times the Gain pot's ratio), at Clip 10 at CLIP_VKNEE, a
+#     little above where the cold clipper and V2a start to squash, moving evenly in dB along Clip^CLIP_LAW. Turning Clip up
+#     moves the clipping from the JFET stages' soft squash to the strings' hard, lopsided edge, while the hold brings the
+#     drive into the JFET stages down by the same amount: the amount of distortion stays where Gain put it, the kind changes.
 # Until 1.3 Clip sat at node Y (after the cold clipper) as a drive stage with a fixed makeup: a boost into V2a, full crunch at
 # Gain 4 and barely anything at Gain 10.
-D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_VLED=2.3, CLIP_VPK=2.6, CLIP_VKNEE=0.12, CLIP_LAW=0.7, CLIP_MK0=1.2, CLIP_MK1=0.10, CLIP_RS=4.7e3, CLIP_ROUT=4.7e3, C_CLIPPAD=10e-12,
-         N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058)
+NV = 0.025865   # kT/q at 27 C
+LED_N, LED_IS, D_N, D_IS = 3.63, 93.1e-12, 1.80803, 7.02767e-9   # hardware/spice/diodes.lib
+up_nvt = (LED_N + D_N) * NV; up_v = LED_N * NV * math.log(1e-3 / LED_IS) + D_N * NV * math.log(1e-3 / D_IS)   # one string at 1 mA
+dn_nvt = 2 * D_N * NV; dn_v = 2 * D_N * NV * math.log(1e-3 / D_IS)
+D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.2, CLIP_LAW=0.7, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
+         N_STRINGS=NSTR, JUB_UP_V=up_v - up_nvt * math.log(NSTR), JUB_UP_NVT=up_nvt, JUB_DN_V=dn_v - dn_nvt * math.log(NSTR), JUB_DN_NVT=dn_nvt)
+D.update(CLIP_VLED=math.sqrt(D["JUB_UP_V"] * D["JUB_DN_V"]))
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and

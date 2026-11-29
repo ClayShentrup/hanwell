@@ -517,6 +517,7 @@ struct CoupledGate {
     }
     double rth() const { return rt; }
     void reset() { vc = ic = 0; }
+    inline double peekVth(double vsrc) const { return kv * (vsrc - vc - h * ic) + kb; }   // the open-circuit gate for this input, nothing committed
     inline double tick(double vsrc, const CSStage& st, double rail) {   // st must have its clamp built for rth()
         const double veq = vsrc - vc - h * ic;
         // open-circuit gate (no junction current): leak divider to the bias

@@ -8,7 +8,7 @@ import math, os, subprocess, tempfile, numpy as np
 import design
 D = design.D
 H = os.path.dirname(os.path.abspath(__file__))
-def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 0.2 * (x - 0.5) + 3.2 * (x - 0.5) ** 2   # as TubeKit.h: a 10% log pot, no kink at the middle
+def taperA(x): return (81.0 ** clamp(x, 0, 1) - 1) / 80   # as Hanwell.h potA: the Gain and Master pots' smooth audio taper (Rootstock AudioTaper(0.5, 0.1))
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear to the first, geometric after
     y = [0, D["BASS_Q1"], D["BASS_Q2"], D["BASS_Q3"], 1]
@@ -18,10 +18,12 @@ def sag_law(x):   # as Hanwell.h: piecewise linear through SAG_Q1..Q3 at the qua
     y = [0, D["SAG_Q1"], D["SAG_Q2"], D["SAG_Q3"], D["SAG_REFF"]]; i = min(3, int(x / 0.25)); return y[i] + (y[i + 1] - y[i]) * (x - 0.25 * i) / 0.25
 def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
 def clip_law(c, gA):
-    """as Hanwell.h clipGain: the drive's gain G and the hold's ratio H from the Clip and Gain knobs (the controller's law)"""
+    """as Hanwell.h clipGain / clipRout: the drive's gain G (the hold is 1 / G) and the hold's output resistor, from the Clip and
+    Gain knobs (the controller's law)"""
     u = c ** D["CLIP_LAW"]; thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(D["CLIP_VKNEE"]))
-    G = clamp(D["CLIP_VLED"] / thr, 1.0, 1 + D["R_CLIP"] / D["CLIP_RG"]); travel = max(0.0, 20 * math.log10(D["CLIP_VPK"] * gA / D["CLIP_VKNEE"]))
-    return G, min(1.0, 10 ** (u * (D["CLIP_MK0"] + D["CLIP_MK1"] * travel) / 20) / G)
+    G = clamp(D["CLIP_VLED"] / thr, D["CLIP_GMIN"], D["R_CLIP"] / D["CLIP_RG"])
+    ru, rl = D["R_GSRC"] + D["R_GAIN"] * (1 - gA) + 1, D["R_GAIN"] * gA + 1
+    return G, max(D["CLIP_ROUT_MIN"], ru * rl / (ru + rl))
 
 def cir(k, source, analysis, probes, two_channels=True, loop=None):
     """k: knob dict (gain, bass, middle, treble, presence, feedback, sag, jubilee (the Clip knob), master, bright). source: an ngspice
@@ -33,8 +35,8 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 20% law (x^2.3)
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
-    jub = k.get("jubilee", 0); cG, cH = clip_law(clamp(jub / 10, 0, 1), gA)
-    rclip, rhold = D["CLIP_RG"] * (cG - 1), D["CLIP_RG"] * (1 / cH - 1)   # the drive and hold digital pots (100k)
+    jub = k.get("jubilee", 0); cG, rout = clip_law(clamp(jub / 10, 0, 1), gA)
+    rclip = D["CLIP_RG"] * cG   # the two-gang digital pot (100k): the drive's feedback and the hold's input
     reff = sag_law(clamp(k.get("sag", 2) / 10, 0, 1)) if k.get("sag", 2) >= 0.05 else 0.0   # the Sag pot on its law
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
@@ -68,8 +70,11 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         a("BE2 vemu 0 I=(V(vemu)-V(ea))/" + f"{D['PW_RD']} + (V(vemu)-V(eb))/{D['PW_RD']}")
     a(f"VBIAS vb 0 {D['PW_BIAS']}")
     sw = D["BUF_SWING"]
+    def sat(x):   # as Hanwell.h buf(): linear to the swing less the knee, then a soft knee (slope 1 / (1 + t)^2) toward the swing
+        lin, kn = sw - D["BUF_KNEE"], D["BUF_KNEE"]
+        return f"((abs({x}) <= {lin}) ? ({x}) : sgn({x})*({lin} + {kn}*((abs({x})-{lin})/{kn})/(1+(abs({x})-{lin})/{kn})))"
     def buffer(name, node, out):   # AC-coupled unity buffer (100 uF into 1M, then the op-amp), clipping at its rails
-        a(f"C{name} {node} {name}i 100u"); a(f"R{name} {name}i 0 {D['R_BUFIN']}"); a(f"B{name} {out} 0 V=max(min(V({name}i), {sw}), {-sw})")
+        a(f"C{name} {node} {name}i 100u"); a(f"R{name} {name}i 0 {D['R_BUFIN']}"); a(f"B{name} {out} 0 V={sat("V({name}i)")}")
     # input pad, V1
     a(f"RIN1 in g1 {D['RIN1']}"); a(f"RIN2 g1 0 {D['RIN2']}")
     a(f"J1 d1 g1 s1 J201"); a(f"RD1 vpre d1 {D['V1_RD']}"); a(f"RS1 s1 0 {D['V1_RS']}"); a(f"CS1 s1 0 {D['V1_CS']}")
@@ -79,17 +84,15 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"RG1 pt w {D['R_GAIN'] * (1 - gA) + 1}"); a(f"RG2 w 0 {D['R_GAIN'] * gA + 1}")
     a(f"CBR pt brs {D['C_BRIGHT']}"); a(f"RBRS brs w {D['R_BRSW_ON'] if k.get('bright') else D['R_BRSW_OFF']}")   # Bright: the cap and its switch
     a(f"CGA w 0 {D['C_GADD']}")
-    if jub >= 0.05:   # Clip: the pot's switch opens; buffer, drive (rail-limited op-amp), Rs, the LED strings, buffer, level hold, buffer, Rout
+    if jub >= 0.05:   # Clip: the pot's switch opens; buffer, inverting drive (rail-limited op-amp), Rs, the strings, buffer, inverting hold, Rout
         a(f"CPAD w 0 {D['C_CLIPPAD']}"); buffer("BU5", "w", "wb")
-        a(f"EOA oar 0 wb fb 1e5"); a(f"BOA vd 0 V=max(min(V(oar), {sw}), {-sw})")
-        a(f"RCF vd fb {rclip + 1e-3}"); a(f"RCG fb 0 {D['CLIP_RG']}")
+        a(f"RCG wb fi {D['CLIP_RG']}"); a(f"RCF fi vd {rclip}"); a(f"EOA oar 0 0 fi 1e5"); a(f"BOA vd 0 V={sat("V(oar)")}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
-            a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} u2_{n} D1N4007"); a(f"DU3_{n} u2_{n} 0 D1N4007")
-            a(f"DD1_{n} dn1_{n} kk LEDRED"); a(f"DD2_{n} 0 dn1_{n} D1N4007")
-        a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V=max(min(V(kk), {sw}), {-sw})")
-        a(f"RCF2 kb lc {rhold + 1e-3}"); a(f"RCG2 lc 0 {D['CLIP_RG']}")
-        a(f"BBU4 lb 0 V=max(min(V(lc), {sw}), {-sw})"); a(f"RCO lb wg {D['CLIP_ROUT']}")
+            a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 D1N4007")
+            a(f"DD1_{n} dn1_{n} kk D1N4007"); a(f"DD2_{n} 0 dn1_{n} D1N4007")
+        a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat("V(kk)")}")
+        a(f"RCF2 kb hi {rclip}"); a(f"RCG2 hi lc {D['CLIP_RG']}"); a(f"EOH loar 0 0 hi 1e5"); a(f"BBU4 lc 0 V={sat("V(loar)")}"); a(f"RCO lc wg {rout}")
         cg = "wg"
     else: cg = "w"
     a(f"J2 d2 {cg} s2 J201"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
@@ -137,7 +140,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         a(f"CSND mw snd {D['C_PIIN']}"); a(f"RSND snd 0 {D['R_SEND']}"); a(f"CSNA snd 0 {D['C_SEND']}")
         kret = 1 + D["R_RETF"] / D["R_RETG"]
         for x, gx in (("", loop[0]), ("_2", loop[1])):   # the DSP (a gain per return), each return stage, 22k, its power section
-            a(f"BRT{x} rt{x} 0 V=max(min({kret * gx}*V(snd), {sw}), {-sw})"); a(f"RRET{x} rt{x} ri{x} {D['R_RET']}")
+            a(f"BRT{x} rt{x} 0 V={sat("{kret * gx}*V(snd)")}"); a(f"RRET{x} rt{x} ri{x} {D['R_RET']}")
             section(x, f"ri{x}")
     a(analysis)
     a(".options reltol=1e-4 abstol=1e-11 vntol=1e-6 gmin=1e-11 itl4=200")

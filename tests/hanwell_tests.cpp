@@ -213,19 +213,19 @@ int main(int argc, char** argv) {
             }
         }
         check(cle < 1e-9, "Clip LED strings (closed form) against bisection, as volts", "%.2g V (limit %.0g)", cle, 1e-9);
-        // the Clip law: the drive and hold are exact inverses below the LEDs' knee (the stage is unity there, so Clip changes the
-        // clipping, never the gain), the drive's gain stays inside the digital pots' range, and the LEDs' clipping level moves
-        // from above the loudest picking at Clip 0 down to the JFET stages' knee at Clip 10, at every Gain
-        double inv = 0, rng = 0, thr0 = 1e9, thr10 = 0;
-        for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.5, 2.5, 5.0, 7.5, 10.0}) {
-            const double gA = std::clamp(taperA(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA), H = Engine::clipHold(c, gA, G);
-            inv = std::max(inv, std::abs(20 * std::log10(G * H)) - (hwc::CLIP_MK0 + hwc::CLIP_MK1 * 30) * std::pow(c, hwc::CLIP_LAW));   // within the makeup
-            if (G < 1 || G > 1 + hwc::R_CLIP / hwc::CLIP_RG + 1e-9 || H > 1) rng = 1;
-            if (g >= 6) { if (clip == 0.5) thr0 = std::min(thr0, hwc::CLIP_VLED / G); if (clip == 10.0) thr10 = std::max(thr10, hwc::CLIP_VLED / G); }
+        // the Clip law: the drive and hold are exact inverses (the ganged pot: the stage is unity below the LEDs' knee, so Clip
+        // changes the clipping, never the gain), the drive's gain stays inside the pot's range, and the LEDs' clipping level moves
+        // from above anything the wiper carries at Clip 0+ down to CLIP_VKNEE at Clip 10, at every Gain
+        double rng = 0, thr0 = 1e9, thr10 = 0;
+        for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.0, 0.5, 2.5, 5.0, 7.5, 10.0}) {
+            const double gA = std::clamp(hw::potA(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA);
+            if (G < hwc::CLIP_GMIN - 1e-12 || G > hwc::R_CLIP / hwc::CLIP_RG + 1e-9) rng = 1;
+            if (clip == 0.0) thr0 = std::min(thr0, hwc::CLIP_VLED / G / (hwc::BUF_SWING * gA));
+            if (g >= 6 && clip == 10.0) thr10 = std::max(thr10, hwc::CLIP_VLED / G);
         }
-        check(inv <= 1e-9 && rng == 0, "Clip drive and hold: inverse below the knee (makeup aside), inside the pots' range", "%.2g dB beyond the makeup", inv, 1e-9);
-        check(thr0 > 2 * hwc::CLIP_VKNEE, "Clip 0.5, Gain 6-10: the LEDs clip well above the JFET stages' knee", "%.3f V (min %.2f)", thr0, 2 * hwc::CLIP_VKNEE);
-        check(thr10 <= hwc::CLIP_VKNEE * 1.0001, "Clip 10, Gain 6-10: the LEDs clip at the JFET stages' knee", "%.3f V (max %.3f)", thr10, hwc::CLIP_VKNEE);
+        check(rng == 0, "Clip drive: inside the digital pot's range", "%.0f", rng, 0);
+        check(thr0 >= 0.999, "Clip 0+: the LEDs clip above anything the Gain pot's wiper can carry", "%.3f of the wiper's swing (min 1)", thr0, 1);
+        check(thr10 <= hwc::CLIP_VKNEE * 1.0001, "Clip 10, Gain 6-10: the LEDs clip at CLIP_VKNEE", "%.3f V (max %.3f)", thr10, hwc::CLIP_VKNEE);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };
