@@ -478,7 +478,7 @@ private:
     double kT = 0, strI = 0, strQ = 0;   // the Clip strings' stored charge: 2 TT / dt, the last diode current and charge current   // V1's gate node (its capacitance's companion: conductance, history)
     double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
     double kRes = 0, kJ = 0, kEmu = 0, kDrop = 0;   // the supply's integration steps at the oversampled rate
-    double clipG = 1, clipGi = 1, clipR = 0;   // the Clip drive stage's gain G = Rf / Rg, the level hold's 1 / G, the hold's output resistor
+    double clipG = 1, clipGi = 1, clipR = 0, clipPost = 1;   // the Clip drive stage's gain G = Rf / Rg, the level hold's 1 / G, the hold's output resistor; the third gang's post-distortion makeup
 
 #ifdef HW_TAPS   // node probes for the netlist comparisons (hardware/verify): a debug build only
     double tap[8] = {};
@@ -525,7 +525,7 @@ private:
         // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
         // with the loop in, into the send buffer
         HW_PROF(STACK);
-        const double sf = buf(S.sf.tick(vd4) * BUF3_GAIN);   // the follower, then its buffer (behind its divider)
+        const double sf = buf(S.sf.tick(vd4) * (BUF3_GAIN * clipPost));   // the follower, then its buffer (behind its divider, the Clip controller's third gang in its lower leg)
         HW_TAP(2, sf);
         double Ip = 0;
         if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r, stackBound); Ip = (v0 - g) / r; }
@@ -796,6 +796,7 @@ private:
         coldU = std::log(volN.Z[0][0]);
         // the Clip stage: G and the hold from the Clip and Gain knobs (the ganged digital pot's law: clipGain; the hold is 1 / G)
         { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA, p.gain / 10); clipGi = clipMakeup(c, p.gain / 10) / clipG;
+          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::pow(c, CLIP_MK_POW) / 20) : 1.0;
           const double r = clipRout(gainA);
           if (r != clipR || force) {   // the hold's output resistor into the cold clipper's gate (the gate's own capacitance)
               clipR = r; gn.clear(); gn.rs = r; gn.C(0, -1, S.cinCold); gn.out = 0; gn.ports(0); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }

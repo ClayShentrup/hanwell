@@ -48,6 +48,10 @@ def clip_law(c, gA, gain=None):
     ru, rl = D["R_GSRC"] + D["R_GAIN"] * (1 - gA) + 1, D["R_GAIN"] * gA + 1
     return G, max(D["CLIP_ROUT_MIN"], ru * rl / (ru + rl))
 
+def clip_post(c, gain):
+    """as Hanwell.h clipPost: the Clip controller's third gang, the post-distortion makeup at the follower's divider"""
+    return 10 ** (knots5(D["CLIP_POST"], gain) * c ** D["CLIP_MK_POW"] / 20)
+
 def clip_makeup(c, gain):
     """as Hanwell.h clipMakeup: the level hold's makeup M (its gain is M / G), from the Clip law's travel c and the Gain knob (0-1)"""
     return 10 ** (knots5(D["CLIP_MK"], gain) * c ** D["CLIP_MK_POW"] / 20)
@@ -138,7 +142,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"XJ3 d3 y s3 J201MX"); a(f"RD3 vpre d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
     a(f"XJ4 vpre d3 s4 J201MX"); a(f"RS4 s4 0 {D['SF_RS']}")
     # tone stack, Master
-    buffer("BU3", "s4", "b3", D["BUF3_GAIN"]); a(f"RSSRC b3 s4b {D['R_SSRC']}")
+    buffer("BU3", "s4", "b3", D["BUF3_GAIN"] * (clip_post(taper(jub / 10, D["TAPER_CLIP"]), k.get("gain", 4) / 10) if jub >= 0.05 else 1.0)); a(f"RSSRC b3 s4b {D['R_SSRC']}")
     a(f"CT s4b tt {D['C_TT']}"); a(f"RT1 tt tw {D['R_TREB'] * (1 - t) + 1}"); a(f"RT2 tw tb {D['R_TREB'] * t + 1}")
     a(f"RSL s4b x {D['R_SLOPE']}"); a(f"CTB x tb {D['C_TB']}"); a(f"CTM x mt {D['C_TM']}")
     a(f"RB tb mt {D['R_BASS'] * b + 1}"); a(f"RM mt 0 {D['R_MID'] * m + D['R_MIDMIN']}")

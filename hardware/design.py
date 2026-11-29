@@ -119,7 +119,17 @@ D.update(LED_TT=4.32e-6)
 # 0, 2.5, 5, 7.5, 10; c^3 follows where the loss sits along the travel), so Clip moves the kind of distortion, not the level.
 # Calibrated at Master 4 on the puzzle DI and the suite's synthetic DI (their mean at Clip 10 held to 0 LU); with it, Clip 0 -> 10
 # moves the loudness by -0.6 to +0.4 LU at Gain 3-9 on either (it was -2.3 LU at Gain 9), and at Master 8 by under 0.4.
-D.update(CLIP_MK=(0.0, 0.0, 0.9, 3.2, 4.6), CLIP_MK_POW=3.0)
+# (1.3, Clay's Clip calibration set, 2026-11-29: at Gain 6 Clip 10 matched Clip 0's distortion with 4 dB less hold, loudness-matched;
+# at Gain 9 every hold sounded alike) the hold's makeup lowered by the calibrated metric's correction X(Gain): clip_character's pdl
+# (Rnonlin) rates Clip 10 equal to Clip 0 when pdl(Clip 10) - pdl(Clip 0) = delta, delta set by that anchor (-0.17 dB on the puzzle
+# phrase, -0.14 on the suite's DI); solved at each Gain, X is 0 / -1.1 / -3.1 / -5.7 dB at the Gain quarters 0-7.5, and -9 at 10
+# continuing that trend (the metric, like the ear, cannot resolve it in saturation). 1.3's earlier makeup was 0 / 0 / 0.9 / 3.2 / 4.6
+D.update(CLIP_MK=(0.0, -1.1, -2.2, -2.5, -4.4), CLIP_MK_POW=3.0)
+# the Clip controller's third gang: a post-distortion makeup at the follower's divider (its lower leg a digital-pot section), so the
+# lowered hold's loudness is made up after every distorting preamp stage: CLIP_POST dB at the Gain quarters, piecewise linear,
+# times c^CLIP_MK_POW (the same law), fitted so Clip 10 is as loud as Clip 0 on Clay's four real DIs (puzzle lead, Red Rocks riff,
+# Shape rhythm, Shape chorus lead; 20 s each, Master 4): the mean within 0.01 LU at the Gain quarters, each DI within 0.46 LU
+D.update(CLIP_POST=(0.0, 0.92, 1.47, 1.62, 2.3))
 # the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
 # controller law; 0 everywhere = CLIP_VKNEE at every Gain)
 D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
