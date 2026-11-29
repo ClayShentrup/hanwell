@@ -329,7 +329,7 @@ struct CSBypassed {
         }
         td.finalize();
         vsq = bisect([&](double s) { return s / rs - drainCurrent(0, s, vdd, rd); }, 0.0, 1.6, 80);
-        vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsq; kc = 1 / (cs * fs); grd = 1 / rd; grs = 1 / rs;
+        vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsBias = vsq; kc = 1 / (cs * fs); grd = 1 / rd; grs = 1 / rs; kBias = 1 - std::exp(-1 / (0.05 * fs));
         const double vgs = -vsq, vds = vdq - vsq, g_ds = (J201::id(vgs, vds + 0.01) - J201::id(vgs, vds - 0.01)) / 0.02;
         rout = rd / (1 + rd * g_ds);
         // the gate's input capacitance at the bias: the source is bypassed (an AC ground above the bypass corner), so Cgs
@@ -338,12 +338,25 @@ struct CSBypassed {
         cin = J201::cin(vgs, -vdq, av, 0.0);
     }
     double rload = 10e6, cin = 0, vg = 0;   // rload: what the drain drives (set before build); cin: the gate's capacitance; vg: the last gate voltage
+    // (1.3) the gate's junction charge over (vgs, vs), in pC: Cgs0 Q(vgs) + Cgd0 Q(vg - vd), the drain from the table (GateCharge)
+    Tab2 tq;
+    void buildCharge() {
+        using DQ = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>;
+        tq.init(-1.6, 0.9, 251, 0.0, 1.6, 33);
+        for (int k = 0; k < 33; ++k) for (int i = 0; i < 251; ++i) {
+            const double vgs = -1.6 + 2.5 * i / 250, s = 1.6 * k / 32, vd = vdd - rd * drainCurrent(vgs + s, s, vdd, rd); double c1, c2;
+            tq.at(i, k) = (float)(1e12 * (rootstock::dsp::j201::Junctions::cgs0 * DQ::exact(vgs, c1) + rootstock::dsp::j201::Junctions::cgd0 * DQ::exact(vgs + s - vd, c2)));
+        }
+        tq.finalize();
+    }
+    inline double gateOf(double v, double r) const { return junction(v - vs, r, J201::IS, J201::VT) + vs; }   // the gate from (v, r), nothing committed
+    double vsBias = 0, kBias = 0;   // the source's bias for the charge (BypassedQ): vs through a 50 ms one-pole
     // gate fed from (v, r); returns the AC drain voltage
     inline double tick(double v, double r) {
         const double x = junction(v - vs, r, J201::IS, J201::VT), ig = x < v - vs ? (v - vs - x) / r : 0.0;
         vg = x + vs;
         const double vd = td(x, vs), idd = (vdd - vd) * grd;
-        vs += kc * (idd + ig - vs * grs);
+        vs += kc * (idd + ig - vs * grs); vsBias += kBias * (vs - vsBias);
         return vd - vdq;
     }
 };
@@ -429,13 +442,15 @@ struct DiffPair {
     // charge, and so the pair's bias shift, are then the netlist's)
     double rl1 = 0, rl2 = 0;
     static constexpr double U_LO = -30, U_HI = 14;
-    Tab3 ta, tb, tg; Tab1 qa, qb, qj; double rail0 = 33, uOn = 0;   // uOn: below this gate-1 swing its junction current is nil
+    // tq: gate 1's junction charge (pC; Cgs to the tail's source, Cgd to drain A), for GateCharge
+    Tab3 ta, tb, tg, tq; Tab1 qa, qb, qj; double rail0 = 33, uOn = 0;   // uOn: below this gate-1 swing its junction current is nil
     // gates at absolute voltages g1, g2: drain voltages and gate 1's junction current
     void solve(double g1, double g2, double v, double& oa, double& ob, double& ig1) const {
         double jj; solveJ(g1, g2, v, oa, ob, ig1, jj);
     }
     // the same, with the junction's voltage jj; ig1 here is gate 1's junction currents (source and drain) and its whole leak
-    void solveJ(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj) const {
+    void solveJ(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj) const { double vs; solveJS(g1, g2, v, oa, ob, ig1, jj, vs); }
+    void solveJS(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj, double& vsOut) const {
         // each drain with its gate-drain junction (drainNode): a gate driven above its drain feeds that drain directly
         double ia = 0, ib = 0, ja = 0, jb = 0, I = 0;
         const double c1 = rl1 > 0 ? 1 / rl1 : 0.0, c2 = rl2 > 0 ? 1 / rl2 : 0.0, den = 1 + rt * (c1 + c2);
@@ -444,7 +459,7 @@ struct DiffPair {
             drainNode(g1, s, v, rda, ia, ja); drainNode(g2, s, v, rdb, ib, jb);
             I = ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s); return jOf(I) + rb * I - s; }, -v, v, 60);
         oa = drainNode(g1, vs, v, rda, ia, ja); ob = drainNode(g2, vs, v, rdb, ib, jb);
-        I = ia + ib + J201::ig(g1 - vs) + J201::ig(g2 - vs); jj = jOf(I);
+        I = ia + ib + J201::ig(g1 - vs) + J201::ig(g2 - vs); jj = jOf(I); vsOut = vs;
         ig1 = J201::ig(g1 - vs) + ja + (g1 - jj) * c1;
     }
     // small-signal at the nominal rail: how far the junction follows gate 1 (kj), drain A's gain from gate 1 (av),
@@ -469,7 +484,7 @@ struct DiffPair {
         // gate 1's swing from U_LO to U_HI: a hot Master drives it to -21 V (harder playing further) (its coupling cap's charge on top of the
         // swing), where the pair is cut off and gate 1's leak current is all the netlist's (see rl1); the table must reach it
         const int NU = 379, NC = 17;
-        ta.init(U_LO, U_HI, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta;
+        ta.init(U_LO, U_HI, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta; tq = ta;
         qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
         parallelRows(m * NC, [&](int row) {
             const int k = row / NC, jc = row % NC;
@@ -478,12 +493,14 @@ struct DiffPair {
             if (jc == 0) { qa.y[(size_t)k] = (float)a0; qb.y[(size_t)k] = (float)b0; qj.y[(size_t)k] = (float)j0; }
             for (int i = 0; i < NU; ++i) {
                 const double u = U_LO + (U_HI - U_LO) * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
-                double a, b, g, jj; solveJ(j0 + c + u, j0 + c, v, a, b, g, jj);
+                double a, b, g, jj, vs; solveJS(j0 + c + u, j0 + c, v, a, b, g, jj, vs);
                 if (rl1 > 0) g -= (c + u) * (1 - kj) / rl1;   // the linear part of gate 1's leak is the drive network's (see rl1)
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
+                { using DQ = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>; double c1, c2; const double g1 = j0 + c + u;   // gate 1's junction charge (pC)
+                  tq.at(i, jc, k) = (float)(1e12 * (rootstock::dsp::j201::Junctions::cgs0 * DQ::exact(g1 - vs, c1) + rootstock::dsp::j201::Junctions::cgd0 * DQ::exact(g1 - a, c2))); }
             }
         });
-        ta.finalize(); tb.finalize(); tg.finalize(); qa.finalize(); qb.finalize(); qj.finalize(); ta.withPrefix(); tb.withPrefix();
+        ta.finalize(); tb.finalize(); tg.finalize(); tq.finalize(); qa.finalize(); qb.finalize(); qj.finalize(); ta.withPrefix(); tb.withPrefix();
         // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
         uOn = 14;
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
@@ -566,6 +583,35 @@ struct DiffPair {
 
 // a gate fed through a coupling capacitor and a series resistor, with a leak to a bias voltage; the stage's
 // junction clamps it exactly (blocking, as in a valve power stage)
+// A gate's junction charge in a port solve (1.3; V1, V2a and the phase inverter's gate 1): the stage's tabulated gate charge
+// q(vg) (Cgs0 Q(vgs) + Cgd0 Q(vgd), the drain and source following the stage's own solve, so the Miller capacitance is the
+// instant's), linearized about a predicted gate voltage into i = gq vg + hq. A gate seen from its network as a Thevenin
+// (v0, r) then sees (v0 - r hq, r) / (1 + r gq): solve the junction against that, re-linearize where the gate landed if it is
+// more than TOL_V off, and commit. Q is any table with a withSlope(v, &dq) (pC, per volt).
+// Integrated by the trapezoidal rule, as these gates' linear capacitances were (their poles, 39-60 kHz at a 384 kHz rate, are not
+// stiff, and BDF2's larger in-band error showed at V1's: -0.07 dB and -0.6 deg at 20 kHz against ngspice, where trapezoidal is exact).
+template <class Q> struct GateCharge {
+    static constexpr double TOL_V = 1e-3;
+    const Q* qT = nullptr; double fs = 0, qa = 0, ia = 0, g1 = 0, g2 = 0, g3 = 0, vgp = 0, qp = 0, ce = 0, gq = 0, hq = 0;
+    void reset(double v) { g1 = g2 = g3 = v; double c; qa = 1e-12 * qT->withSlope(v, c); ia = 0; }
+    inline void linearize(double v) {
+        vgp = v; double c; qp = 1e-12 * qT->withSlope(v, c); ce = 1e-12 * c;
+        gq = 2 * ce * fs; hq = 2 * (qp - ce * vgp - qa) * fs - ia;
+    }
+    inline void prepare() { linearize(3 * g1 - 3 * g2 + g3); }
+    // the Thevenin the junction sees
+    inline void thevenin(double v0, double r, double& v, double& rr) const { const double d = 1 / (1 + r * gq); v = (v0 - r * hq) * d; rr = r * d; }
+    inline bool near(double g) const { return std::abs(g - vgp) <= TOL_V; }
+    inline void commit(double g) { ia = gq * g + hq; qa = qp + ce * (g - vgp); g3 = g2; g2 = g1; g1 = g; }
+};
+// the phase inverter's gate 1: its charge over its swing with gate 2 and the rail where they are this sample
+struct PairQ { const Tab3* t = nullptr; double g2 = 0, rail = 0; inline double withSlope(double v, double& s) const { return t->withSlope(v - g2, g2, rail, s); } };
+// V1's charge read at the stage's source voltage, smoothed (its bias, not its ripple: against ngspice the ripple read through the
+// table put V1's gain 0.02 dB off at every frequency; at the smoothed bias V1 matches to 0.00 dB)
+struct BypassedQ { const Tab2* t = nullptr; const double* vs = nullptr; inline double withSlope(double v, double& s) const { return t->withSlope(v - *vs, *vs, s); } };
+// a Tab2 read at a fixed second coordinate (a fixed-rail stage's charge over its gate voltage)
+struct Tab2At { const Tab2* t = nullptr; double r = 0; inline double withSlope(double x, double& s) const { return t->withSlope(x, r, s); } };
+
 // The gate's junctions (1.3): Cgs to the stage's source and Cgd to its drain, each with SPICE's depletion charge (the J201's card,
 // as the netlist's J201MX carries them), integrated by BDF2 (Rootstock junction.h) inside the gate node's solve. The drain and the
 // source follow the gate through the stage's own tables, so the gate's charge is q(vg) = Cgs0 Q(vg - vs(vg)) + Cgd0 Q(vg - vd(vg)):
@@ -585,7 +631,8 @@ struct CoupledGate {
     // the gate's charge (in pC) over the gate voltage and the rail, the drain and source following as the stage's exact solve has
     // them: built once (buildCharge), read with its slope, the capacitance (Miller included) the interpolant's own derivative
     static void buildCharge(const CSStage& st, double gLo, double gHi, int n, Tab2& q) {
-        const int m = std::max(st.nr, 2); q.init(gLo, gHi, n, st.rlo, st.rhi, m);
+        const int m = std::max(st.nr, 2); const bool fixed = st.nr <= 1;   // a fixed-rail stage: two equal rows about its rail
+        q.init(gLo, gHi, n, fixed ? st.vdd - 1 : st.rlo, fixed ? st.vdd + 1 : st.rhi, m);
         parallelRows(m, [&](int k) { const double v = st.nr > 1 ? st.rlo + (st.rhi - st.rlo) * k / (m - 1) : st.vdd;
             for (int i = 0; i < n; ++i) { const double vg = gLo + (gHi - gLo) * i / (n - 1); double d, s, c1, c2; st.solve(vg, v, d, s);
                 q.at(i, k) = (float)(1e12 * (CGS0 * DQ::exact(vg - s, c1) + CGD0 * DQ::exact(vg - d, c2))); } });

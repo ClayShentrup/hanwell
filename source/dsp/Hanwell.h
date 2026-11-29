@@ -240,14 +240,14 @@ struct Stages {
     static constexpr double COLD_RLO = 80, COLD_RHI = 16000;
     CSStage cold, v2a, pw; DiffPair pi; Follower sf;
     double cinCold = 0, cinV2a = 0, cinPi = 0, cinPw = 0;   // the gates' input capacitances (Cgs, and Cgd times the stage gain)
-    Tab2 pwQ;   // the power-character gates' junction charge over gate voltage and rail (CoupledGate)
+    Tab2 pwQ, v2aQ;   // the power-character gates' and V2a's junction charge over gate voltage and rail (CoupledGate, GateCharge)
     Stages() {
         using namespace hwc;
         cold.rd = COLD_RD; cold.rs = COLD_RS; cold.vdd = PRE_VDD; cold.build(-3, 13.5, 3301);   // to 13.5 V: a gate driven hard (its buffer at the rail) follows its source up
         // the cold clipper's gate clamp, over the gate network's port resistance as well: the Gain pot moves that
         // resistance (about 95 R at 0 to 13k at 10, at sample rates from 22 to 192 kHz), so the pot rebuilds nothing
         cold.buildClampR(COLD_RLO, COLD_RHI, 49, BUF_SWING);   // the gate network is fed by a buffer: |v| <= 13.5 V
-        v2a.rd = V2A_RD; v2a.rs = V2A_RS; v2a.vdd = PRE_VDD; v2a.build(-3, 3, 1201);
+        v2a.rd = V2A_RD; v2a.rs = V2A_RS; v2a.vdd = PRE_VDD; v2a.build(-3, 3, 1201); CoupledGate::buildCharge(v2a, -3, 3, 1201, v2aQ);
         sf.rs = SF_RS; sf.vdd = PRE_VDD; sf.build(v2a.vdq);
         pi.rda = PI_RDA; pi.rdb = PI_RDB; pi.rb = PI_RB; pi.rt = PI_RT; pi.rl1 = R_PILEAK; pi.rl2 = R_FB2LEAK; pi.build(12, 38, 9, PI_VDD);
         const double emu0 = (PI_VDD - 0.5) * EMU_DIV;   // nominal power-stage rail
@@ -274,16 +274,19 @@ public:
         { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
         aaup.prepare(OS); fxDn.prepare(OS);
         for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
+        v2aQa.t = &stages().v2aQ; v2aQa.r = PRE_VDD; v2aq.fs = FSI;
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.rload = R_BUFIN; v1.build(FSI);
         // V1's gate node: the input pad's Thevenin source (820k into 120k) and the gate's own capacitance (Cgs, and Cgd times V1's
         // gain: about 47 pF, a pole near 32 kHz, as the netlist's J201 has it), trapezoidal
-        { const double gs = (RIN1 + RIN2) / (RIN1 * RIN2); v1gc = 2 * v1.cin * FSI; v1k = gs / (gs + v1gc); v1r = 1 / (gs + v1gc); v1kq = v1r; }
+        { const double gs = (RIN1 + RIN2) / (RIN1 * RIN2); v1r = 1 / gs; }   // V1's gate: the pad's Thevenin; its own capacitance is its junction charge (v1q)
+        v1.buildCharge(); v1q.fs = FSI; bindCharges();
         v2a = stages().v2a; pw = stages().pw; v2a.clampR = pw.clampR = -1;
         kb1 = R_BUFIN / (R_BUFIN + v1.rout); kb2 = R_BUFIN / (R_BUFIN + stages().cold.rout);
         // each power section's input with the loop in: the return's 22k -> 220n -> gate 1 (the leak and capacitance the
         // gate presents, as on the Master with the loop out)
         for (auto& c : ch) {
-            c.pin.clear(); c.pin.rs = R_RET; c.pin.C(0, 1, C_PIIN); c.pin.R(1, -1, R_PILEAK / (1 - stages().pi.kj)); c.pin.C(1, -1, stages().cinPi + C_PIADD);
+            c.pin.clear(); c.pin.rs = R_RET; c.pin.C(0, 1, C_PIIN); c.pin.R(1, -1, R_PILEAK / (1 - stages().pi.kj)); c.pin.C(1, -1, C_PIADD);   // gate 1's own capacitance is its junction charge (g1q)
+            c.g1q.fs = FSI; c.g1Qa.t = &stages().pi.tq;
             c.pin.out = 1; c.pin.ports(1); c.pin.build(FSI);
         }
         stages().pi.buildBound(ch[0].pin.Z[0][0], pinBound);
@@ -301,10 +304,10 @@ public:
     void reset() { resetCircuit(); guard.reset(); }
     void resetCircuit() {
         using namespace hwc;
-        aaup.reset(); fxDn.reset(); v1.vs = v1.vsq; v1gq = v1iq = 0; strI = strQ = 0;
-        volN.reset(); jy.reset(); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
+        aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; v1q.reset(0); strI = strQ = 0;
+        volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(pw.vdd); c.gb.reset(pw.vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
+            c.up.reset(); c.dn.reset(); c.ga.reset(pw.vdd); c.gb.reset(pw.vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1Qa.g2 = 0; c.g1Qa.rail = PI_VDD; c.g1q.reset(0); c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
             for (auto* b : {&c.piLA, &c.piLB, &c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
         }
         // the supply at rest
@@ -441,6 +444,7 @@ private:
     Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn, gn;   // kn: the Clip strings' node; gn: the Clip stage's hold buffer into the cold clipper's gate
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
         OSUp up; OSDown dn; CoupledGate ga, gb; Network<4> spk, spkSat; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
+        PairQ g1Qa; GateCharge<PairQ> g1q;   // the phase inverter's gate-1 junction charge
         Biquad piLA, piLB, ampLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
         double vfb = 0, vfbPrev = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0;   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
         bool lpA = false, lpB = false;   // the drains' Miller poles, where the oversampled rate reaches them
@@ -451,6 +455,10 @@ private:
     bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0, echoD = 0, kEchoGlide = 0;
     double gainA = 0.3, masA = 0.5, sagR = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
     double v1gc = 0, v1k = 1, v1r = 0, v1kq = 0, v1gq = 0, v1iq = 0;
+    Tab2At v2aQa; GateCharge<Tab2At> v2aq;   // V2a's gate charge
+    BypassedQ v1Qa; GateCharge<BypassedQ> v1q;   // V1's
+    // the gate charges' tables live in this engine (V1's) or point at its own adapters: rebound after a copy (the relay's shadow)
+    void bindCharges() { v1Qa.t = &v1.tq; v1Qa.vs = &v1.vsBias; v1q.qT = &v1Qa; v2aq.qT = &v2aQa; for (auto& c : ch) c.g1q.qT = &c.g1Qa; }
     double kT = 0, strI = 0, strQ = 0;   // the Clip strings' stored charge: 2 TT / dt, the last diode current and charge current   // V1's gate node (its capacitance's companion: conductance, history)
     double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
     double kRes = 0, kJ = 0, kEmu = 0, kDrop = 0;   // the supply's integration steps at the oversampled rate
@@ -467,9 +475,13 @@ private:
         using namespace hwc;
         const auto& S = stages();
         // input pad 820k / 120k into V1's gate
-        double p1; { HW_PROF(V1); const double ih = v1gc * v1gq + v1iq;
-          p1 = buf(v1.tick(v1k * vin * (RIN2 / (RIN1 + RIN2)) + v1kq * ih, v1r) * kb1);   // V1 (its gate node's capacitance), then its buffer (10M bias load)
-          v1iq = v1gc * v1.vg - ih; v1gq = v1.vg; HW_TAP(0, p1); }
+        double p1; { HW_PROF(V1);
+          // V1's gate: the pad's Thevenin with the gate's junction charge (v1q); then V1 and its buffer (10M bias load)
+          v1q.prepare(); double vt, rt; const double vp = vin * (RIN2 / (RIN1 + RIN2));
+          v1q.thevenin(vp, v1r, vt, rt); double g = v1.gateOf(vt, rt);
+          for (int it = 0; it < 8 && !v1q.near(g); ++it) { v1q.linearize(g); v1q.thevenin(vp, v1r, vt, rt); g = v1.gateOf(vt, rt); }
+          v1q.commit(g);
+          p1 = buf(v1.tick(vt, rt) * kb1); HW_TAP(0, p1); }
         // gain network into the cold clipper's gate: the gate's junction current drawn at the wiper (a network port); with Clip
         // up the wiper drives the Clip stage, which drives the gate
         double a2;
@@ -485,8 +497,12 @@ private:
         // the interstage network to node Y, V2a's gate (its junction current drawn: a port)
         double vd4;
         { HW_PROF(JY);
-        const double v0 = jy.portOpen(0, a2), r = jy.Z[0][0]; double I = 0;
-        if (v0 > v2a.vgOn) I = (v0 - v2a.gate(v0, r, PRE_VDD)) / r;
+        const double v0 = jy.portOpen(0, a2), r = jy.Z[0][0];
+        // the gate's junction charge (v2aq) and conduction, solved against the network's Thevenin
+        v2aq.prepare(); double vt, rt, g;
+        v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2a, vt, rt, PRE_VDD);
+        for (int it = 0; it < 8 && !v2aq.near(g); ++it) { v2aq.linearize(g); v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2a, vt, rt, PRE_VDD); }
+        v2aq.commit(g); double I = (v0 - g) / r;
         vd4 = v2a.drain(jy.commit(a2, &I), PRE_VDD); }
         // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
         // with the loop in, into the send buffer
@@ -494,14 +510,21 @@ private:
         const double sf = buf(S.sf.tick(vd4));   // the follower, then its buffer
         HW_TAP(2, sf);
         double Ip = 0;
-        if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = S.pi.gate(v0, r, ch[0].vfb, Vj, ch[0].drop1, stackBound); Ip = (v0 - g) / r; }
+        if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r, stackBound); Ip = (v0 - g) / r; }
         const double g1 = stack.commit(sf, &Ip); HW_TAP(3, g1); return g1;
     }
     // a return into a phase inverter's gate 1 (22k, 220n, the gate's leak), its junction current drawn at the gate (a port)
     inline double gate1(Channel& c, double v) {
         const double v0 = c.pin.portOpen(0, v), r = c.pin.Z[0][0];
-        const double I = (v0 - stages().pi.gate(v0, r, c.vfb, Vj, c.drop1, pinBound)) / r;
+        const double I = (v0 - gate1Solve(c, v0, r, pinBound)) / r;
         return c.vg1 = c.pin.commit(v, &I);
+    }
+    // gate 1 behind (v0, r): its junction charge (g1q) and conduction (the pair's gate solve), committed
+    inline double gate1Solve(Channel& c, double v0, double r, const DiffPair::Bound& bound) {
+        const auto& P = stages().pi; c.g1Qa.g2 = 2 * c.vfb - c.vfbPrev; c.g1Qa.rail = Vj; c.g1q.prepare();   // gate 2 where the loop will put it (its prediction), not a sample late
+        double vt, rt; c.g1q.thevenin(v0, r, vt, rt); double g = P.gate(vt, rt, c.vfb, Vj, c.drop1, bound);
+        for (int it = 0; it < 8 && !c.g1q.near(g); ++it) { c.g1q.linearize(g); c.g1q.thevenin(v0, r, vt, rt); g = P.gate(vt, rt, c.vfb, Vj, c.drop1, bound); }
+        c.g1q.commit(g); return g;
     }
     // one power section, at the oversampled rate: the master's output (after the loop) in, speaker volts out (cab applied)
     HW_INLINE inline double power(Channel& c, double m) {
@@ -715,7 +738,7 @@ private:
         // latency later and starts from silence: two JFET switches crossfade them over kRelay (the circuit as it was keeps
         // running, frozen at its settings, while the new path fades in), so switching an effect on or off never clicks
         if (loop != wasLoop && running && relay.e) {
-            Engine& o = *relay.e; o = *this; o.shadowOf = true; o.gliding = o.brGlide = false; o.tgt = o.p; o.relayLen = 0; o.relayPos = 0;
+            Engine& o = *relay.e; o = *this; o.bindCharges(); o.shadowOf = true; o.gliding = o.brGlide = false; o.tgt = o.p; o.relayLen = 0; o.relayPos = 0;
             relayPos = 0; relayLen = std::max(1, (int)std::lround(kRelay * fs));
         }
         const bool tone = force || loop != wasLoop || np.gain != p.gain || np.bright != p.bright || np.treble != p.treble || np.middle != p.middle || np.bass != p.bass
@@ -735,7 +758,7 @@ private:
         const auto& S = stages();
         // the Master's load: the first phase inverter's gate 1 (loop out) or the send buffer (loop in); the two
         // capacitors there carry their charge across the switch
-        const double piC = S.cinPi + C_PIADD;
+        const double piC = C_PIADD;   // gate 1's own capacitance is its junction charge (Channel::g1q)
         double sCpl = 0, sGnd = 0;
         if (double* q = capState(stack, 6, 7)) sCpl = *q;
         if (double* q = capState(stack, 7, -1)) sGnd = *q;
@@ -761,9 +784,8 @@ private:
         // ground), V2a's gate (its junction a port, its capacitance there)
         jy.clear(); jy.rs = R_JSRC;
         jy.C(0, 1, C_COLD); jy.R(1, 2, R_J); jy.C(2, -1, C_J);
-        jy.R(2, 3, R_INT); jy.C(2, 3, C_INT); jy.R(3, -1, R_Y); jy.C(3, -1, S.cinV2a + C_YADD);
+        jy.R(2, 3, R_INT); jy.C(2, 3, C_INT); jy.R(3, -1, R_Y); jy.C(3, -1, C_YADD);   // V2a's own capacitance is its junction charge (v2aq)
         jy.out = 3; jy.ports(3); jy.build(FSI);
-        v2a.buildClamp(jy.Z[0][0], 30);
         // tone stack, driven by the source follower (its output resistance ~1/gm)
         const double t = clampd(taper(p.treble / 10, TAPER_TREB), 0.002, 0.998), b = clampd(bassLaw(taper(p.bass / 10, TAPER_BASS)), 0.001, 0.999), mm = clampd(midLaw(taper(p.middle / 10, TAPER_MID)), 0.002, 0.998);   // the pots' laws (hardware/design.py)
         stack.clear(); stack.rs = R_SSRC;
