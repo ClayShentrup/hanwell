@@ -162,7 +162,7 @@ D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=5
 # 1.3's tapers: each knob's pot law is its circuit law (above) read through a taper, piecewise linear in the knob's travel
 # through these three points at its quarters (0-10 units of the law's own travel): set from fine sweeps of the plug-in
 # at every context, so that every quarter of every knob is heard (the digital pots take any law). Identity: 2.5, 5, 7.5.
-D.update(TAPER_BASS=(2.5, 5.0, 7.5), TAPER_MID=(2.5, 5.0, 7.5), TAPER_TREB=(2.5, 5.0, 7.5), TAPER_PRES=(2.5, 5.0, 7.5), TAPER_FB=(2.5, 5.0, 7.5), TAPER_CLIP=(2.5, 5.0, 7.5))
+D.update(TAPER_BASS=(2.5, 5.0, 7.5), TAPER_MID=(2.5, 5.0, 7.5), TAPER_TREB=(2.5, 5.0, 7.5), TAPER_PRES=(3.0, 4.0, 5.0), TAPER_FB=(4.0, 5.5, 7.0), TAPER_CLIP=(2.5, 5.0, 7.5))
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 
