@@ -646,6 +646,13 @@ private:
     // the hold's output resistor: a third digital pot the controller sets to the Gain network's own source resistance at the
     // wiper ((R_GSRC + the pot's upper part) || its lower part), so the cold clipper's gate sees the same source whether the
     // Clip stage is in or switched out: switching it in at Clip 0+ changes nothing
+    // the level hold's makeup M (its gain is M / G): CLIP_MK dB at the Gain knob's quarters, piecewise linear, times c^CLIP_MK_POW
+    // (hardware/design.py: at Clip 10 the LEDs' level does not grow with Gain as the cold clipper's squash did)
+    static double clipMakeup(double c, double gain) {
+        using namespace hwc;
+        const double x = clampd(gain, 0, 1) * 4; const int i = std::min(3, (int)x); const double db = CLIP_MK[i] + (CLIP_MK[i + 1] - CLIP_MK[i]) * (x - i);
+        return std::pow(10.0, db * std::pow(c, CLIP_MK_POW) / 20);
+    }
     static double clipRout(double gA) {
         using namespace hwc;
         const double ru = R_GSRC + R_GAIN * (1 - gA) + 1, rl = R_GAIN * gA + 1; return std::max(CLIP_ROUT_MIN, ru * rl / (ru + rl));
@@ -743,7 +750,7 @@ private:
         volN.out = 3; if (jubOn) volN.ports(-1); else volN.ports(3); volN.build(FSI);
         coldU = std::log(volN.Z[0][0]);
         // the Clip stage: G and the hold from the Clip and Gain knobs (the ganged digital pot's law: clipGain; the hold is 1 / G)
-        { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA); clipGi = 1 / clipG;
+        { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA); clipGi = clipMakeup(c, p.gain / 10) / clipG;
           const double r = clipRout(gainA);
           if (r != clipR || force) {   // the hold's output resistor into the cold clipper's gate (the gate's own capacitance)
               clipR = r; gn.clear(); gn.rs = r; gn.C(0, -1, S.cinCold); gn.out = 0; gn.ports(0); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }

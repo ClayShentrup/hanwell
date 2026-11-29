@@ -27,6 +27,11 @@ def clip_law(c, gA):
     ru, rl = D["R_GSRC"] + D["R_GAIN"] * (1 - gA) + 1, D["R_GAIN"] * gA + 1
     return G, max(D["CLIP_ROUT_MIN"], ru * rl / (ru + rl))
 
+def clip_makeup(c, gain):
+    """as Hanwell.h clipMakeup: the level hold's makeup M (its gain is M / G), from the Clip law's travel c and the Gain knob (0-1)"""
+    mk = D["CLIP_MK"]; x = clamp(gain, 0, 1) * 4; i = min(3, int(x)); db = mk[i] + (mk[i + 1] - mk[i]) * (x - i)
+    return 10 ** (db * c ** D["CLIP_MK_POW"] / 20)
+
 def cir(k, source, analysis, probes, two_channels=True, loop=None):
     """k: knob dict (gain, bass, middle, treble, presence, feedback, sag, jubilee (the Clip knob), master, bright). source: an ngspice
     source line body for VIN (e.g. 'SIN(0 0.1 220)' or 'DC 0 AC 1'). analysis: the .tran/.ac line. probes: wrdata list.
@@ -39,6 +44,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     pr = taper(k.get("presence", 5) / 10, D["TAPER_PRES"]); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
     jub = k.get("jubilee", 0); cG, rout = clip_law(taper(jub / 10, D["TAPER_CLIP"]), gA)
     rclip = D["CLIP_RG"] * cG   # the two-gang digital pot (100k): the drive's feedback and the hold's input
+    rhold = D["CLIP_RG"] * clip_makeup(taper(jub / 10, D["TAPER_CLIP"]), k.get("gain", 4) / 10)   # the hold's feedback: its makeup
     reff = sag_law(clamp(k.get("sag", 2) / 10, 0, 1)) if k.get("sag", 2) >= 0.05 else 0.0   # the Sag pot on its law
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
@@ -95,7 +101,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 LEDRED")
             a(f"DD1_{n} 0 kk LEDRED")
         a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat('V(kk)')}")
-        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {D['CLIP_RG']}"); a(f"EOH cloar 0 0 chn 1e5"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
+        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
         cg = "wg"
     else: cg = "w"
     a(f"XJ2 d2 {cg} s2 J201MX"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
