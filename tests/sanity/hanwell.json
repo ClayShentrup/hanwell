@@ -482,5 +482,29 @@
   "sag"
  ],
  "_level_knobs_note": "2026-11-29 (coordinator's ruling, as Rindu 2.2): Sag joins the level knobs: its brown-out (the steady level falling while you play hard) counts as a quarter's effect in the quarters check, on condition that the range check's supply rule still passes over the full travel on its level-matched effects. Hanwell 1.3's Sag law puts about 1.2 LU of brown-out in each quarter at Gain 4 / Master 8 / Feedback 3 (4.9 / 8.0 / 10.7 / 13.3 ohm at the quarters, about 4.7 dB at 10), subtle in the lower half and dramatic at the top, where the drooping rail meets the swing and the playing breaks up (Clay's original 'subtle at the bottom, dramatic at the top')",
- "_knob_numbers_note": "2026-11-29: 1.3's tapers (Bass, Middle, Presence, Feedback) and Sag law renumber those knobs; every knob number in this spec (base, default_knobs, knee and range contexts, the overlay) is translated so it keeps its sound (the same physical setting as before), as the presets and defaults are"
+ "_knob_numbers_note": "2026-11-29: 1.3's tapers (Bass, Middle, Presence, Feedback) and Sag law renumber those knobs; every knob number in this spec (base, default_knobs, knee and range contexts, the overlay) is translated so it keeps its sound (the same physical setting as before), as the presets and defaults are",
+ "quarter_floors": {
+  "bass": {
+   "lead": {
+    "shape_db": 0.86
+   },
+   "lead M9.5": {
+    "shape_db": 0.89
+   }
+  },
+  "middle": {
+   "lead": {
+    "shape_db": 0.74
+   },
+   "lead M9.5": {
+    "shape_db": 0.56
+   }
+  },
+  "treble": {
+   "lead": {
+    "shape_db": 0.6
+   }
+  }
+ },
+ "quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20): per-quarter shape floors at the lead contexts from the reference circuit: the stock 2203 stack's pots (Bass a 10% audio taper, Middle and Treble linear; a build of this engine with those laws and no 1.3 tapers) ahead of the same saturating stages, the engine being the netlist's simulation (spice_null). There its quarters sum to 4.31 / 4.44 dB (Bass, lead / lead M9.5), 3.68 / 2.81 (Middle), 3.02 / 5.05 (Treble); each floor is 80% of an even split of that, kept only where it is under the suite's 1 dB. The feel comes from 1.3's tapers (design.py TAPER_*)"
 }
