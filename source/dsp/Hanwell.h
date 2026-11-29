@@ -269,7 +269,7 @@ public:
         while (OS > 1 && fs * OS > 1.5 * HW_OS * 48000) OS /= 2;
 #endif
         FSI = fs * OS;
-        { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDropA = 1 - std::exp(-dt / SAG_TAU_A); kDropR = 1 - std::exp(-dt / SAG_TAU_R); }
+        { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
         aaup.prepare(OS); fxDn.prepare(OS);
         for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->build(FSI); } }
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.build(FSI);
@@ -447,7 +447,7 @@ private:
     bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0, echoD = 0, kEchoGlide = 0;
     double gainA = 0.3, masA = 0.5, sagR = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
     double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
-    double kRes = 0, kJ = 0, kEmu = 0, kDropA = 0, kDropR = 0;   // the supply's integration steps at the oversampled rate
+    double kRes = 0, kJ = 0, kEmu = 0, kDrop = 0;   // the supply's integration steps at the oversampled rate
     double clipG = 1, clipGi = 1, clipR = 0;   // the Clip drive stage's gain G = Rf / Rg, the level hold's 1 / G, the hold's output resistor
 
     // the preamp, at the oversampled rate: guitar volts in, the master's output out
@@ -654,8 +654,8 @@ private:
     template <int N> static inline void copyState(const Network<N>& a, Network<N>& b) { for (int k = 0; k < a.K; ++k) b.st[k] = a.st[k]; }
     // the power supply, once per oversampled step: the reservoirs sag under the amp's current (0.4 ohm source, 10 mF). With Sag
     // up each rail reaches the LM3886s through its servoed pass device, which drops D: the rail's load current times the Sag
-    // pot's source resistance, charging through an ideal diode (2 ms: the reservoir gives up charge at once) and leaking
-    // back (0.1 s: the rectifier refills it), limited to the servo's range and at least the devices' on-resistance drop; at
+    // pot's source resistance through an RC of SAG_TAU (an emulated reservoir: down and back up alike), limited to the
+    // servo's range and at least the devices' on-resistance drop; at
     // Sag 0 a relay shorts the pass devices. The JFET rail follows the + rail through 470R / 220 uF, the power-character
     // stage's rail through a further 100R / 47 uF.
     inline void supply(const Channel& a, const Channel& b) {
@@ -667,8 +667,8 @@ private:
         Bn += kRes * ((VNL - Bn) * gSrc - in);
         if (sagR > 0) {
             const double lp = ip - IQ, ln = in - IQ;   // the LM3886s' load currents on each rail
-            const double tp = sagR * lp, tn = sagR * ln;   // the droop the load asks for: it falls on the reservoir at once, recovers slowly
-            Dp += (tp > Dp ? kDropA : kDropR) * (tp - Dp); Dn += (tn > Dn ? kDropA : kDropR) * (tn - Dn);
+            const double tp = sagR * lp, tn = sagR * ln;   // the droop the load asks for
+            Dp += kDrop * (tp - Dp); Dn += kDrop * (tn - Dn);   // the emulated reservoir: R x I through R x C, alike both ways
             Bop = Bp - clampd(Dp, SAG_RON * lp, SAG_DMAX); Bon = Bn - clampd(Dn, SAG_RON * ln, SAG_DMAX);
         } else { Bop = Bp; Bon = Bn; }
         // the JFET rail feeds both phase inverters' drains and (through 100R / 47 uF) both power-character stages

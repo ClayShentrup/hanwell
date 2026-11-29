@@ -22,23 +22,24 @@ D = {}
 # 470R into 220 uF, so it follows the power supply (and the Sag circuit) the way a valve amp's later stages do
 D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=220e-6, EMU_DIV=1.0, EMU_DIV_R=100.0, EMU_DIV_C=47e-6, EMU_DIV_LOAD=60e3)
 # Sag: the supply's source impedance. A valve amp's supply is a reservoir capacitor behind a rectifier and a transformer
-# with real resistance: a hard attack draws it down within milliseconds (dV/dt = I/C), it stays down while the playing
-# loads it, and it comes back as the playing eases, through the rectifier. The 10 mF reservoir here is stiff, so the Sag
-# circuit puts that impedance back:
+# with real resistance: playing draws it down (dV/dt = I / C), it settles R x I below the no-load voltage while the load
+# lasts, and it comes back as the playing eases, with the reservoir's time constant R x C, the same way down and up. The
+# 10 mF reservoir here is stiff, so the Sag circuit puts that impedance back:
 #   each rail reaches the LM3886s through a MOSFET pass device (IRF9540N / IRF540N on the heatsink), servoed by an op-amp
 #     so that the rail is the reservoir's voltage less a droop voltage D; at Sag 0 a relay (closed by a switch on the pot)
 #     shorts the pass devices, so the supply is exactly the plain reservoir;
-#   D: the rail's load current, sensed across SAG_RSENSE and amplified so it reads R ohms, R set by the Sag pot (a 10k
-#     digital pot: the supply breaks the playing up over a band of resistance, about 2 to 5 ohms here, so the law spends
-#     the travel there, piecewise linear through SAG_Q1 / Q2 / Q3 ohms at the quarters and SAG_REFF at 10), charges a capacitor through an ideal diode and SAG_TAU_A (the reservoir giving up charge) and leaks
-#     back through SAG_TAU_R (the rectifier refilling it); limited to SAG_DMAX by the servo's range; the pass devices drop
-#     at least their on-resistance SAG_RON times the current;
-#   so with Sag up the rails behave like a supply of up to SAG_REFF source resistance: they sit lower while the power
-#     section is worked (and the JFET rail, fed from the + rail, follows), the amp breaks up earlier and harder, the
-#     notes hang on longer, and steady playing browns out (at Gain 4, Master 8: about 2 dB at Sag 2.5, 3 dB at 5 and 5 dB
-#     at 10). 1.3 retuned the law and widened the range (3.5 ohms linear, 14 V) after the power section's drive came down
-#     10 dB: the old law did nothing audible in its first half.
-D.update(SAG_RSENSE=0.1, SAG_Q1=2.2, SAG_Q2=2.85, SAG_Q3=3.6, SAG_REFF=4.7, SAG_TAU_A=0.002, SAG_TAU_R=0.1, SAG_DMAX=16.0, SAG_RON=0.044)
+#   D: the rail's load current, sensed across SAG_RSENSE and amplified so it reads R ohms (R set by the Sag pot, a 10k
+#     digital pot whose law spends the travel over the band where the supply breaks the playing up: piecewise linear through
+#     SAG_Q1 / Q2 / Q3 ohms at the quarters and SAG_REFF at 10), through an RC of SAG_TAU: D follows R x I with the
+#     reservoir's time constant, falling and recovering alike (an emulated R x C), limited to SAG_DMAX by the servo's range;
+#     the pass devices drop at least their on-resistance SAG_RON times the current;
+#   so with Sag up the rails sit lower while the power section is worked (and the JFET rail, fed from the + rail, follows):
+#     the amp breaks up earlier when you dig in, feels spongier, the notes hang on longer, and steady playing browns out
+#     (at Gain 4, Master 8, Feedback 3: about 2.8 dB at Sag 10). Nothing swells: the rail recovers only as fast as the load
+#     falls away.
+# Until 1.3 the droop charged through an ideal diode in 2 ms and leaked back over 0.1 s: a peak detector, which held the
+# rail down after each pick attack and let it come back while the note decayed, so held notes swelled.
+D.update(SAG_RSENSE=0.1, SAG_Q1=4.4, SAG_Q2=5.7, SAG_Q3=7.2, SAG_REFF=9.4, SAG_TAU=0.02, SAG_DMAX=16.0, SAG_RON=0.044)
 # input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
 D.update(RIN1=820e3, RIN2=120e3)
 # V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)

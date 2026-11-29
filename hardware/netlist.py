@@ -59,7 +59,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         ca = 1e-6
         for o_, r_, d_, l_ in (("bpo", "bp", "dp", lp), ("bno", "bn", "dn", ln)):
             a(f"BT{d_} t{d_} 0 V={reff}*{l_}")   # the droop the rail's load current asks for
-            a(f"B{d_} 0 {d_} I=(V(t{d_})-V({d_}))/((V(t{d_})>V({d_})) ? {D['SAG_TAU_A'] / ca} : {D['SAG_TAU_R'] / ca})"); a(f"C{d_} {d_} 0 {ca}")
+            a(f"B{d_} 0 {d_} I=(V(t{d_})-V({d_}))/{D['SAG_TAU'] / ca}"); a(f"C{d_} {d_} 0 {ca}")
             a(f"BF{o_} {o_} 0 V=V({r_}) - min(max(V({d_}), {D['SAG_RON']}*{l_}), {D['SAG_DMAX']})")
         rp, rn = "bpo", "bno"
     else: rp, rn = "bp", "bn"
