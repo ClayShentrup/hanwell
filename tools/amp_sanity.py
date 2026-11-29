@@ -1521,9 +1521,62 @@ def t_knee(amp, R, pool, quick):
         t = np.array([res[(n, float(l))] for l in lv]); d = np.diff(t) / np.diff(lv); i = int(np.argmax(d))
         R.check("knee", n, d[i] <= LIMITS["knee_db"], f"THD rises at most {d[i]:.1f} dB per dB of input, at {lv[i]:.0f} dBFS (limit {LIMITS['knee_db']})")
 
+def load_real_di(cands, start_s=0.0, seconds=None):
+    """(x, path) from the first of cands (a path or a list; relative to the working directory, ~ expanded) that exists, mono at
+    SR, from start_s for seconds; (None, None) if none exists"""
+    cands = [cands] if isinstance(cands, str) else list(cands)
+    path = next((os.path.expanduser(c) for c in cands if os.path.exists(os.path.expanduser(c))), None)
+    if path is None: return None, None
+    import soundfile as sf
+    x, fs = sf.read(path, dtype="float64"); x = x.mean(1) if x.ndim == 2 else x
+    if fs != SR:
+        from scipy.signal import resample_poly
+        g = np.gcd(SR, fs); x = resample_poly(x, SR // g, fs // g)
+    st = int(start_s * SR); x = x[st:] if seconds is None else x[st:st + int(seconds * SR)]
+    return x, path
+
 def t_level_switches(amp, R, pool, quick, di):
-    """(Hanwell review 13) a switch in level_switches (e.g. bright) on vs off within max_db of loudness at every gain step"""
-    ls = amp.s.get("level_switches", {})
+    """(Hanwell review 13) a switch in level_switches (e.g. bright) on vs off within max_db of loudness at every gain step.
+    (2026-11-29, Hanwell; approved) level_switches_reference {switch: {"knob" (default the first gain knob), "points": [[value,
+    LU], ...] (the reference circuit's own on - off loudness step along the knob, linear between, flat past the ends), "tol_lu"
+    (1), "di" (path or [paths], the first that exists; default the puzzle lead), "start_s", "seconds", "context": {knobs} (and
+    any top-level key that names a knob, e.g. "master": 4), "reference": text}}: the switch's on - off step (BS.1770 integrated
+    loudness of the real DI, on the base with the context) at the knob in half steps (whole steps in quick) may be at most the
+    curve + tol_lu. Optional floor: "points_min" [[value, [dB at each of freqs_min] or {"<Hz>": dB}], ...], "freqs_min" ([3000,
+    8000]), "tol_min" (1.5), "level_dbfs_min" (-50): the switch's small-signal lift on - off at those frequencies (sines at that
+    level, cab off) from the first point's knob value up (linear between points, flat past the last) must be at least the
+    reference's less tol_min (a weak switch cannot regress unnoticed). Where a switch has both, the reference wins over its generic level_switches max. A reference that cannot run
+    (no DI file) is WARN [not covered] and the generic limit (if any) judges that switch instead."""
+    ls = dict(amp.s.get("level_switches", {})); lr = amp.s.get("level_switches_reference", {}) or {}
+    for k, ref in lr.items():
+        if k.startswith("_"): continue
+        x, path = load_real_di(ref.get("di", NOISE_LINE_DI), ref.get("start_s", 0.0), ref.get("seconds"))
+        if x is None:
+            R.check("level_switches", f"{k} (reference)", False, f"[not covered] no DI for level_switches_reference ({ref.get('di', NOISE_LINE_DI)}): "
+                    + (f"the generic max {ls[k]} judges it instead" if k in ls else "no generic limit for it either"), warn_only=True); continue
+        ls.pop(k, None)   # (the reference wins over the generic limit)
+        PM = _P(); kn = ref.get("knob", amp.s["gain_knobs"][0]); ctx = dict(ref.get("context", {}), **{a: b for a, b in ref.items() if a in amp.s["knobs"] and a != kn})
+        pts = sorted((float(a), float(b)) for a, b in ref["points"]); tol = float(ref.get("tol_lu", 1.0))
+        vs = list(np.round(np.arange(0, 10.001, 1.0 if quick else 0.5), 6))
+        res = dict(pool.map(lambda j: (j, PM.lufs(amp.render(x, dict(ctx, **{kn: j[0], k: j[1]})))), [(v, on) for v in vs for on in (0, 1)]))
+        step = [res[(v, 1)] - res[(v, 0)] for v in vs]; lim = [float(np.interp(v, [a for a, _ in pts], [b for _, b in pts])) + tol for v in vs]
+        bad = [(v, d, l) for v, d, l in zip(vs, step, lim) if d > l + 1e-6];   # (1e-6 LU: rounding, not loudness)
+        mg = min(l - d for d, l in zip(step, lim)); im = int(np.argmin([l - d for d, l in zip(step, lim)]))
+        R.check("level_switches", f"{k} (reference)", not bad, (f"over the reference curve + {tol:g} LU at {', '.join(f'{kn} {v:g} ({d:+.1f} vs {l:.1f})' for v, d, l in bad[:6])}; " if bad else "")
+                + f"on - off step {' '.join(f'{d:+.1f}' for d in step)} LU at {kn} {'/'.join(f'{v:g}' for v in vs)} ({os.path.basename(path)}, "
+                + (", ".join(f"{a} {b:g}" for a, b in ctx.items()) or "base") + f"); limit the reference curve + {tol:g}: {' '.join(f'{l:.1f}' for l in lim)}; "
+                f"closest {mg:+.1f} LU under at {kn} {vs[im]:g}" + (f" ({ref['reference'][:160]})" if ref.get("reference") else ""))
+        if "points_min" in ref:   # (2026-11-29) the floor: a weak switch may not regress unnoticed
+            fq = [int(f) for f in ref.get("freqs_min", [3000, 8000])]; lv = 10 ** (ref.get("level_dbfs_min", -50.0) / 20); tm = float(ref.get("tol_min", 1.5))
+            pm = sorted((float(a), [float(b[str(f)]) if isinstance(b, dict) else float(b[i]) for i, f in enumerate(fq)]) for a, b in ref["points_min"])
+            vm = [v for v in vs if v >= pm[0][0] - 1e-9]
+            lift = dict(pool.map(lambda j: (j, fund_db(amp.render(sine(j[1], lv), dict(ctx, **{kn: j[0], k: 1}), cab=False), j[1])
+                                              - fund_db(amp.render(sine(j[1], lv), dict(ctx, **{kn: j[0], k: 0}), cab=False), j[1])), [(v, f) for v in vm for f in fq]))
+            fl = {(v, f): float(np.interp(v, [a for a, _ in pm], [b[i] for _, b in pm])) - tm for v in vm for i, f in enumerate(fq)}
+            badm = [(v, f) for v in vm for f in fq if lift[(v, f)] < fl[(v, f)] - 1e-6]
+            R.check("level_switches", f"{k} (reference floor)", not badm, (f"under the floor at {', '.join(f'{kn} {v:g} {f} Hz {lift[(v, f)]:+.1f} vs {fl[(v, f)]:.1f}' for v, f in badm[:6])}; " if badm else "")
+                    + f"{k}'s small-signal lift on - off ({ref.get('level_dbfs_min', -50.0):g} dBFS sines, cab off) at {'/'.join(str(f) for f in fq)} Hz, {kn} {vm[0]:g}-{vm[-1]:g}: "
+                    + " ".join(f"{v:g}: " + "/".join(f"{lift[(v, f)]:+.1f}" for f in fq) for v in vm) + f" dB; floor the reference's less {tm:g} dB (points_min, flat past the last point; not judged under {kn} {pm[0][0]:g})")
     if not ls: return
     print("level switches: a tone switch does not turn into a volume switch")
     clip = di[:int(9 * SR)]; g = amp.s["gain_knobs"][0]; st = [0, 2.5, 5, 7.5, 10]
@@ -1532,6 +1585,46 @@ def t_level_switches(amp, R, pool, quick, di):
     for k, mx in ls.items():
         d = [res[(k, gv, 1)] - res[(k, gv, 0)] for gv in st]; w = max(d, key=abs)
         R.check("level_switches", k, abs(w) <= mx, f"on vs off {', '.join(f'{x:+.1f}' for x in d)} dB at {g} {'/'.join(f'{v:g}' for v in st)} (max {mx})")
+
+def level_switches_selftest(verbose=True):
+    """level_switches_reference on a mock amp whose switch adds a known step (2026-11-29): a step at the curve + tol passes and
+    one 0.2 LU over fails at that knob value only; the reference wins over a stricter generic max; with no DI file the row is a
+    WARN and the generic max judges instead. Returns the number of failures."""
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    import tempfile, soundfile as sf
+    d = tempfile.mkdtemp(prefix="lsref_"); p = os.path.join(d, "di.wav"); sf.write(p, guitar_di(seed=2)[:int(6 * SR)], SR, subtype="FLOAT")
+    curve = [[0, 10.7], [2, 4.2], [5, 0.6], [10, 0.0]]
+    class Mock:
+        def __init__(s, extra): s.extra = extra; s.s = {"gain_knobs": ["gain"], "knobs": ["gain", "bright", "master"], "base": {}, "fixed": {}}
+        def render(s, x, kn, **k):
+            g = kn.get("gain", 0); st = np.interp(g, [a for a, _ in curve], [b for _, b in curve]) + 1.0 + s.extra(g)
+            return x * 10 ** (st * kn.get("bright", 0) / 20)
+    class Pool:
+        def map(s, f, it): return list(map(f, it))
+    def run(extra, spec_extra):
+        a = Mock(extra); a.s.update(spec_extra); Rp = Report(); Rp.quiet = True
+        import io, contextlib
+        with contextlib.redirect_stdout(io.StringIO()): t_level_switches(a, Rp, Pool(), True, guitar_di(seed=2))
+        return Rp.rows
+    ref = {"bright": {"knob": "gain", "points": curve, "tol_lu": 1.0, "di": p, "master": 4}}
+    r1 = run(lambda g: -0.05, {"level_switches": {"bright": 3.0}, "level_switches_reference": ref})
+    chk("0.05 LU under the curve + tol", [r["status"] for r in r1] == ["PASS"], f"rows {[(r['case'], r['status']) for r in r1]} (the generic 3.0 max, which a +11.7 LU step would fail, not run)")
+    r2 = run(lambda g: 0.2 if abs(g - 3) < 1e-9 else 0.0, {"level_switches_reference": ref})
+    over = r2[0]["detail"].split(";")[0] if r2 else ""
+    chk("0.2 LU over at one value", r2 and r2[0]["status"] == "FAIL" and over.count(" (+") == 1 and "gain 3 " in over, over[:120] if r2 else "no row")
+    ref2 = {"bright": dict(ref["bright"], di="/nonexistent/di.wav")}
+    r3 = run(lambda g: 0.0, {"level_switches": {"bright": 20.0}, "level_switches_reference": ref2})
+    chk("no DI: WARN and the generic max", [r["status"] for r in r3] == ["WARN", "PASS"] and "generic max 20.0" in r3[0]["detail"], f"rows {[(r['case'], r['status']) for r in r3]}")
+    # the floor: the mock's lift at every frequency is its step; a floor 1 dB over it fails, 1 dB under passes
+    # (the floor flat from gain 4 at the mock's own lift at gain 8: the lift falls with gain, so 9 and 10 fail, 4-8 pass)
+    l8 = float(np.interp(8, [a for a, _ in curve], [b for _, b in curve])) + 1.0
+    rf = {"bright": dict(ref["bright"], points_min=[[4, [l8, l8]]], tol_min=0.0)}
+    r4 = run(lambda g: 0.0, {"level_switches_reference": rf}); fl = [r for r in r4 if "floor" in r["case"]]; fd = fl[0]["detail"].split(";")[0] if fl else ""
+    chk("floor (points_min)", fl and fl[0]["status"] == "FAIL" and "gain 9 " in fd and "gain 10 " in fd and "gain 8 " not in fd and "gain 4 " not in fd, fd[:160] if fl else "no floor row")
+    return fails
 
 def t_alias_loud(amp, R, pool, quick):
     """(UH-20 review 7) aliasing at hard (0.3) and very hard (0.5) picking at the hot corners and alias_corners: under
@@ -2405,6 +2498,146 @@ def t_alias_music(amp, R, pool, quick):
         R.check("alias_music", gn, ok, detail, warn_only=not cab)
 TESTS["alias_music"] = t_alias_music
 
+# ---------------------------------------------------------------- pristine (2026-11-29, UH-20; any amp with the spec block)
+# Clay's brief: the distorted voices keep the clean's pristine quality. pristine.py holds the stimulus and the measures (P1 fizz,
+# H2-H3, roll-off; P2 IMD and spread on chords; P3 lows and sidebands; P4 sustain, start THD, tail; compression as
+# jfet-pre/lead_targets.py's "comp"). Spec "pristine": {"cab": false (AMP output; true = REC), "refs_dir" (default
+# jfet-pre/targets: the captures' renders of the stimulus, p_<tag>.wav), "sweep" (jfet-pre/sweep_ref.npy), and blocks:
+#   <block>: {"knobs": {...} (one setting aimed at a reference) | "grid": {"knob", "from", "to", "step", "contexts": [{...}]}
+#             (a continuous grid: every limit at every point, no point exceptions), "ref": tag (reported), "limits": {key: limit},
+#             and sub-blocks {"point": {...}, key: limit, ...} judged at their point (e.g. "saturation", "ceiling")}
+# A key is [P<n>_]<measure>_<max|min|between> (pristine.parse_key; measures: thd_<L>, fizz_<L>, h2h3_<L>, rolloff_<L>,
+# compression_<L>, imd/hd/imd_hd/even/odd/spread_<chord30|chord18>, lows, thd82, thd330, sb82, sb165, sustain, thd_start, tail).
+# A limit is a number, a reference tag ("fresh_crunch": that capture's own figure) or {"ref": tag, "margin_db": m} (max: the
+# figure + m, min: - m), and for between a pair of those ([lo, hi], each widened outward by its margin). Reference figures come
+# from analysing p_<tag>.wav with the same code, so limits taken from captures are reproduced, not copied. A key that is not of
+# this form is a FAIL (no silent pass); compression_<L>_min_db / _max_db are refused as ambiguous (compression is signed: 0 =
+# linear, negative = compressed; write compression_<L>_between [most compressed, least compressed]).
+def _pristine_mod():
+    import importlib
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); return importlib.import_module("pristine")
+
+def t_pristine(amp, R, pool, quick):
+    ps = amp.s.get("pristine")
+    if not ps: return
+    PR = _pristine_mod(); print("pristine: the distorted voices against the reference captures (P1-P4, pristine.py)")
+    try: x = PR.make(ps.get("sweep")).astype(float)
+    except FileNotFoundError as e:
+        R.check("pristine", "stimulus", False, f"[not covered] {e}", warn_only=True); return
+    cab = ps.get("cab", False); refs_dir = os.path.expanduser(ps.get("refs_dir", PR.REFS)); refc = {}
+    def ref(tag):
+        if tag not in refc:
+            p = os.path.join(refs_dir, f"p_{tag}.wav")
+            if not os.path.exists(p): refc[tag] = None
+            else:
+                import soundfile as sf
+                y, _ = sf.read(p); refc[tag] = PR.analyse(y.mean(1) if y.ndim > 1 else y, ps.get("sweep"))
+        return refc[tag]
+    def resolve(v, meas, side):
+        """(value, text) of one bound; side +1 widens up (a max), -1 down (a min)"""
+        if isinstance(v, (int, float)): return float(v), f"{v:g}"
+        tag, m = (v, 0.0) if isinstance(v, str) else (v["ref"], float(v.get("margin_db", 0.0)))
+        r = ref(tag)
+        if r is None: raise KeyError(f"no reference render p_{tag}.wav in {refs_dir}")
+        return r[meas] + side * m, f"{r[meas] + side * m:.1f} ({tag} {r[meas]:.1f}{f' {side * m:+g}' if m else ''})"
+    def judge(vals, key, lim):
+        """(ok, text) for one key over [(where, analysis)]"""
+        pk = PR.parse_key(key)
+        if key.startswith("compression") and key.endswith("_db"):
+            return False, f"{key!r} is ambiguous (compression is signed: 0 linear, negative compressed): write compression_<L>_between [most, least compressed]"
+        if pk is None: return False, f"unknown limit key {key!r} (pristine.parse_key)"
+        meas, op = pk
+        try:
+            if op == "between":
+                (lo, tl), (hi, th) = resolve(lim[0], meas, -1), resolve(lim[1], meas, +1)
+                if lo > hi: (lo, tl), (hi, th) = (hi, th), (lo, tl)
+                bad = [(w, r[meas]) for w, r in vals if not lo <= r[meas] <= hi]; ltxt = f"between {tl} and {th}"
+            else:
+                (b, tb) = resolve(lim, meas, +1 if op == "max" else -1)
+                bad = [(w, r[meas]) for w, r in vals if (r[meas] > b if op == "max" else r[meas] < b)]; ltxt = f"{'at most' if op == 'max' else 'at least'} {tb}"
+        except KeyError as e:
+            return False, f"[reference missing] {e}"
+        ws = sorted(vals, key=lambda t: t[1][meas]); lo_, hi_ = ws[0], ws[-1]
+        span = f"{lo_[1][meas]:.1f} ({lo_[0]}) .. {hi_[1][meas]:.1f} ({hi_[0]})" if len(vals) > 1 else f"{vals[0][1][meas]:.1f}"
+        return not bad, (f"{len(bad)} of {len(vals)} outside: " + ", ".join(f"{w} {v:.1f}" for w, v in bad[:6]) + "; " if bad else "") + f"{meas} {span}, limit {ltxt}"
+    jobs = []
+    for bn, b in ps.items():
+        if bn.startswith("_") or not isinstance(b, dict): continue
+        if "grid" in b:
+            g = b["grid"]; vs = np.round(np.arange(g["from"], g["to"] + 1e-9, g["step"]), 6)
+            pts = [(", ".join([f"{g['knob']} {v:g}"] + [f"{k} {c[k]:g}" for k in c]), dict(c, **{g["knob"]: float(v)})) for c in g.get("contexts", [{}]) for v in vs]
+        elif "knobs" in b: pts = [(", ".join(f"{k} {v:g}" for k, v in b["knobs"].items()) or "base", dict(b["knobs"]))]
+        else: pts = []
+        subs = {sn: s for sn, s in b.items() if isinstance(s, dict) and "point" in s}
+        jobs.append((bn, b, pts, subs))
+    keys = {}
+    for bn, b, pts, subs in jobs:
+        for w, kn in pts: keys[json.dumps(kn, sort_keys=True)] = kn
+        for s in subs.values(): keys[json.dumps(s["point"], sort_keys=True)] = s["point"]
+    def run(kv):
+        k, kn = kv; y = amp.render(x, kn, cab=cab)
+        return k, (PR.analyse(y, ps.get("sweep")) if np.all(np.isfinite(y)) else None)
+    res = dict(pool.map(run, keys.items()))
+    for bn, b, pts, subs in jobs:
+        vals = [(w, res[json.dumps(kn, sort_keys=True)]) for w, kn in pts]
+        nan = [w for w, r in vals if r is None]; vals = [(w, r) for w, r in vals if r is not None]
+        if nan: R.check("pristine", f"{bn}: output", False, f"NaN/Inf at {', '.join(nan)}")
+        rtag = b.get("ref"); rr = ref(rtag) if rtag else None
+        for key, lim in b.get("limits", {}).items():
+            if key.startswith("_") or not vals: continue
+            ok, t = judge(vals, key, lim); pk = PR.parse_key(key)
+            if rr and pk: t += f"; {rtag} {rr[pk[0]]:.1f}"
+            R.check("pristine", f"{bn} ({'grid ' + b['grid']['knob'] + ' ' + str(b['grid']['from']) + '-' + str(b['grid']['to']) if 'grid' in b else pts[0][0] if pts else '?'}): {key}", ok, t)
+        for sn, s in subs.items():
+            r = res[json.dumps(s["point"], sort_keys=True)]; w = ", ".join(f"{k} {v:g}" for k, v in s["point"].items())
+            if r is None: R.check("pristine", f"{bn} {sn} ({w})", False, "NaN/Inf in the output"); continue
+            for key, lim in s.items():
+                if key in ("point",) or key.startswith("_"): continue
+                ok, t = judge([(w, r)], key, lim); R.check("pristine", f"{bn} {sn} ({w}): {key}", ok, t)
+
+def pristine_selftest(verbose=True):
+    """the pristine measures on known cases (see CHANGELOG 2026-11-29); returns the number of failures"""
+    PR = _pristine_mod(); fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    try: x = PR.make().astype(float)
+    except FileNotFoundError as e:
+        if verbose: print(f"  SKIP  pristine: {e}")
+        return 0
+    import soundfile as sf
+    h = os.path.expanduser("~/Documents/REAPER Media/studio-tools/handoffs/uh20-helpers/pristine/pristine_stim.wav")
+    if os.path.exists(h):
+        s, _ = sf.read(h); d = float(np.max(np.abs(s[:len(x)] - x[:len(s)]))); chk("stimulus", d < 1e-6 and abs(len(s) - len(x)) == 0, f"the builder's pristine_stim.wav reproduced, max difference {d:.1e}")
+    lin = PR.analyse(x)
+    chk("a linear system", abs(lin["sustain"] - 1) < 0.05 and max(abs(lin[f"compression_{L}"]) for L in PR.LV) < 0.05 and lin["thd_-12"] < -80,
+        f"sustain x{lin['sustain']:.3f}, compression within {max(abs(lin[f'compression_{L}']) for L in PR.LV):.3f} dB, THD at -12 {lin['thd_-12']:.0f} dB")
+    g = 10 ** (6 / 20); lg = PR.analyse(0.5 * np.tanh(4 * x)); lg6 = PR.analyse(g * 0.5 * np.tanh(4 * x))
+    inv = ["fizz_-12", "h2h3_-12", "rolloff_-12", "odd_chord18", "spread_chord18", "lows", "sb165", "tail", "sustain", "compression_-6"]
+    dd = max(abs(lg[k] - lg6[k]) for k in inv); chk("output level", dd < 0.05, f"+6 dB on the output moves no ratio measure by over 0.05 dB (worst {dd:.3f})")
+    # equal THD at -12 dBFS: a hard clipper has more fizz and a shallower roll-off than tanh (higher-order products: Geddes & Lee 2003)
+    thd_t = lg["thd_-12"]; lo, hi = 0.01, 1.0
+    for _ in range(40):
+        c = (lo + hi) / 2; y12 = np.clip(x, -c, c); f, S = PR.spectrum(y12, 8.5 + 0.4, 8.5 + 1.4)   # (the -12 dBFS step)
+        t_ = PR.db10(sum(PR.comp(f, S, 220 * k) for k in range(2, 6)) / PR.comp(f, S, 220))
+        lo, hi = (lo, c) if t_ < thd_t else (c, hi)
+        if abs(t_ - thd_t) < 0.05: break
+    hc = PR.analyse(np.clip(x, -c, c))
+    chk("hard vs soft clipping", hc["fizz_-12"] > lg["fizz_-12"] + 6 and hc["rolloff_-12"] > lg["rolloff_-12"],
+        f"at THD {lg['thd_-12']:.1f} / {hc['thd_-12']:.1f} dB: fizz tanh {lg['fizz_-12']:.1f}, hard {hc['fizz_-12']:.1f} dB; roll-off {lg['rolloff_-12']:.1f} / {hc['rolloff_-12']:.1f} dB/oct")
+    sq = PR.analyse(x + 0.3 * x ** 2 / 0.5)
+    chk("even-order nonlinearity", sq["h2h3_-12"] > 30 and sq["even_chord18"] > sq["odd_chord18"] + 20, f"x + k x^2: H2-H3 {sq['h2h3_-12']:+.0f} dB, IMD even {sq['even_chord18']:.0f} / odd {sq['odd_chord18']:.0f} dB")
+    lt = os.path.expanduser("~/Documents/REAPER Media/studio-tools/jfet-pre/lead_targets.json"); td = os.path.expanduser(PR.REFS)
+    if os.path.exists(lt):
+        T = json.load(open(lt)); rows = []
+        for tag in ("full20s", "fresh_crunch", "slo_punch54", "john"):
+            p = os.path.join(td, f"t_{tag}.wav")
+            if tag in T and os.path.exists(p):
+                y, _ = sf.read(p); y = y.mean(1) if y.ndim > 1 else y; cm = PR.compression(y); rows.append((tag, max(abs(cm[L] - c0) for L, c0 in zip(PR.LV, T[tag]["comp"])), cm[-6]))
+        if rows: chk("compression as lead_targets", all(d < 0.01 for _, d, _ in rows), "; ".join(f"{t} at -6 {c6:.2f} dB (worst step off {d:.3f})" for t, d, c6 in rows))
+    return fails
+TESTS["pristine"] = t_pristine
+
 # ---------------------------------------------------------------- spice_null (deep tier)
 SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
 
@@ -2793,7 +3026,7 @@ TESTS["capture_fit"] = t_capture_fit
 
 def main():
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + level_switches_selftest()
         try:
             import peaq
         except ImportError:
