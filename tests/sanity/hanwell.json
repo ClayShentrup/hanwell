@@ -504,7 +504,25 @@
    "lead": {
     "shape_db": 0.6
    }
+  },
+  "presence": {
+   "clean M6.5": {
+    "shape_db": 0.97
+   },
+   "clean M9.5": {
+    "shape_db": 0.74
+   },
+   "crunch": {
+    "shape_db": 0.89
+   },
+   "lead": {
+    "shape_db": 0.69
+   },
+   "lead M9.5": {
+    "shape_db": 0.4
+   }
   }
  },
- "quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20): per-quarter shape floors at the lead contexts from the reference circuit: the stock 2203 stack's pots (Bass a 10% audio taper, Middle and Treble linear; a build of this engine with those laws and no 1.3 tapers) ahead of the same saturating stages, the engine being the netlist's simulation (spice_null). There its quarters sum to 4.31 / 4.44 dB (Bass, lead / lead M9.5), 3.68 / 2.81 (Middle), 3.02 / 5.05 (Treble); each floor is 80% of an even split of that, kept only where it is under the suite's 1 dB. The feel comes from 1.3's tapers (design.py TAPER_*)"
+ "quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20): per-quarter shape floors at the lead contexts from the reference circuit: the stock 2203 stack's pots (Bass a 10% audio taper, Middle and Treble linear; a build of this engine with those laws and no 1.3 tapers) ahead of the same saturating stages, the engine being the netlist's simulation (spice_null). There its quarters sum to 4.31 / 4.44 dB (Bass, lead / lead M9.5), 3.68 / 2.81 (Middle), 3.02 / 5.05 (Treble); each floor is 80% of an even split of that, kept only where it is under the suite's 1 dB. The feel comes from 1.3's tapers (design.py TAPER_*)",
+ "quarter_floors_presence_note": "2026-11-29 (the lead's ruling, option 1): Presence's per-quarter shape floors at every context from the stock 2203 presence (the same network on a linear pot, which does nearly all of its work in its last quarter), measured at the Feedback overlay through the same stages: its quarters sum to 6.04 / 4.83 / 3.71 / 4.44 / 3.46 / 1.98 dB (clean M3, M6.5, M9.5, crunch, lead, lead M9.5); each floor is 80% of an even split, clean M3 staying at the suite's 1 dB. C_PRES is to be raised to close the gap left by the taper (0.87 of these floors at 100 nF); R_NFB stays"
 }
