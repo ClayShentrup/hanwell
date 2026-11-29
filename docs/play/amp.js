@@ -22,7 +22,7 @@ export const amp = {
   // skew: JUCE's NormalisableRange skew (knob position = ((v - min) / (max - min)) ^ skew). kind: knob, toggle, or
   // input (not on the panel: set by the recording or the live-input calibration).
   params: [
-    { key: 'gain', cli: 'gain', label: 'gain', min: 0, max: 10, step: 0.1, def: 4.5, size: 'big', fmt: one,
+    { key: 'gain', cli: 'gain', label: 'gain', min: 0, max: 10, step: 0.1, def: 6, size: 'big', fmt: one,
       help: 'Gain: a 100k log pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean and singing at the bottom, crunch in the middle, full saturation at the top.' },
     { key: 'clip', cli: 'clip', label: 'clip', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
       help: "Clip: what kind of distortion, while Gain sets how much. At 0 the JFET stages do the squashing, soft and round; turned up, the same amount moves to red LEDs, a hard, asymmetric edge, at the same loudness. Two digital pots set its drive and hold from Clip and Gain. Subtle at clean settings." },
@@ -60,12 +60,12 @@ export const amp = {
   ],
   // the plug-in's presets (source/PluginProcessor.cpp); knobs a preset doesn't name stay where they are
   presets: [
-    { name: 'Hanwell', values: { gain: 4.5, clip: 0, bass: 7.7, middle: 8.3, treble: 6, presence: 5.5, master: 5, sag: 0.7, feedback: 4.8, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Clean, blooming', values: { gain: 2.8, clip: 0, bass: 7.7, middle: 8.3, treble: 6, presence: 5.5, master: 4.5, sag: 1.1, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
-    { name: 'Edge of breakup', values: { gain: 4.3, clip: 0, bass: 7.7, middle: 8.7, treble: 6, presence: 7.6, master: 4.8, sag: 1.4, feedback: 2.2, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Crunch', values: { gain: 5, clip: 0, bass: 7.5, middle: 8.3, treble: 7, presence: 7.6, master: 5, sag: 1.1, feedback: 4.8, bright: 1, echo: 0, reverb: 1 } },
-    { name: 'Singing lead', values: { gain: 5, clip: 6, bass: 7.7, middle: 9.2, treble: 6, presence: 7.6, master: 5.9, sag: 1.1, feedback: 4.8, bright: 0, echo: 3, time: 380, reverb: 3 } },
-    { name: 'Full gain', values: { gain: 9.2, clip: 0, bass: 8.5, middle: 6.7, treble: 6, presence: 7.6, master: 5, sag: 0.7, feedback: 6.5, bright: 0, echo: 0, reverb: 1 } }
+    { name: 'Hanwell', values: { gain: 6, clip: 0, bass: 7.7, middle: 8.3, treble: 6, presence: 5.5, master: 5, sag: 0.7, feedback: 4.8, bright: 0, echo: 0, reverb: 2, output: -2.9 } },
+    { name: 'Clean, blooming', values: { gain: 1, clip: 0, bass: 7.7, middle: 8.3, treble: 6, presence: 5.5, master: 4.5, sag: 1.1, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3, output: -2.1 } },
+    { name: 'Edge of breakup', values: { gain: 3, clip: 0, bass: 7.7, middle: 8.7, treble: 6, presence: 7.6, master: 4.8, sag: 1.4, feedback: 2.2, bright: 0, echo: 0, reverb: 2, output: -2.6 } },
+    { name: 'Crunch', values: { gain: 5.5, clip: 0, bass: 7.5, middle: 8.3, treble: 7, presence: 7.6, master: 5, sag: 1.1, feedback: 4.8, bright: 1, echo: 0, reverb: 1, output: -2.8 } },
+    { name: 'Singing lead', values: { gain: 7, clip: 6, bass: 7.7, middle: 9.2, treble: 6, presence: 7.6, master: 5.9, sag: 1.1, feedback: 4.8, bright: 0, echo: 3, time: 380, reverb: 3, output: -3.1 } },
+    { name: 'Full gain', values: { gain: 9.5, clip: 0, bass: 8.5, middle: 6.7, treble: 6, presence: 7.6, master: 5, sag: 0.7, feedback: 6.5, bright: 0, echo: 0, reverb: 1, output: -2.7 } }
   ],
   idleHelp: 'Hover over or focus any control to read what it does.',
 

@@ -535,5 +535,322 @@
  "quarter_floors_presence_note": "2026-11-29 (the lead's ruling, option 2, replacing the linear-pot even split): Presence keeps the stock 2203 network (100 nF + the 50k reverse-log pot + 68R on node F); a larger C_PRES (150-680 nF) or R_PRESMIN (330R-1.5k) was tried and rejected: from 470 nF up the taper rules pass but Presence turns into a broadband feedback cut (its 0 -> 10 change above 2 kHz goes negative at the lead contexts) and falls under the stock-derived high-gain tone totals, and no R_PRESMIN passed everything. Its floors are what the stock network can do with the best taper: TAPER_PRES 2.5 / 4.5 / 5.5, chosen as the one that spreads the travel most evenly at every context (the weakest quarter over an even split of that context's own sum, maximised) while passing the tone check at base; from 21-step sweeps on the identity-taper build at the Feedback overlay. Its quarters (shape dB): clean M3 1.20/2.01/0.96/3.18, M6.5 0.75/1.74/0.95/1.61, M9.5 0.76/1.27/0.64/1.01, crunch 0.98/1.62/0.72/1.43, lead 0.85/1.29/0.61/0.70, lead M9.5 0.58/0.83/0.31/0.25; each floor is 80% of that context's weakest quarter (the reference's own limit, with a margin). A presence control on a saturated power section has little left to do (lead M9.5), as on a 2203 at full Master.",
  "_mirror_note": "2026-11-29 (QA owner): mirrored from the Hanwell repo's tests/sanity/hanwell.json at beaf366 (knob numbers re-translated for the new laws, Sag in level_knobs, stock-derived quarter_floors, quarter_overlay), with the master's cli_32x, loop_knobs, spice_null limit and notes kept",
  "small_signal_presence_note": "2026-11-29 (the lead's ruling, option 2): Presence's each-way figure from knob 5 is what the stock network gives on its best taper (TAPER_PRES 2.5 / 4.5 / 5.5): 1.84 dB down and 7.7 up (4 kHz re 150 Hz, Feedback 10); the limit is 80% of the weaker, 1.45 dB. It was 1.9 from the linear pot, whose middle sits higher on the network's travel",
- "tone_min_db_master8_note": "2026-11-29 (the lead's ruling): at the Master-8 contexts the stock 2203 stack's own 0-to-10 moves (the total does not depend on the 1.3 tapers, and the stack's values are stock) through the same saturating stages, as this engine now simulates them (the PI's gate-1 fix put the hot power section on ngspice), less the same ~7% margin as the other floors: Bass at gain 8 / master 8 4.2 dB -> 3.9; Middle at gain 5 / master 8 measures 3.7 -> 3.4, at gain 8 / master 8 1.9 -> 1.8 (the floor was 3.7, set on an earlier engine)"
+ "tone_min_db_master8_note": "2026-11-29 (the lead's ruling): at the Master-8 contexts the stock 2203 stack's own 0-to-10 moves (the total does not depend on the 1.3 tapers, and the stack's values are stock) through the same saturating stages, as this engine now simulates them (the PI's gate-1 fix put the hot power section on ngspice), less the same ~7% margin as the other floors: Bass at gain 8 / master 8 4.2 dB -> 3.9; Middle at gain 5 / master 8 measures 3.7 -> 3.4, at gain 8 / master 8 1.9 -> 1.8 (the floor was 3.7, set on an earlier engine)",
+ "speaker_v_per_fs": 72.6,
+ "_speaker_v_per_fs_note": "2026-11-29 (QA owner): 1 / kOut (Hanwell.h kOut 0.013773, trim 0): the cab-off output is speaker volts x kOut; agrees with the netlist fit (engine x 72.5-72.7 = v(spk)) and puts all gain 10 at 36.6 V peak, the LM3886 rails",
+ "speaker_model": {
+  "zout_ohm": 70.0,
+  "_note": "2026-11-29 (QA owner): the amp's output impedance into the reference speaker for speaker_dc's excursion rule: current drive, about 70 ohm (coordinator)"
+ },
+ "gain_map": {
+  "points": [
+   {
+    "name": "clean (gain 0, master 4)",
+    "knobs": {
+     "gain": 0,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.2
+    ],
+    "thd18": [
+     0,
+     1.1
+    ],
+    "reference": "AC30 clean, waypoint ac30 (TONEX UK30): 0.2 / 1.1 %, at most"
+   },
+   {
+    "name": "clean (gain 1, master 4)",
+    "knobs": {
+     "gain": 1,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     0,
+     0.2
+    ],
+    "thd18": [
+     0,
+     1.1
+    ],
+    "reference": "AC30 clean, waypoint ac30 (TONEX UK30): 0.2 / 1.1 %, at most"
+   },
+   {
+    "name": "edge (gain 3, master 4)",
+    "knobs": {
+     "gain": 3,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     0.2,
+     1.4
+    ],
+    "thd18": [
+     1.1,
+     17.4
+    ],
+    "reference": "edge of breakup: between the AC30 (0.2 / 1.1 %) and the Plexi (1.4 / 17.4 %) waypoints (brief)"
+   },
+   {
+    "name": "Plexi / Astoria (gain 5, master 4)",
+    "knobs": {
+     "gain": 5,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     1.4,
+     2.1
+    ],
+    "thd18": [
+     17.4,
+     37.9
+    ],
+    "reference": "waypoints plexi (DR PLEXI 1.4 / 17.4 %), astra3ts (1.5 / 24.0 %), astra5 (Hi 5, 2.1 / 37.9 %)"
+   },
+   {
+    "name": "Plexi / Astoria (gain 6, master 4)",
+    "knobs": {
+     "gain": 6,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     1.4,
+     2.1
+    ],
+    "thd18": [
+     17.4,
+     37.9
+    ],
+    "reference": "waypoints plexi (DR PLEXI 1.4 / 17.4 %), astra3ts (1.5 / 24.0 %), astra5 (Hi 5, 2.1 / 37.9 %)"
+   },
+   {
+    "name": "BE-100 HG (gain 8, master 4)",
+    "knobs": {
+     "gain": 8,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     5.0,
+     5.0
+    ],
+    "thd18": [
+     10.2,
+     100
+    ],
+    "reference": "waypoint be100hg (TONEX HG FRIED): 5.0 % at -36 dBFS; at -18 at least its 10.2 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29)"
+   },
+   {
+    "name": "Recto HG DUAL (gain 9, master 4)",
+    "knobs": {
+     "gain": 9,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     9.3,
+     9.3
+    ],
+    "thd18": [
+     9.5,
+     100
+    ],
+    "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29); brief: Soundgarden territory at the top"
+   },
+   {
+    "name": "Recto HG DUAL (gain 10, master 4)",
+    "knobs": {
+     "gain": 10,
+     "master": 4,
+     "clip": 0
+    },
+    "thd36": [
+     9.3,
+     9.3
+    ],
+    "thd18": [
+     9.5,
+     100
+    ],
+    "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29); brief: Soundgarden territory at the top"
+   },
+   {
+    "name": "clean (gain 0, master 8)",
+    "knobs": {
+     "gain": 0,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "clean (gain 0, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "clean (gain 1, master 8)",
+    "knobs": {
+     "gain": 1,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "clean (gain 1, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "edge (gain 3, master 8)",
+    "knobs": {
+     "gain": 3,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "edge (gain 3, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "Plexi / Astoria (gain 5, master 8)",
+    "knobs": {
+     "gain": 5,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "Plexi / Astoria (gain 5, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "Plexi / Astoria (gain 6, master 8)",
+    "knobs": {
+     "gain": 6,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "Plexi / Astoria (gain 6, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "BE-100 HG (gain 8, master 8)",
+    "knobs": {
+     "gain": 8,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "BE-100 HG (gain 8, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "Recto HG DUAL (gain 9, master 8)",
+    "knobs": {
+     "gain": 9,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "Recto HG DUAL (gain 9, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   },
+   {
+    "name": "Recto HG DUAL (gain 10, master 8)",
+    "knobs": {
+     "gain": 10,
+     "master": 8,
+     "clip": 0
+    },
+    "mode": "at_least",
+    "of": "Recto HG DUAL (gain 10, master 4)",
+    "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
+   }
+  ],
+  "tol_db": 3.0,
+  "monotone": {
+   "knob": "gain",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "contexts": [
+    {
+     "master": 4
+    },
+    {
+     "master": 8
+    }
+   ],
+   "max_dip_db": 0.5
+  },
+  "_note": "2026-11-29 (QA owner, from the coordinator): Hanwell's brief (memory hanwell-amp.md: AC30 clean at the bottom, Plexi / Astoria in the upper mids, Friedman BE-100 HG, then Mesa Dual Rectifier / Soundgarden at the top) and its TONEX waypoint renders in ~/hanwell/work/refs (THD at -36 / -18 dBFS of their stepped sines). Clip 0; at Master 4 and 8. 2026-11-29 (coordinator's rulings): targets in the suite's own measure through Hanwell's cab (gain_map_measure); the high-gain -18 dBFS points (gain 8-10) at least the waypoint's figure; Master 8 points at least their Master 4 figure"
+ },
+ "capture_fits": {
+  "glob": "work/fit*.json",
+  "ranges": {
+   "ac30": {
+    "gain": [
+     0,
+     1.5
+    ],
+    "reference": "brief: AC30 clean at gain 0-1"
+   },
+   "plexi": {
+    "gain": [
+     4.5,
+     6.5
+    ],
+    "reference": "brief: Plexi at gain 5-6"
+   },
+   "astra3ts": {
+    "gain": [
+     4.5,
+     6.5
+    ],
+    "reference": "brief: Astoria at gain 5-6"
+   },
+   "astra5": {
+    "gain": [
+     4.5,
+     6.5
+    ],
+    "reference": "brief: Astoria at gain 5-6"
+   },
+   "be100hg": {
+    "gain": [
+     7,
+     9
+    ],
+    "reference": "brief: BE-100 HG at gain about 8"
+   },
+   "recto": {
+    "gain": [
+     8.5,
+     10
+    ],
+    "reference": "brief: Recto HG DUAL at gain 9-10"
+   }
+  },
+  "_note": "2026-11-29: the brief's knob range for each waypoint capture; a fit landing outside it means the gain map has shifted. The JCM800 and Super Bass fits (jcm800_*, superbass_*) are not brief waypoints: give them ranges if they should be held"
+ },
+ "gain_map_measure": {
+  "harmonics": [
+   2,
+   5
+  ],
+  "cab": true,
+  "_note": "as Hanwell's --probe and capture-fit scripts measure its TONEX waypoint renders. The targets are the waypoint renders measured the same way (H2-H5, exact bins at 220 Hz, 0.4-1.4 s into each step) through Hanwell's own cab (its 7 sections applied to the harmonics): ac30 0.2 / 1.1 %, plexi 1.4 / 17.4, astra3ts 1.5 / 24.0, astra5 2.1 / 37.9, be100hg 5.0 / 10.2, recto 9.3 / 9.5 at -36 / -18 dBFS (the raw renders: 0.3 / 1.4, 1.6 / 20.3, 1.7 / 25.7, 2.3 / 40.5, 5.6 / 11.4, 10.5 / 11.4; 1.2's figures 5.6 / 14 and 12 / 20 were H2-H15 on Hann-window peaks)"
+ }
 }

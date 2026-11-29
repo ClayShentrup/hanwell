@@ -8,6 +8,8 @@ import math, os, subprocess, tempfile, numpy as np
 import design
 D = design.D
 H = os.path.dirname(os.path.abspath(__file__))
+def taperG(x):   # as Hanwell.h potG: the Gain pot's audio taper, GAIN_MID at half rotation
+    a = (1 / D['GAIN_MID'] - 1) ** 2; return (a ** clamp(x, 0, 1) - 1) / (a - 1)
 def taperA(x): return (81.0 ** clamp(x, 0, 1) - 1) / 80   # as Hanwell.h potA: the Gain and Master pots' smooth audio taper (Rootstock AudioTaper(0.5, 0.1))
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear to the first, geometric after
@@ -43,7 +45,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     source line body for VIN (e.g. 'SIN(0 0.1 220)' or 'DC 0 AC 1'). analysis: the .tran/.ac line. probes: wrdata list.
     loop: None (loop out: the Master drives the phase inverter; the second power section is the first one's twin) or the
     DSP's gains (gL, gR) from the send to each return. The second power section's nodes carry the suffix _2."""
-    gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
+    gA = clamp(taperG(k.get("gain", 4) / 10), 0.001, 0.999)
     t = clamp(taper(k.get("treble", 6) / 10, D["TAPER_TREB"]), 0.002, 0.998); b = clamp(bass_law(taper(k.get("bass", 5) / 10, D["TAPER_BASS"])), 0.001, 0.999); m = clamp(mid_law(taper(k.get("middle", 5) / 10, D["TAPER_MID"])), 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = taper(k.get("feedback", 5) / 10, D["TAPER_FB"]) ** D["FB_LAW"]   # the Feedback pot: its taper, then x^FB_LAW

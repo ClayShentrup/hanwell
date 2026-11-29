@@ -14,7 +14,7 @@ cand = json.load(open(f"{H}/spice/candidates.json"))
 PI = json.load(open(f"{H}/spice/pi_match.json"))
 PW = json.load(open(f"{H}/spice/pwr_match.json"))
 def pick(stage, vdd, rd, rs): return next(c for c in cand[stage] if c["vdd"] == vdd and c["rd"] == rd and c["rs"] == rs)
-V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 4700); V2A = pick("V2a", 30, 100e3, 2200)
+V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 1500); V2A = pick("V2a", 30, 100e3, 2200)
 
 D = {}
 # supplies: +/-34.5 V unregulated from a 2 x 25 VAC toroid (0.4 ohm source, 10 mF per rail); +30 V regulated preamp rail
@@ -64,7 +64,10 @@ D.update(BUF_SWING=13.5, BUF_KNEE=0.5, R_BUFIN=10e6)   # each buffer's input: 10
 # -> wiper -> cold clipper gate (+100p)
 K_G = 10.0
 D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=330e-12, C_GADD=100e-12, R_BRSW_ON=22e3, R_BRSW_OFF=10e6)
-# cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
+# cold clipper: J201, Rd 68k, Rs 1.5k (1.3: warmed from 1.2's 4.7k, the coordinator's ruling 2026-11-29: with the bypass mod's
+# gain, 4.7k's bias nearly half-wave rectified the signal (its buffer's H2 -8.7 dB at Gain 9, -18 dBFS; the speaker's H2 -10.6 dB,
+# more even content than any capture: JCM800 -24.6, Plexi -23.7, BE-100 HG -36.5, Recto -27.8). At 1.5k (drain 18.7 V) the
+# speaker's H2 is -21.5 to -24.5 dB at Gain 3-10, inside the captures' range; still a cold stage: it clips first and one-sided)
 D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
 # (1.3, Clay: "at a three it just sounds clean; at a nine still pretty modest") the cold clipper's source partly bypassed, the
 # JCM800 cold-clipper bypass mod: its DC resistance stays COLD_RS (the cold bias), but only COLD_RS1 of it is unbypassed for
@@ -117,9 +120,14 @@ D.update(CLIP_MK=(0.0, 0.0, 0.9, 3.2, 4.6), CLIP_MK_POW=3.0)
 # the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
 # controller law; 0 everywhere = CLIP_VKNEE at every Gain)
 D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
-# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (15k / 10k: x2.5; 1.1-1.2 had a unity buffer):
-# about 8 dB more into the Gain pot, with V1's hardest output (about 4 V at -6 dBFS) still about 10 V, inside the rails
-D.update(BUF1_GAIN=2.5)
+# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (4.02k / 10k: x1.4; 1.1-1.2 had a unity
+# buffer): about 3 dB more into the Gain pot (with the warmer cold clipper, x1.4 puts Gain 10 on the Recto waypoint, about 12.6 % at
+# -36 dBFS against its 9.3 %; x2.5 overshot to 19 %)
+D.update(BUF1_GAIN=1.4)
+# the Gain pot's own taper: GAIN_MID of its resistance at half rotation (Master keeps 10%); (1 / m - 1)^2 is its law's base.
+# 36 % (a soft audio law) spreads the brief evenly: Gain 1 clean, 3 edge, 5-6 Plexi / Astoria, 8 BE-100 HG, 9-10 Recto
+# (Master 4, THD at -36 dBFS: 0.1 / 0.6 / 1.2-1.6 / 5.1 / 9.1-12.6 %)
+D.update(GAIN_MID=0.36)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and

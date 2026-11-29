@@ -116,6 +116,7 @@ struct OSDown {
 // the Gain and Master pots' law: a smooth audio taper, (81^x - 1) / 80, 10% at half travel (Rootstock AudioTaper(0.5, 0.1));
 // 1.2's two-segment taperA was linear (20%/unit) in its lower half, so its first steps were steep
 inline double potA(double x) { static const rs::AudioTaper t(0.5, 0.1); return t(x); }
+inline double potG(double x) { static const rs::AudioTaper t(0.5, hwc::GAIN_MID); return t(x); }   // the Gain pot (its own taper, GAIN_MID)
 
 // a diode string to ground behind a Thevenin source (the Clip strings): the string voltage x solves
 // vo = x + rt * Is (exp(x/nvt) - 1). Exactly, x = vo + k - nvt W(z) with k = rt Is and ln z = ln(k/nvt) + (vo + k)/nvt.
@@ -227,7 +228,7 @@ struct Hall {
 
 
 struct Params {
-    double gain = 4.5, bass = 7.7, middle = 8.3, treble = 6, presence = 5.5, feedback = 4.8, sag = 0.7, jubilee = 0, master = 5;
+    double gain = 6, bass = 7.7, middle = 8.3, treble = 6, presence = 5.5, feedback = 4.8, sag = 0.7, jubilee = 0, master = 5;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
@@ -779,7 +780,7 @@ private:
         if (double* q = capState(stack, 6, 7)) sCpl = *q;
         if (double* q = capState(stack, 7, -1)) sGnd = *q;
         // gain network: V1's drain -> 22n -> 160k || 1.5n -> pot top; 1M log Gain pot; Bright puts 1n across its upper part
-        gainA = clampd(potA(p.gain / 10), 0.001, 0.999);
+        gainA = clampd(potG(p.gain / 10), 0.001, 0.999);
         volN.clear(); volN.rs = R_GSRC;
         volN.C(0, 1, C_V1);
         volN.R(1, 2, R_GSER); volN.C(1, 2, C_GSER);

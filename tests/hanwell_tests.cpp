@@ -220,7 +220,7 @@ int main(int argc, char** argv) {
         // from above anything the wiper carries at Clip 0+ down to CLIP_VKNEE at Clip 10, at every Gain
         double rng = 0, thr0 = 1e9, thr10 = 0;
         for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.0, 0.5, 2.5, 5.0, 7.5, 10.0}) {
-            const double gA = std::clamp(hw::potA(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA, g / 10);
+            const double gA = std::clamp(hw::potG(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA, g / 10);
             if (G < hwc::CLIP_GMIN - 1e-12 || G > hwc::R_CLIP / hwc::CLIP_RG + 1e-9) rng = 1;
             if (clip == 0.0) thr0 = std::min(thr0, hwc::CLIP_VLED / G / (hwc::BUF_SWING * gA));
             if (g >= 6 && clip == 10.0) thr10 = std::max(thr10, hwc::CLIP_VLED / G);
