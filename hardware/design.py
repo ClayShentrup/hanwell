@@ -106,6 +106,9 @@ D.update(LED_TT=4.32e-6)
 # Calibrated at Master 4 on the puzzle DI and the suite's synthetic DI (their mean at Clip 10 held to 0 LU); with it, Clip 0 -> 10
 # moves the loudness by -0.6 to +0.4 LU at Gain 3-9 on either (it was -2.3 LU at Gain 9), and at Master 8 by under 0.4.
 D.update(CLIP_MK=(0.0, 0.0, 0.9, 3.2, 4.6), CLIP_MK_POW=3.0)
+# the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
+# controller law; 0 everywhere = CLIP_VKNEE at every Gain)
+D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and

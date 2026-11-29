@@ -67,6 +67,7 @@ constexpr double CLIP_VLED = 1.9359592385259452;
 constexpr double LED_TT = 4.32e-06;
 constexpr double CLIP_MK[5] = {0.0, 0.0, 0.9, 3.2, 4.6};
 constexpr double CLIP_MK_POW = 3.0;
+constexpr double CLIP_KNEE_DB[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
 constexpr double V2A_RD = 100000.0;
 constexpr double V2A_RS = 2200.0;
 constexpr double SF_RS = 56000.0;

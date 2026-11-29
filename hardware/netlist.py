@@ -19,18 +19,21 @@ def sag_law(x):   # as Hanwell.h: piecewise linear through SAG_Q1..Q3 at the qua
 def taper(x, t):   # as Hanwell.h taper(): 1.3's tapers, piecewise linear through t (tenths of the law's travel) at the quarters
     k = [0, t[0] / 10, t[1] / 10, t[2] / 10, 1]; x = clamp(x, 0, 1); i = min(3, int(x * 4)); return k[i] + (k[i + 1] - k[i]) * (x * 4 - i)
 def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
-def clip_law(c, gA):
+def knots5(t, x):   # piecewise linear through t at x = 0, 0.25, 0.5, 0.75, 1 (as Hanwell.h knots5)
+    x = clamp(x, 0, 1) * 4; i = min(3, int(x)); return t[i] + (t[i + 1] - t[i]) * (x - i)
+
+def clip_law(c, gA, gain=None):
     """as Hanwell.h clipGain / clipRout: the drive's gain G (the hold is 1 / G) and the hold's output resistor, from the Clip and
-    Gain knobs (the controller's law)"""
-    u = c ** D["CLIP_LAW"]; thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(D["CLIP_VKNEE"]))
+    Gain knobs (the controller's law; gain: the Gain knob 0-1, for the knee's per-Gain law)"""
+    knee = D["CLIP_VKNEE"] * 10 ** (knots5(D["CLIP_KNEE_DB"], gain if gain is not None else 0.4) / 20)
+    u = c ** D["CLIP_LAW"]; thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(knee))
     G = clamp(D["CLIP_VLED"] / thr, D["CLIP_GMIN"], D["R_CLIP"] / D["CLIP_RG"])
     ru, rl = D["R_GSRC"] + D["R_GAIN"] * (1 - gA) + 1, D["R_GAIN"] * gA + 1
     return G, max(D["CLIP_ROUT_MIN"], ru * rl / (ru + rl))
 
 def clip_makeup(c, gain):
     """as Hanwell.h clipMakeup: the level hold's makeup M (its gain is M / G), from the Clip law's travel c and the Gain knob (0-1)"""
-    mk = D["CLIP_MK"]; x = clamp(gain, 0, 1) * 4; i = min(3, int(x)); db = mk[i] + (mk[i + 1] - mk[i]) * (x - i)
-    return 10 ** (db * c ** D["CLIP_MK_POW"] / 20)
+    return 10 ** (knots5(D["CLIP_MK"], gain) * c ** D["CLIP_MK_POW"] / 20)
 
 def cir(k, source, analysis, probes, two_channels=True, loop=None):
     """k: knob dict (gain, bass, middle, treble, presence, feedback, sag, jubilee (the Clip knob), master, bright). source: an ngspice
@@ -42,7 +45,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = taper(k.get("feedback", 5) / 10, D["TAPER_FB"]) ** D["FB_LAW"]   # the Feedback pot: its taper, then x^FB_LAW
     pr = taper(k.get("presence", 5) / 10, D["TAPER_PRES"]); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
-    jub = k.get("jubilee", 0); cG, rout = clip_law(taper(jub / 10, D["TAPER_CLIP"]), gA)
+    jub = k.get("jubilee", 0); cG, rout = clip_law(taper(jub / 10, D["TAPER_CLIP"]), gA, k.get("gain", 4) / 10)
     rclip = D["CLIP_RG"] * cG   # the two-gang digital pot (100k): the drive's feedback and the hold's input
     rhold = D["CLIP_RG"] * clip_makeup(taper(jub / 10, D["TAPER_CLIP"]), k.get("gain", 4) / 10)   # the hold's feedback: its makeup
     reff = sag_law(clamp(k.get("sag", 2) / 10, 0, 1)) if k.get("sag", 2) >= 0.05 else 0.0   # the Sag pot on its law
