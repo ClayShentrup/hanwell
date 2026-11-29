@@ -241,7 +241,7 @@
   "treble": 6,
   "presence": 5,
   "master": 5,
-  "sag": 2,
+  "sag": 0.8,
   "feedback": 5,
   "echo": 0,
   "reverb": 0

@@ -1,21 +1,21 @@
-01 gain 2, clip 0, bass 5, middle 8.1, treble 6, presence 5, master 4, sag 3, feedback 0, bright|gain=2 clip=0 bass=5 middle=8.1 treble=6 presence=5 master=4 sag=3 feedback=0 bright=1
-02 gain 4, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=4 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-03 gain 4, clip 5, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=4 clip=5 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-04 gain 4, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=4 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-05 gain 6, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-06 gain 6, clip 3, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 clip=3 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-07 gain 6, clip 6, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 clip=6 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-08 gain 6, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=6 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-09 gain 8, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=8 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-10 gain 8, clip 5, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=8 clip=5 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-11 gain 8, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=8 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-12 gain 10, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=10 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
-13 gain 10, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 3, feedback 4|gain=10 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=3 feedback=4
+01 gain 2, clip 0, bass 5, middle 8.1, treble 6, presence 5, master 4, sag 1.2, feedback 0, bright|gain=2 clip=0 bass=5 middle=8.1 treble=6 presence=5 master=4 sag=1.2 feedback=0 bright=1
+02 gain 4, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=4 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+03 gain 4, clip 5, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=4 clip=5 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+04 gain 4, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=4 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+05 gain 6, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=6 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+06 gain 6, clip 3, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=6 clip=3 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+07 gain 6, clip 6, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=6 clip=6 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+08 gain 6, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=6 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+09 gain 8, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=8 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+10 gain 8, clip 5, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=8 clip=5 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+11 gain 8, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=8 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+12 gain 10, clip 0, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=10 clip=0 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
+13 gain 10, clip 10, bass 5, middle 8.6, treble 6, presence 5, master 4, sag 1.2, feedback 4|gain=10 clip=10 bass=5 middle=8.6 treble=6 presence=5 master=4 sag=1.2 feedback=4
 14 gain 6, clip 0, bass 5, middle 8.6, treble 6, presence 6, master 7, sag 0, feedback 3|gain=6 clip=0 bass=5 middle=8.6 treble=6 presence=6 master=7 sag=0 feedback=3|group=sag
 15 gain 6, clip 0, bass 5, middle 8.6, treble 6, presence 6, master 7, sag 4, feedback 3|gain=6 clip=0 bass=5 middle=8.6 treble=6 presence=6 master=7 sag=4 feedback=3|group=sag
 16 gain 6, clip 0, bass 5, middle 8.6, treble 6, presence 6, master 7, sag 7, feedback 3|gain=6 clip=0 bass=5 middle=8.6 treble=6 presence=6 master=7 sag=7 feedback=3|group=sag
 17 gain 6, clip 0, bass 5, middle 8.6, treble 6, presence 6, master 7, sag 10, feedback 3|gain=6 clip=0 bass=5 middle=8.6 treble=6 presence=6 master=7 sag=10 feedback=3|group=sag
-18 gain 7, clip 7, bass 5, middle 9.1, treble 6, presence 5, master 5, sag 5, feedback 5, echo 3 at 380 ms, reverb 3|gain=7 clip=7 bass=5 middle=9.1 treble=6 presence=5 master=5 sag=5 feedback=5 echo=3 time=380 reverb=3
-19 gain 5, clip 0, bass 8, middle 6.6, treble 4, presence 3, master 5, sag 3, feedback 4|gain=5 clip=0 bass=8 middle=6.6 treble=4 presence=3 master=5 sag=3 feedback=4
-20 gain 3, clip 0, bass 4.2, middle 7.4, treble 8, presence 7, master 4, sag 3, feedback 2, bright|gain=3 clip=0 bass=4.2 middle=7.4 treble=8 presence=7 master=4 sag=3 feedback=2 bright=1
-21 gain 9, clip 4, bass 3.2, middle 9.6, treble 5, presence 6, master 6, sag 6, feedback 4|gain=9 clip=4 bass=3.2 middle=9.6 treble=5 presence=6 master=6 sag=6 feedback=4
+18 gain 7, clip 7, bass 5, middle 9.1, treble 6, presence 5, master 5, sag 2, feedback 5, echo 3 at 380 ms, reverb 3|gain=7 clip=7 bass=5 middle=9.1 treble=6 presence=5 master=5 sag=2 feedback=5 echo=3 time=380 reverb=3
+19 gain 5, clip 0, bass 8, middle 6.6, treble 4, presence 3, master 5, sag 1.2, feedback 4|gain=5 clip=0 bass=8 middle=6.6 treble=4 presence=3 master=5 sag=1.2 feedback=4
+20 gain 3, clip 0, bass 4.2, middle 7.4, treble 8, presence 7, master 4, sag 1.2, feedback 2, bright|gain=3 clip=0 bass=4.2 middle=7.4 treble=8 presence=7 master=4 sag=1.2 feedback=2 bright=1
+21 gain 9, clip 4, bass 3.2, middle 9.6, treble 5, presence 6, master 6, sag 2.4, feedback 4|gain=9 clip=4 bass=3.2 middle=9.6 treble=5 presence=6 master=6 sag=2.4 feedback=4

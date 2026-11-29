@@ -176,7 +176,7 @@ struct Hall {
 
 
 struct Params {
-    double gain = 4, bass = 5, middle = 7.4, treble = 6, presence = 5, feedback = 5, sag = 2, jubilee = 0, master = 5;
+    double gain = 4, bass = 5, middle = 7.4, treble = 6, presence = 5, feedback = 5, sag = 0.8, jubilee = 0, master = 5;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;

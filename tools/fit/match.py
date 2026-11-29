@@ -1,4 +1,5 @@
 """Find the Hanwell settings closest to a reference capture: first Gain/Master by the distortion and compression
+(1.3: Sag 1.2 on the 1.3 law is 1.2's Sag 3, 1.05 ohms; Middle and Bass on their 1.3 laws)
 curve (stepped sines), then the tone knobs by the long-term spectrum of the same guitar DI."""
 import numpy as np, soundfile as sf, subprocess, sys, itertools, json, os, re
 from scipy.signal import welch
@@ -29,17 +30,17 @@ def hw_spec(args):
 tag = sys.argv[1]
 R = ref_curve(tag); best = None
 for g, m in itertools.product(np.arange(1, 10.01, 0.5), [3, 4, 5, 6, 7, 8, 9]):
-    a = [f"gain={g}", f"master={m}", "feedback=5", "sag=3"]
+    a = [f"gain={g}", f"master={m}", "feedback=5", "sag=1.2"]
     d = dist(hw_curve(a), R)
     if best is None or d < best[0]: best = (d, g, m)
 d, g, m = best
 print(tag, "ref curve:", " ".join(f"{c:+.0f}/{t:.1f}%" for c, t in R))
-print(tag, f"best gain {g} master {m} (distance {d:.2f}):", " ".join(f"{c:+.0f}/{t:.1f}%" for c, t in hw_curve([f"gain={g}", f"master={m}", "feedback=5", "sag=3"])), flush=True)
+print(tag, f"best gain {g} master {m} (distance {d:.2f}):", " ".join(f"{c:+.0f}/{t:.1f}%" for c, t in hw_curve([f"gain={g}", f"master={m}", "feedback=5", "sag=1.2"])), flush=True)
 if "--curve-only" in sys.argv:   # Gain/Master only; match_tone.py finds the tone knobs afterwards
     json.dump({"tag": tag, "gain": float(g), "master": int(m), "curve_dist": float(d)}, open(f"{W}/match_{tag}.json", "w")); sys.exit()
 RS = ref_spec(tag); bt = None
 for tr, mi, ba, pr in itertools.product([3, 5, 7, 9], [3, 5, 7, 9], [3, 5, 7], [2, 5, 8]):
-    a = [f"gain={g}", f"master={m}", "feedback=5", "sag=3", f"treble={tr}", f"middle={mi}", f"bass={ba}", f"presence={pr}"]
+    a = [f"gain={g}", f"master={m}", "feedback=5", "sag=1.2", f"treble={tr}", f"middle={mi}", f"bass={ba}", f"presence={pr}"]
     s = hw_spec(a); e = s - RS; w = (fc > 90) & (fc < 9000)
     r = np.sqrt(np.mean((e[w] - e[w].mean()) ** 2))
     if bt is None or r < bt[0]: bt = (r, tr, mi, ba, pr, e)

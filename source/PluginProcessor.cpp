@@ -21,7 +21,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HanwellProcessor::createLayo
     knob("treble", "Treble", 6.f);
     knob("presence", "Presence", 5.f);
     knob("feedback", "Feedback", 5.f);
-    knob("sag", "Sag", 2.f);
+    knob("sag", "Sag", 0.8f);
     knob("jubilee", "Clip", 0.f);   // ID kept "jubilee" so saved sessions and presets load
     knob("master", "Master", 5.f);
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f, 0.1f), 0.f));
