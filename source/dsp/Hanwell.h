@@ -612,7 +612,7 @@ private:
             if (fxOn) { *pc = sCpl; *pg = sGnd; *sc = sCpl; *sg = sGnd * C_SEND / piC; }
             else { *sc = *pc; *sg = *pg; }
         }
-        sagR = p.sag >= 0.05 ? clampd(p.sag / 10, 0, 1) * SAG_REFF : 0.0;
+        sagR = p.sag >= 0.05 ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0.0;   // the Sag pot on its law
         pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
         fbAmt = std::pow(clampd(p.feedback / 10, 0, 1), FB_LAW);   // the 100k Feedback pot (a 20% law, x^2.3), a divider from node F
         const double pr = clampd(p.presence / 10, 0, 1), rpres = presLaw(1 - pr);
@@ -647,6 +647,9 @@ private:
         const int i = std::min(3, (int)(x / 0.25)); return y[i] * std::pow(y[i + 1] / y[i], (x - 0.25 * i) / 0.25);
     }
     static double midLaw(double x) { using namespace hwc; return (std::pow(MID_K, x) - 1) / (MID_K - 1); }
+    // the Sag pot's law: the source resistance it sets, piecewise linear through SAG_Q1, SAG_Q2, SAG_Q3 ohms at the quarters and
+    // SAG_REFF at 10 (the supply breaks up the playing over a band of resistance, so the law spends the travel there)
+    static double sagLaw(double x) { using namespace hwc; const double y[5] = {0, SAG_Q1, SAG_Q2, SAG_Q3, SAG_REFF}; const int i = std::min(3, (int)(x / 0.25)); return y[i] + (y[i + 1] - y[i]) * (x - 0.25 * i) / 0.25; }
     static double presLaw(double x) { using namespace hwc; return R_PRESPOT * (std::pow(PRES_K, x) - 1) / (PRES_K - 1) + R_PRESMIN; }   // the 50k reverse-log Presence pot
     template <int N> static double* capState(Network<N>& n, int a, int b) {
         for (int k = 0; k < n.K; ++k) { const auto& e = n.el[(size_t)n.ri[k]]; if (e.type == 1 && e.a == a && e.b == b) return &n.st[k]; }

@@ -442,6 +442,11 @@
    "test": "aliasing_loud",
    "case": "gain 10, master 10, treble 10, presence 10, bright",
    "why": "2026-11-28, accepted by the coordinator: with first-order ADAA on the phase inverter and the power-character pair at 8x every other corner passes (all gain 10 -53.7 dB); at this one, the hardest setting there is, about -41 dB at 0.3 and -43 dB at 0.5 remain, from the LM3886's rail clip with Presence, Treble and Bright all up. 16x for the power section would pass but costs about 1.5x the CPU, over the 1.3x budget; the presets and normal settings are under -50 dB"
+  },
+  {
+   "test": "touch",
+   "case": "all gain 10",
+   "why": "2026-11-28, accepted by the coordinator: with Gain, Clip and Master all at 10 the output is a saturated square at any pick, and which pick shows the higher THD through the cab flips by a dB or two (here soft -10.7 vs hard -13.0 dB at 196 Hz; v1.2.0 failed the same way at Clip 0, -1.5 dB). Below Master 10 the amp cleans up (Master 8: 2.7 dB), and every other corner and the presets keep the full rule"
   }
  ]
 }

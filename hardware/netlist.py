@@ -14,6 +14,8 @@ def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear
     y = [0, D["BASS_Q1"], D["BASS_Q2"], D["BASS_Q3"], 1]
     if x <= 0.25: return y[1] * x / 0.25
     i = min(3, int(x / 0.25)); return y[i] * (y[i + 1] / y[i]) ** ((x - 0.25 * i) / 0.25)
+def sag_law(x):   # as Hanwell.h: piecewise linear through SAG_Q1..Q3 at the quarters, SAG_REFF at 10
+    y = [0, D["SAG_Q1"], D["SAG_Q2"], D["SAG_Q3"], D["SAG_REFF"]]; i = min(3, int(x / 0.25)); return y[i] + (y[i + 1] - y[i]) * (x - 0.25 * i) / 0.25
 def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
 def clip_law(c, gA):
     """as Hanwell.h clipGain: the drive's gain G and the hold's ratio H from the Clip and Gain knobs (the controller's law)"""
@@ -33,7 +35,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
     jub = k.get("jubilee", 0); cG, cH = clip_law(clamp(jub / 10, 0, 1), gA)
     rclip, rhold = D["CLIP_RG"] * (cG - 1), D["CLIP_RG"] * (1 / cH - 1)   # the drive and hold digital pots (100k)
-    reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
+    reff = sag_law(clamp(k.get("sag", 2) / 10, 0, 1)) if k.get("sag", 2) >= 0.05 else 0.0   # the Sag pot on its law
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
     L = []
