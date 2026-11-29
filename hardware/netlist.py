@@ -117,14 +117,16 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"CBR pt brs {D['C_BRIGHT']}"); a(f"RBRS brs w {D['R_BRSW_ON'] if k.get('bright') else D['R_BRSW_OFF']}")   # Bright: the cap and its switch
     a(f"CGA w 0 {D['C_GADD']}")
     if jub >= 0.05:   # Clip: the pot's switch opens; buffer, inverting drive (rail-limited op-amp), Rs, the strings, buffer, inverting hold, Rout
+        # (each op-amp's inverting input carries its 2 pF: with the output on its rail the summing node is otherwise a pure-resistor node
+        # behind a 1e5 gain, which ngspice could not step through at Gain 6, Clip 8, 1.2 V: no audible effect, a pole above 20 MHz)
         a(f"CPAD w 0 {D['C_CLIPPAD']}"); buffer("BU5", "w", "wb")
-        a(f"RCG wb cfi {D['CLIP_RG']}"); a(f"RCF cfi vd {rclip}"); a(f"EOA oar 0 0 cfi 1e5"); a(f"BOA vd 0 V={sat('V(oar)')}")
+        a(f"RCG wb cfi {D['CLIP_RG']}"); a(f"RCF cfi vd {rclip}"); a(f"EOA oar 0 0 cfi 1e5"); a("CCFI cfi 0 2p"); a(f"BOA vd 0 V={sat('V(oar)')}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 LEDRED")
             a(f"DD1_{n} 0 kk LEDRED")
         a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat('V(kk)')}")
-        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
+        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a("CCHN chn 0 2p"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
         cg = "wg"
     else: cg = "w"
     a(f"XJ2 d2 {cg} s2 J201MX"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 sx2 {D['COLD_RS1']}"); a(f"RS2B sx2 0 {D['COLD_RS'] - D['COLD_RS1']}"); a(f"CS2 sx2 0 {D['COLD_CS']}")
