@@ -103,5 +103,280 @@
   ]
  },
  "automation": true,
- "presets_cli": true
+ "presets_cli": true,
+ "contexts": [
+  {
+   "name": "clean M3",
+   "knobs": {
+    "gain": 2,
+    "master": 3
+   }
+  },
+  {
+   "name": "clean M6.5",
+   "knobs": {
+    "gain": 2,
+    "master": 6.5
+   }
+  },
+  {
+   "name": "clean M9.5",
+   "knobs": {
+    "gain": 2,
+    "master": 9.5
+   }
+  },
+  {
+   "name": "crunch",
+   "knobs": {
+    "gain": 5,
+    "master": 4
+   }
+  },
+  {
+   "name": "lead",
+   "knobs": {
+    "gain": 8,
+    "master": 5
+   }
+  },
+  {
+   "name": "lead M9.5",
+   "knobs": {
+    "gain": 8,
+    "master": 9.5
+   }
+  }
+ ],
+ "tone_contexts": [
+  {
+   "gain": 2,
+   "master": 3
+  },
+  {
+   "gain": 8,
+   "master": 8
+  },
+  {
+   "gain": 5,
+   "master": 8
+  }
+ ],
+ "switches": [
+  {
+   "knob": "bright",
+   "from": 0,
+   "to": 1
+  },
+  {
+   "knob": "bright",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "knob": "clip",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "clip",
+   "from": 0.1,
+   "to": 0
+  },
+  {
+   "knob": "sag",
+   "from": 0,
+   "to": 0.1
+  },
+  {
+   "knob": "sag",
+   "from": 0.1,
+   "to": 0
+  },
+  {
+   "knob": "echo",
+   "from": 0,
+   "to": 0.06
+  },
+  {
+   "knob": "reverb",
+   "from": 0,
+   "to": 0.06
+  },
+  {
+   "knob": "reverb",
+   "from": 0.06,
+   "to": 0
+  }
+ ],
+ "switch_knobs": {
+  "bright": [
+   0,
+   1
+  ]
+ },
+ "switch_in": {
+  "clip": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5,
+   "max_shape_db": 0.5
+  },
+  "sag": {
+   "at": 0.1,
+   "min_level_db": -0.5,
+   "max_level_db": 0.5,
+   "max_shape_db": 0.5
+  }
+ },
+ "cliff_lu_exempt": [
+  "gain",
+  "master"
+ ],
+ "dynamics_exempt": [
+  "Singing lead",
+  "Full gain"
+ ],
+ "default_knobs": {
+  "gain": 4,
+  "clip": 0,
+  "bass": 5,
+  "middle": 6,
+  "treble": 6,
+  "presence": 5,
+  "master": 5,
+  "sag": 2,
+  "feedback": 5,
+  "echo": 0,
+  "reverb": 0
+ },
+ "default_shape": {
+  "presence": 2.0
+ },
+ "dynamics_contexts": [
+  {
+   "knobs": {
+    "gain": 2,
+    "master": 2
+   }
+  },
+  {
+   "knobs": {
+    "gain": 2,
+    "master": 3.5
+   }
+  },
+  {
+   "knobs": {
+    "gain": 2,
+    "master": 5
+   }
+  },
+  {
+   "knobs": {
+    "gain": 4,
+    "master": 2
+   }
+  },
+  {
+   "knobs": {
+    "gain": 4,
+    "master": 3.5
+   }
+  },
+  {
+   "knobs": {
+    "gain": 4,
+    "master": 5
+   }
+  },
+  {
+   "knobs": {
+    "gain": 6,
+    "master": 2
+   }
+  },
+  {
+   "knobs": {
+    "gain": 6,
+    "master": 3.5
+   }
+  },
+  {
+   "knobs": {
+    "gain": 6,
+    "master": 5
+   }
+  }
+ ],
+ "knee_contexts": [
+  {
+   "knobs": {}
+  },
+  {
+   "knobs": {
+    "gain": 4,
+    "master": 5,
+    "middle": 6,
+    "sag": 2,
+    "feedback": 5
+   }
+  },
+  {
+   "knobs": {
+    "gain": 6,
+    "master": 5
+   }
+  }
+ ],
+ "level_switches": {
+  "bright": 3.0
+ },
+ "alias_corners": [
+  {
+   "name": "gain 10, master 10",
+   "knobs": {
+    "gain": 10,
+    "master": 10
+   }
+  },
+  {
+   "name": "gain 10, master 10, treble 10, presence 10, bright",
+   "knobs": {
+    "gain": 10,
+    "master": 10,
+    "treble": 10,
+    "presence": 10,
+    "bright": 1
+   }
+  }
+ ],
+ "stereo_input": {
+  "arg": "interleaved=1"
+ },
+ "small_signal": {
+  "bass": {
+   "freq": 100,
+   "ref": 1000,
+   "min_range_db": 12,
+   "min_top_quarter_db": 1.5
+  },
+  "treble": {
+   "freq": 4000,
+   "ref": 1000,
+   "min_range_db": 10
+  },
+  "middle": {
+   "freq": 500,
+   "ref": 2000,
+   "min_range_db": 10,
+   "min_each_quarter_db": 1.5
+  },
+  "presence": {
+   "freq": 4000,
+   "ref": 500,
+   "each_way_db": 2,
+   "from_mid": 5
+  }
+ }
 }

@@ -49,7 +49,7 @@ D.update(BUF_SWING=13.5, R_BUFIN=10e6)   # each buffer's input: 100 uF in, biase
 # gain network, k = 10: V1 -> buffer -> 3.83k -> 220n -> 16k || 15n -> 100k log Gain pot (10n Bright across its upper part)
 # -> wiper -> cold clipper gate (+100p)
 K_G = 10.0
-D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=10e-9, C_GADD=100e-12)
+D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=10e-9, C_GADD=100e-12, R_BRSW_ON=10.0, R_BRSW_OFF=10e6)
 # cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
 D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
 # The interstage network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n ->
@@ -57,19 +57,19 @@ D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
 K_J = 4.7; NSTR = 5
 D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e3, C_INT=2.2e-9, R_Y=23.7e3, C_YADD=120e-12)
 # Clip (the asymmetric LED clipper), between node Y and V2a's gate. A switch on the Clip pot (closed at 0) joins Y to the
-# gate directly; turned up, the switch opens and the clipper drives the gate instead:
-#   drive: an OPA2134 non-inverting stage on Y, gain 1 + (CLIP_RF0 + Clip pot) / CLIP_RG, from 2 at 0 to 23 at 10 (the
-#     100k audio-taper Clip pot), CLIP_CF across its feedback resistance so the added drive is in the mids: above about
-#     700 Hz at full Clip the gain falls back toward 1 (no fizz from boosted highs);
+# gate directly; turned up, the switch opens and the clipper drives the gate instead. It clips the same at every Gain:
+#   drive: an OPA2134 non-inverting stage on Y, gain 1 + Rf / Rg. Rf = CLIP_RF0 + the Clip pot's gang A (50k linear); Rg =
+#     CLIP_RG0 + a second gang on the Gain pot (10k, the Gain pot's own audio law). Node Y follows the Gain pot's law for
+#     a picked note (the preamp is near linear there), so the drive falls as Gain rises and the LEDs see the same overdrive
+#     at every Gain: at Clip 10 about 2.5 x their knee on a medium pick. CLIP_CF across Rf keeps the added drive in the mids;
 #   the LEDs: CLIP_RS into five strings in parallel to ground (each a red LED + 2 x 1N4007 one way, a red LED + 1N4007 the
-#     other), so the clipping is asymmetric;
-#   level makeup: CLIP_RB1 / CLIP_RB2 (CLIP_CL across CLIP_RB2) halve the strings' node, which undoes the drive stage's
-#     gain of 2 at the bottom of the pot, so Clip just above 0 is unity and the LEDs only touch the loudest peaks at full
-#     Gain; a buffer then drives the gate through CLIP_ROUT, about node Y's own source resistance (100k || 23.7k), so V2a's
-#     gate conducts (and blocks) as it does with Clip at 0.
-#   Turning Clip up adds drive into the LEDs while the makeup holds their output where the gate already saw it: more
-#   squash and sustain at every Gain setting, the LED's asymmetric edge on top.
-D.update(CLIP_RG=4.7e3, CLIP_RF0=4.7e3, R_CLIP=100e3, CLIP_CF=2.2e-9, CLIP_RS=4.7e3, CLIP_RB1=10e3, CLIP_RB2=10e3, CLIP_CL=1e-9, CLIP_ROUT=20e3,
+#     other), so the clipping is asymmetric; a unity buffer reads their node;
+#   level hold: the drive's feedback network upside down (Clip gang B with CLIP_CF, over a third Gain gang) divides the
+#     buffer by exactly the drive's gain at every frequency, so below the LEDs' knee Clip adds nothing (no gain, no tone);
+#     a buffer then drives the gate through CLIP_ROUT, about node Y's own source resistance (100k || 23.7k), so V2a's gate
+#     conducts (and blocks) as it does with Clip at 0. Until 1.3 Clip was a 2-23 x boost into V2a with a fixed halving
+#     after it: at Gain 4 Clip 10 became a full crunch, at Gain 10 it barely mattered.
+D.update(CLIP_RF0=10e3, R_CLIP=50e3, CLIP_RG0=22.0, R_CLIPG=10e3, CLIP_CF=2.2e-9, CLIP_RS=4.7e3, CLIP_ROUT=20e3,
          N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
@@ -122,7 +122,7 @@ D.update(R_ZOB=10.0, C_ZOB=100e-9)
 # 1.5M here gave about 2 dB at 1 kHz at full Feedback, and Presence moved the shape about 1 dB; 270k gives about 7 dB (loop
 # gain 2.3 at 1 kHz with Presence at 0), and the step network keeps 36 deg of phase margin where the loop crosses unity
 # again near 60 kHz. At Feedback 5 the loop gain is 20 dB lower, so the default stays close to 1.2's (see hardware/README.md).
-D.update(R_NFB=86.6e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=22e3, R_PRESMIN=68.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, PRES_LAW=0, PRES_K=10.0, PRES_PAR=1e12, FB_LAW=1.5)
+D.update(R_NFB=86.6e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=22e3, R_PRESMIN=68.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, PRES_LAW=0, PRES_K=10.0, PRES_PAR=1e12, FB_LAW=1.5, BASS_LAW=0, MID_LAW=0)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 

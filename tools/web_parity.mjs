@@ -24,7 +24,7 @@ const { amp } = await import(pathToFileURL(join(root, 'docs/play/amp.js')));
 const { loadAmp } = await import(pathToFileURL(join(root, 'docs/play/player/wasm-amp.js')));
 const settings = JSON.parse(readFileSync(join(root, 'web/parity.json'), 'utf8')).settings;
 
-// WAV reading as the native renderer does it: channels averaged in double, then rounded to float
+// WAV reading as the native renderer does it: input 1 only (as the plug-in), rounded to float
 function readWav(path) {
   const b = readFileSync(path); let o = 12, ch = 0, bits = 0, fmt = 0, sr = 0, data = null;
   while (o + 8 <= b.length) {
@@ -38,12 +38,12 @@ function readWav(path) {
   const bps = bits / 8, n = Math.floor(data.length / (bps * ch)), out = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     let s = 0;
-    for (let c = 0; c < ch; c++) {
+    for (let c = 0; c < 1; c++) {
       const p = (i * ch + c) * bps;
       s += fmt === 3 && bits === 32 ? data.readFloatLE(p) : bits === 16 ? data.readInt16LE(p) / 32768
         : bits === 24 ? data.readIntLE(p, 3) / 8388608 : data.readInt32LE(p) / 2147483648;
     }
-    out[i] = s / ch;
+    out[i] = s;
   }
   return { x: out, sr };
 }

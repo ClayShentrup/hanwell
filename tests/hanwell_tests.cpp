@@ -216,10 +216,10 @@ int main(int argc, char** argv) {
         double dse = 0;   // the Clip drive stage against a direct solve of its op-amp circuit (ideal op-amp, rail-limited)
         for (double clip : {0.5, 5.0, 10.0}) {
             Engine c; c.prepare(FS); c.setParams(P({{"jubilee", clip}}));
-            const double rf = hwc::CLIP_RF0 + hwc::R_CLIP * taperA(clip / 10), rg = hwc::CLIP_RG, cf = hwc::CLIP_CF, dt = 1 / (FS * c.OS);
+            const double rf = hwc::CLIP_RF0 + hwc::R_CLIP * clip / 10, rg = hwc::CLIP_RG0 + hwc::R_CLIPG * c.gainA, cf = hwc::CLIP_CF, dt = 1 / (FS * c.OS);
             double vc = 0, ip = 0;   // reference: the feedback capacitor's current, trapezoidal, from the op-amp's two regimes
             for (int i = 0; i < 20000; ++i) {
-                const double y = 1.2 * std::sin(2 * kPi * 220 * i * dt) * (i < 10000 ? 1 : 0.05);
+                const double y = 0.6 * std::sin(2 * kPi * 220 * i * dt) * (i < 10000 ? 1 : 0.05);
                 const double base = vc + dt / (2 * cf) * ip;   // vc_n = base + dt/2Cf i_n, i_n = fb/rg - vc_n/rf
                 double fb = y, v = (base + dt / (2 * cf) * fb / rg) / (1 + dt / (2 * cf * rf)), out = y + v;
                 if (std::abs(out) > hwc::BUF_SWING) { out = out > 0 ? hwc::BUF_SWING : -hwc::BUF_SWING; v = (base + dt / (2 * cf) * out / rg) / (1 + dt / (2 * cf) * (1 / rf + 1 / rg)); fb = out - v; }

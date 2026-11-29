@@ -17,11 +17,11 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     loop: None (loop out: the Master drives the phase inverter; the second power section is the first one's twin) or the
     DSP's gains (gL, gR) from the send to each return. The second power section's nodes carry the suffix _2."""
     gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
-    t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(k.get("middle", 5) / 10, 0.002, 0.998)
+    t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(k.get("bass", 5) / 10 if D["BASS_LAW"] else taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(taperA(k.get("middle", 5) / 10) if D["MID_LAW"] else k.get("middle", 5) / 10, 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 35% log law
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * taperA(1 - pr) + D["R_PRESMIN"]   # 22k audio, reversed
-    jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * taperA(clamp(jub / 10, 0, 1))
+    jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * clamp(jub / 10, 0, 1)   # the 50k linear dual-gang Clip pot
     reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
@@ -64,21 +64,23 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     buffer("BU1", "d1", "b1"); a(f"RGSRC b1 b1s {D['R_GSRC']}")
     a(f"C1 b1s a1 {D['C_V1']}"); a(f"RGS a1 pt {D['R_GSER']}"); a(f"CGS a1 pt {D['C_GSER']}")
     a(f"RG1 pt w {D['R_GAIN'] * (1 - gA) + 1}"); a(f"RG2 w 0 {D['R_GAIN'] * gA + 1}")
-    if k.get("bright"): a(f"CBR pt w {D['C_BRIGHT']}")
+    a(f"CBR pt brs {D['C_BRIGHT']}"); a(f"RBRS brs w {D['R_BRSW_ON'] if k.get('bright') else D['R_BRSW_OFF']}")   # Bright: the cap and its switch
     a(f"CGA w 0 {D['C_GADD']}")
     a(f"J2 d2 w s2 J201"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
     # node J, the Clip strings, node Y
     buffer("BU2", "d2", "b2"); a(f"RJSRC b2 b2s {D['R_JSRC']}")
     a(f"C2 b2s a2 {D['C_COLD']}"); a(f"RJ a2 j {D['R_J']}"); a(f"CJJ j 0 {D['C_J']}")
     a(f"RINT j y {D['R_INT']}"); a(f"CINT j y {D['C_INT']}"); a(f"RY y 0 {D['R_Y']}"); a(f"CYA y 0 {D['C_YADD']}")
-    if jub >= 0.05:   # Clip: the pot's switch opens; drive stage (rail-limited op-amp), Rs, the LED strings, makeup, buffer, Rout
+    if jub >= 0.05:   # Clip: the pot's switch opens; drive stage (rail-limited op-amp), Rs, the LED strings, buffer, level hold, buffer, Rout
         a(f"EOA oar 0 y fb 1e5"); a(f"BOA vd 0 V=max(min(V(oar), {sw}), {-sw})")
-        a(f"RCF vd fb {D['CLIP_RF0'] + rclip}"); a(f"CCF vd fb {D['CLIP_CF']}"); a(f"RCG fb 0 {D['CLIP_RG']}")
+        rgc = D["CLIP_RG0"] + D["R_CLIPG"] * gA   # the Gain pot's 10k gangs (drive and level hold)
+        a(f"RCF vd fb {D['CLIP_RF0'] + rclip}"); a(f"CCF vd fb {D['CLIP_CF']}"); a(f"RCG fb 0 {rgc}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} u2_{n} D1N4007"); a(f"DU3_{n} u2_{n} 0 D1N4007")
             a(f"DD1_{n} dn1_{n} kk LEDRED"); a(f"DD2_{n} 0 dn1_{n} D1N4007")
-        a(f"RCB1 kk lc {D['CLIP_RB1']}"); a(f"RCB2 lc 0 {D['CLIP_RB2']}"); a(f"CCL lc 0 {D['CLIP_CL']}")
+        a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V=max(min(V(kk), {sw}), {-sw})")
+        a(f"RCF2 kb lc {D['CLIP_RF0'] + rclip}"); a(f"CCF2 kb lc {D['CLIP_CF']}"); a(f"RCG2 lc 0 {rgc}")
         a(f"BBU4 lb 0 V=max(min(V(lc), {sw}), {-sw})"); a(f"RCO lb yg {D['CLIP_ROUT']}"); a(f"CYG yg 0 {D['C_YADD']}")
         gate = "yg"
     else: gate = "y"

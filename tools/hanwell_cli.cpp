@@ -1,4 +1,5 @@
-// hanwell_cli in.wav out.wav [key=value ...]   (mono or stereo in -> stereo float32 out)
+// hanwell_cli in.wav out.wav [key=value ...]   (input 1 of a mono or stereo file -> stereo float32 out; interleaved=1 reads a
+// one-channel file as L, R pairs)
 // hanwell_cli --probe [key=value ...]           (stepped sines: compression and THD per input level, as measured on the captures)
 // hanwell_cli --presets                         (the factory presets as JSON: [{"name", "knobs"}])
 // a knob move during the render: key@seconds=value (applied at the start of the 64-sample block holding that time, as a
@@ -30,7 +31,7 @@ static bool readWav(const char* path, std::vector<float>& mono, int& sr) {
     const size_t n = data.size() / (bps * ch); mono.assign(n, 0.f);
     for (size_t i = 0; i < n; ++i) {
         double s = 0;
-        for (int c = 0; c < ch; ++c) {
+        for (int c = 0; c < 1; ++c) {   // input 1 only, as the plug-in takes it
             const uint8_t* p = &data[(i * ch + c) * bps]; double v = 0;
             if (fmt == 3 && bits == 32) { float x; std::memcpy(&x, p, 4); v = x; }
             else if (bits == 16) v = (int16_t)(p[0] | p[1] << 8) / 32768.0;
@@ -38,7 +39,7 @@ static bool readWav(const char* path, std::vector<float>& mono, int& sr) {
             else if (bits == 32) { int32_t x; std::memcpy(&x, p, 4); v = x / 2147483648.0; }
             s += v;
         }
-        mono[i] = (float)(s / ch);
+        mono[i] = (float)s;
     }
     return true;
 }
@@ -75,7 +76,7 @@ static hw::Params parse(int argc, char** argv, int from, std::vector<Move>* move
             if (moves) moves->push_back({std::atof(k.c_str() + at + 1), key, v});
             continue;
         }
-        if (!setKey(p, k, v)) std::fprintf(stderr, "unknown param %s\n", k.c_str());
+        if (k != "interleaved" && !setKey(p, k, v)) std::fprintf(stderr, "unknown param %s\n", k.c_str());
     }
     if (moves) std::stable_sort(moves->begin(), moves->end(), [](const Move& a, const Move& b) { return a.t < b.t; });
     return p;
@@ -120,6 +121,8 @@ int main(int argc, char** argv) {
     if (!readWav(argv[1], x, sr)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     std::vector<Move> moves;
     hw::Params p = parse(argc, argv, 3, &moves);
+    for (int i = 3; i < argc; ++i) if (!std::strcmp(argv[i], "interleaved=1")) {   // a one-channel file holding L, R pairs: take L
+        std::vector<float> l(x.size() / 2); for (size_t k = 0; k < l.size(); ++k) l[k] = x[2 * k]; x.swap(l); }
     hw::Engine e; e.setParams(p); e.prepare(sr);
     const size_t tail = (size_t)(sr * 4), block = 64;
     std::vector<float> L(x.size() + tail), R(x.size() + tail);
