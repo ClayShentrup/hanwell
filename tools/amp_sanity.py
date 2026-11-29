@@ -57,6 +57,10 @@ Spec fields (all optional unless marked):
                             rise. From the knob at 0 to 10, distortion must rise by "min_distortion_db" (default 2) and
                             compression by "min_compression_db" (default 4), and neither may fall by more than 1 dB from
                             one of the "steps" (default 0, 2.5, 5, 7.5, 10) to the next (a knob that runs backwards midway).
+                            "compression_ref" {"steps", "db", "tol_db" (1.5), "source"} (usually in a context's _limits):
+                            compression must match those reference figures (the netlist's, same measure) within tol_db at
+                            each of its steps, in place of compression's min-rise and no-fall rules (a fuzz that expands
+                            by design); distortion keeps its rules. The row says the limit is reference-derived.
      measure "supply"       (a sag or supply-impedance knob) at each context, the knob at 0, 5 and 10: realistic sag, more
                             breakup when you dig in and some brown-out, never a swell. Soft-picking distortion (a 196 Hz
                             sine at "soft_level", default 0.03, cab off) must rise by "min_soft_distortion_db" (default 3)
@@ -461,14 +465,26 @@ def t_range(amp, R, pool, quick, di):
         meas = sp.get("measure", "saturation"); ctxs = sp.get("contexts", [{}])
         if meas == "saturation":
             steps = sp.get("steps", [0, 2.5, 5, 7.5, 10]); f = 196; lvl = sp.get("level", 0.1); soft = sp.get("soft", 0.01)
-            jobs = [(i, v, a) for i in range(len(ctxs)) for v in steps for a in sorted({lvl, soft, 10 * soft})]
+            # (2026-11-29, Rindu: Drive at Fuzz 10) compression_ref {"steps", "db", "tol_db" (default 1.5), "source"}: compression
+            # judged against reference figures (the netlist's, measured the same way) at the reference's own steps, in place of
+            # the min-rise and no-fall rules; distortion keeps both. For a knob whose circuit expands by design (a starved,
+            # gated fuzz: soft notes sputter down while hard ones saturate, so compression is negative and deepens with Drive).
+            cref = sp.get("compression_ref"); csteps = list(cref.get("steps", [])) if cref else steps
+            jobs = [(i, v, a) for i in range(len(ctxs)) for v in sorted(set(steps) | set(csteps)) for a in sorted({lvl, soft, 10 * soft})]
             res = dict(pool.map(lambda j: ((j[0], j[1], j[2]), amp.render(sine(f, j[2]), dict(ctxs[j[0]], **{knob: j[1]}), cab=False)), jobs))
             for i, c in enumerate(ctxs):
                 dist = [harmonic_shares(res[(i, v, lvl)], f)[0] for v in steps]
-                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in steps]
+                comp = [20 - (fund_db(res[(i, v, 10 * soft)], f) - fund_db(res[(i, v, soft)], f)) for v in csteps] if csteps else [0.0]
                 dd, dc = dist[-1] - dist[0], comp[-1] - comp[0]
-                back = [f"{nm} falls {a - b:.1f} dB from {knob} {steps[k]} to {steps[k + 1]}" for nm, xs in (("distortion", dist), ("compression", comp))
-                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0]
+                back = [f"{nm} falls {a - b:.1f} dB from {knob} {st[k]} to {st[k + 1]}" for nm, xs, st in (("distortion", dist, steps), ("compression", comp, csteps))
+                        for k, (a, b) in enumerate(zip(xs, xs[1:])) if b < a - 1.0 and not (cref and nm == "compression")]
+                cmiss = []
+                if cref:
+                    cdb = cref.get("db"); ctol = cref.get("tol_db", 1.5)
+                    if not csteps or not isinstance(cdb, list) or len(cdb) != len(csteps) or any(not isinstance(x, (int, float)) for x in cdb):
+                        cmiss.append(f"compression_ref needs equal-length numeric steps and db (got steps {csteps}, db {cdb})")
+                    else:
+                        cmiss += [f"compression {x:.1f} dB at {knob} {v:g}, reference {t:g} +/- {ctol:g}" for v, x, t in zip(csteps, comp, cdb) if abs(x - t) > ctol]
                 # (round 2, Hanwell 6 / UH-20 6) the THD rise is at least min_distortion_db (now 3 by default), no 0.5 step takes
                 # more than max_step_share of it (default 0.3: a knob that does its work in one place), and, where the spec asks
                 # (max_level_change_db), the guitar DI's loudness stays within that across the travel (a level-held clipper)
@@ -482,10 +498,16 @@ def t_range(amp, R, pool, quick, di):
                 if "max_level_change_db" in sp:
                     lv = list(pool.map(lambda v: loud_level(amp.render(di[:int(9 * SR)], dict(c, **{knob: v}))), steps)); dlv = max(abs(x - lv[0]) for x in lv)
                     if dlv > sp["max_level_change_db"]: extra.append(f"loudness moves {dlv:.1f} dB across the travel (max {sp['max_level_change_db']})")
-                ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
+                if cref:
+                    ok = dd >= sp.get("min_distortion_db", 3.0) and not back and not extra and not cmiss
+                    ctxt = (f"compression {' / '.join(f'{x:.1f}' for x in comp)} dB at {knob} {'/'.join(f'{v:g}' for v in csteps)}, against the "
+                            f"reference-derived limit {' / '.join(f'{t:g}' if isinstance(t, (int, float)) else str(t) for t in (cref.get('db') or []))} +/- {cref.get('tol_db', 1.5):g} dB"
+                            + (f" ({cref['source']})" if cref.get("source") else "") + " (compression_ref: in place of the min-rise and no-fall rules)")
+                else:
+                    ok = dd >= sp.get("min_distortion_db", 3.0) and dc >= sp.get("min_compression_db", 4.0) and not back and not extra
+                    ctxt = f"compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min {sp.get('min_compression_db', 4.0):+.0f})"
                 R.check("range", f"{knob} ({ctxname(c)})", ok, f"distortion {dist[0]:.1f} -> {dist[-1]:.1f} dB re fundamental ({dd:+.1f}, min "
-                        f"{sp.get('min_distortion_db', 3.0):+.0f}), compression {comp[0]:.1f} -> {comp[-1]:.1f} dB ({dc:+.1f}, min "
-                        f"{sp.get('min_compression_db', 4.0):+.0f})" + ("; " + "; ".join(back + extra) if back or extra else ""))
+                        f"{sp.get('min_distortion_db', 3.0):+.0f}), " + ctxt + ("; " + "; ".join(cmiss + back + extra) if cmiss or back or extra else ""))
         elif meas == "supply":
             ch = held_chord(); sl = sp.get("soft_level", 0.03); steps = sp.get("steps", [0, 5, 10])
             jobs = [(i, v, w) for i in range(len(ctxs)) for v in steps for w in ("di", "chord", "soft")]
@@ -2522,7 +2544,8 @@ def t_brief(amp, R, pool, quick):
       "thd36" / "thd18": [lo, hi] %  (a single figure [x, x]; "clean" [0, x]), widened by tol_db each way
       "thd_db": {"-36": dB, "-18": dB} re the fundamental, within the point's tol_db (or the map's)
       "thd_max_db": {"-36": dB, "-18": dB}: at most this
-      "mode": "at_least", "of": <another point's name>: at each level at least that point's measured figure (less 0.5 dB), e.g.
+      "mode": "at_least", "of": <another point's name>: at each level at least that point's measured figure, less at_least_tol_db (the point's
+              or the map's, default 0 dB; Hanwell 3), e.g.
               Hanwell's Master 8 points against its Master 4 ones (Master drives the power section: the same targets there would
               forbid what Master does; approved 2026-11-29)}: FAIL on a miss.
     Monotone: along the knob at each context, THD at -36 dBFS may not fall by more than max_dip_db from one value to the next
@@ -2557,7 +2580,12 @@ def t_brief(amp, R, pool, quick):
                 r_ = res[(j, d)]
                 # (only where the reference is over at_least_floor_pct, 1 %: under it a clean point's THD is bias and noise, and
                 # what Master does to it means nothing for the brief)
-                if r_ > gm.get("at_least_floor_pct", 1.0) and _pct_db(g) < _pct_db(r_) - 0.5: bad.append(f"{g:.1f}% at {d} dBFS, under the {r_:.1f}% of {p['of']}")
+                # at_least_tol_db (the point's, else the map's; default 0): how far under the reference's figure the point may sit
+                # (2026-11-29: Hanwell uses 3; its power section stays nearly linear through Master 8 and its H2 partly cancels the
+                # preamp's, so THD dips about 2 dB as Master rises: circuit behaviour, not lost distortion)
+                alt = p.get("at_least_tol_db", gm.get("at_least_tol_db", 0.0))
+                if r_ > gm.get("at_least_floor_pct", 1.0) and _pct_db(g) < _pct_db(r_) - alt:
+                    bad.append(f"{g:.1f}% at {d} dBFS ({_pct_db(g) - _pct_db(r_):+.1f} dB), under the {r_:.1f}% of {p['of']} less {alt:g} dB")
         R.check("brief", p["name"], not bad, ("; ".join(bad) + " | " if bad else "") + f"THD {got[-36]:.1f}% / {got[-18]:.1f}% ({_pct_db(got[-36]):.1f} / {_pct_db(got[-18]):.1f} dB) at -36 / -18 dBFS, {meas} ("
                 + (", ".join(f"{k} {v}" for k, v in p.get("knobs", {}).items()) or "base") + f"); reference: {p.get('reference', p.get('ref', '?'))}")
     mo = gm.get("monotone")

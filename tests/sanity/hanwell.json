@@ -66,12 +66,13 @@
    "measure": "supply",
    "contexts": [
     {
-     "gain": 4,
-     "master": 8,
+     "gain": 6,
+     "master": 10,
      "feedback": 1.88
     }
    ],
-   "max_level_drop_db": 6.5
+   "max_level_drop_db": 6.5,
+   "_context_note": "2026-11-29 (re-derived for 1.3's power staging, the coordinator via the suite agent): the follower's divider keeps the power section nearly linear through Master 8, so the supply only sags where the power section works, at Master 9-10. At the old context (gain 4, master 8) Sag 0/5/10 gave the same soft THD (-27.3 dB); at gain 6 / master 10 it gives -21.0 / -20.5 / -17.1 dB, the level -2.9 dB, attack 1.4 -> 3.2 dB (gain 8 / 9.5 at master 10 and gain 4 / master 10 pass as well; master 9 passes on shape and attack only)"
   }
  },
  "pump_grid": {
@@ -256,55 +257,64 @@
    "knobs": {
     "gain": 2,
     "master": 2
-   }
+   },
+   "name": "gain 2, master 2"
   },
   {
    "knobs": {
     "gain": 2,
     "master": 3.5
-   }
+   },
+   "name": "gain 2, master 3.5"
   },
   {
    "knobs": {
     "gain": 2,
     "master": 5
-   }
+   },
+   "name": "gain 2, master 5"
   },
   {
    "knobs": {
     "gain": 4,
     "master": 2
-   }
+   },
+   "name": "gain 4, master 2"
   },
   {
    "knobs": {
     "gain": 4,
     "master": 3.5
-   }
+   },
+   "name": "gain 4, master 3.5"
   },
   {
    "knobs": {
     "gain": 4,
     "master": 5
-   }
+   },
+   "name": "gain 4, master 5"
   },
   {
    "knobs": {
     "gain": 6,
     "master": 2
-   }
+   },
+   "name": "gain 6, master 2"
   },
   {
    "knobs": {
     "gain": 6,
     "master": 3.5
-   }
+   },
+   "name": "gain 6, master 3.5"
   },
   {
    "knobs": {
     "gain": 6,
     "master": 5
-   }
+   },
+   "name": "gain 6, master 5"
   }
  ],
  "knee_contexts": [
@@ -795,7 +805,9 @@
    ],
    "max_dip_db": 0.5
   },
-  "_note": "2026-11-29 (QA owner, from the coordinator): Hanwell's brief (memory hanwell-amp.md: AC30 clean at the bottom, Plexi / Astoria in the upper mids, Friedman BE-100 HG, then Mesa Dual Rectifier / Soundgarden at the top) and its TONEX waypoint renders in ~/hanwell/work/refs (THD at -36 / -18 dBFS of their stepped sines). Clip 0; at Master 4 and 8. 2026-11-29 (coordinator's rulings): targets in the suite's own measure through Hanwell's cab (gain_map_measure); the high-gain -18 dBFS points (gain 8-10) at least the waypoint's figure; Master 8 points at least their Master 4 figure"
+  "_note": "2026-11-29 (QA owner, from the coordinator): Hanwell's brief (memory hanwell-amp.md: AC30 clean at the bottom, Plexi / Astoria in the upper mids, Friedman BE-100 HG, then Mesa Dual Rectifier / Soundgarden at the top) and its TONEX waypoint renders in ~/hanwell/work/refs (THD at -36 / -18 dBFS of their stepped sines). Clip 0; at Master 4 and 8. 2026-11-29 (coordinator's rulings): targets in the suite's own measure through Hanwell's cab (gain_map_measure); the high-gain -18 dBFS points (gain 8-10) at least the waypoint's figure; Master 8 points at least their Master 4 figure",
+  "at_least_tol_db": 3.0,
+  "_at_least_tol_note": "2026-11-29 (coordinator's ruling): an at_least point passes within 3 dB below its reference point's figure, or higher: with a clean power section through Master 8, the power section's own H2 partly cancels the preamp's (one more inversion), so THD dips up to about 2 dB as Master rises (gain 5, -36 dBFS: Master 2 1.6, 4 1.5, 8 1.2, 9 1.0, 10 1.3 %); a Master that genuinely lost distortion still fails"
  },
  "capture_fits": {
   "glob": "work/fit*.json",
@@ -852,5 +864,14 @@
   ],
   "cab": true,
   "_note": "as Hanwell's --probe and capture-fit scripts measure its TONEX waypoint renders. The targets are the waypoint renders measured the same way (H2-H5, exact bins at 220 Hz, 0.4-1.4 s into each step) through Hanwell's own cab (its 7 sections applied to the harmonics): ac30 0.2 / 1.1 %, plexi 1.4 / 17.4, astra3ts 1.5 / 24.0, astra5 2.1 / 37.9, be100hg 5.0 / 10.2, recto 9.3 / 9.5 at -36 / -18 dBFS (the raw renders: 0.3 / 1.4, 1.6 / 20.3, 1.7 / 25.7, 2.3 / 40.5, 5.6 / 11.4, 10.5 / 11.4; 1.2's figures 5.6 / 14 and 12 / 20 were H2-H15 on Hann-window peaks)"
- }
+ },
+ "dynamics_min": {
+  "gain 4, master 2": 3.5,
+  "gain 4, master 3.5": 3.5,
+  "gain 4, master 5": 3.5,
+  "gain 6, master 2": 0.9,
+  "gain 6, master 3.5": 0.9,
+  "gain 6, master 5": 0.9
+ },
+ "dynamics_min_note": "2026-11-29 (coordinator's ruling): Gain <= 3 (clean through edge) keeps the general 6 dB rule (losing dynamics there was the 1.3 brick-wall bug's signature). From the crunch gains up, floors from the brief's TONEX waypoint renders (~/hanwell/work/refs) in this check's own measure: the fundamental's rise from 0.03 to 0.18 FS in (-30.5 to -14.9 dBFS), interpolated on each render's stepped sines (220 Hz, 6 dB steps; the cab is linear, so the fundamental's rise is the amp's): plexi 2.07 dB, astra3ts 4.11, astra5 2.79, be100hg 0.11, recto 0.45 (ac30 15.98). Gain 6 (coordinator's ruling C): interpolated between Plexi at gain 5 (2.07) and BE-100 HG at gain 8 (0.11), 2.07 - (0.11 - 2.07) x -1/3 = 1.42, less a 0.5 dB margin = 0.9. Gain 4 (between edge at 3 and Plexi at 5): halfway from the 6 dB rule to 2.07 = 4.0, less 0.5 = 3.5. Every Master in the contexts (2-5) gets its gain's floor (the waypoints were captured at their own Master; BE-100 HG and Recto at gain 8-10 would floor at 0, and no context sits there)"
 }

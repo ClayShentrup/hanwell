@@ -116,7 +116,9 @@ struct OSDown {
 // the Gain and Master pots' law: a smooth audio taper, (81^x - 1) / 80, 10% at half travel (Rootstock AudioTaper(0.5, 0.1));
 // 1.2's two-segment taperA was linear (20%/unit) in its lower half, so its first steps were steep
 inline double potA(double x) { static const rs::AudioTaper t(0.5, 0.1); return t(x); }
-inline double potG(double x) { static const rs::AudioTaper t(0.5, hwc::GAIN_MID); return t(x); }   // the Gain pot (its own taper, GAIN_MID)
+inline double potG(double x) {   // the Gain pot: its custom law, monotone cubic through GAIN_LAW at the quarters
+    static const rs::CustomTaper<5> t({0, 0.25, 0.5, 0.75, 1}, {0, hwc::GAIN_LAW[0], hwc::GAIN_LAW[1], hwc::GAIN_LAW[2], 1}); return t(x);
+}
 
 // a diode string to ground behind a Thevenin source (the Clip strings): the string voltage x solves
 // vo = x + rt * Is (exp(x/nvt) - 1). Exactly, x = vo + k - nvt W(z) with k = rt Is and ln z = ln(k/nvt) + (vo + k)/nvt.
@@ -523,7 +525,7 @@ private:
         // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
         // with the loop in, into the send buffer
         HW_PROF(STACK);
-        const double sf = buf(S.sf.tick(vd4));   // the follower, then its buffer
+        const double sf = buf(S.sf.tick(vd4) * BUF3_GAIN);   // the follower, then its buffer (behind its divider)
         HW_TAP(2, sf);
         double Ip = 0;
         if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r, stackBound); Ip = (v0 - g) / r; }
@@ -881,7 +883,7 @@ private:
         return nullptr;
     }
 
-    double kOut = 0.013773;   // the defaults play the puzzle lead DI at -21.3 LUFS, as 1.2.0's did (1.3: x2.64 for the power section's 10 dB less drive, then x1.35 for the rest of 1.3)
+    double kOut = 0.031180;   // the defaults play the puzzle lead DI at -21.3 LUFS, as 1.2.0's did (1.3: x2.64 for the power section's 10 dB less drive, x1.35 for the rest of 1.3, then x2.26 for the gain map's follower divider and V2a at the new defaults)
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {140.6013, 2.0000, 686.5056, 7.5798, 4.0000, 567.7448, 12.1356, 0.3000, 5010.5535, -9.1969, 5.0000, 800.0000, -11.2974, 0.7098, 3120.5197, 1.4142, 5553.0855, 2.5000};

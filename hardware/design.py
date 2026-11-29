@@ -14,7 +14,7 @@ cand = json.load(open(f"{H}/spice/candidates.json"))
 PI = json.load(open(f"{H}/spice/pi_match.json"))
 PW = json.load(open(f"{H}/spice/pwr_match.json"))
 def pick(stage, vdd, rd, rs): return next(c for c in cand[stage] if c["vdd"] == vdd and c["rd"] == rd and c["rs"] == rs)
-V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 1500); V2A = pick("V2a", 30, 100e3, 2200)
+V1 = pick("V1", 30, 39e3, 1200); COLD = pick("cold", 30, 68e3, 1500); V2A = pick("V2a", 30, 100e3, 3900)
 
 D = {}
 # supplies: +/-34.5 V unregulated from a 2 x 25 VAC toroid (0.4 ohm source, 10 mF per rail); +30 V regulated preamp rail
@@ -120,15 +120,22 @@ D.update(CLIP_MK=(0.0, 0.0, 0.9, 3.2, 4.6), CLIP_MK_POW=3.0)
 # the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
 # controller law; 0 everywhere = CLIP_VKNEE at every Gain)
 D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
-# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (4.02k / 10k: x1.4; 1.1-1.2 had a unity
-# buffer): about 3 dB more into the Gain pot (with the warmer cold clipper, x1.4 puts Gain 10 on the Recto waypoint, about 12.6 % at
-# -36 dBFS against its 9.3 %; x2.5 overshot to 19 %)
-D.update(BUF1_GAIN=1.4)
-# the Gain pot's own taper: GAIN_MID of its resistance at half rotation (Master keeps 10%); (1 / m - 1)^2 is its law's base.
-# 36 % (a soft audio law) spreads the brief evenly: Gain 1 clean, 3 edge, 5-6 Plexi / Astoria, 8 BE-100 HG, 9-10 Recto
-# (Master 4, THD at -36 dBFS: 0.1 / 0.6 / 1.2-1.6 / 5.1 / 9.1-12.6 %)
-D.update(GAIN_MID=0.36)
-# V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
+# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (14k / 10k: x2.4; 1.1-1.2 had a unity
+# buffer): about 7.6 dB more into the Gain pot, which with GAIN_LAW puts Gain 10 just past the Recto waypoint (about 12 % at -36 dBFS
+# against its 9.3 %) from the preamp alone
+D.update(BUF1_GAIN=2.4)
+# the Gain pot's own law (a custom-law 100k, monotone cubic through its quarters: GAIN_LAW of its resistance at 1/4, 1/2 and 3/4
+# rotation), so the brief's waypoints land on their numbers with the power section out of the picture (Master 4, THD at -36 dBFS:
+# Gain 1 clean, 3 edge, 5-6 Plexi / Astoria, 8 BE-100 HG, 9-10 Recto): steep at the bottom (Gain 1 stays clean on hard picking,
+# 3 is the edge), then about 1-2 dB of drive a step from 5 up. An exponential (audio) law could not do both
+D.update(GAIN_LAW=(0.11, 0.39, 0.48))
+# V2a: J201, Rd 100k, Rs 3.9k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower.
+# (1.3, the coordinator's ruling 2026-11-29: V2a's knee) 1.2's Rs 2.2k (gain about 45, the valve stage's) saturated hard on the
+# softest pick from Gain 5 (its gate conduction clamping against the interstage's 100k), so at the brief's low-level THD the
+# preamp compressed 2.5-5x more than the captures (Gain 5: 1.5 % at -36 dBFS with 0.8 dB out for 15.6 dB in; DR PLEXI 1.4 % with
+# 2.07, Astra 3TS 1.5 % with 4.1). A 2203's V2a is the stage with headroom (an 820R warm bias: the cold clipper's clean lobe
+# passes it), the cold clipper the one that distorts; at 3.9k (gain about 26, drain 21.2 V) the cold clipper supplies the
+# low-level THD and V2a squashes only when driven well past it (Gain 5: 1.5 % with 2.6 dB; Gain 6: 2.0 % with 2.2 dB)
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and
 # Middle's work in their first quarter): Bass 100k on a log law of 3 / 10 / 18 % at the quarters (the stock 10% audio taper
@@ -141,6 +148,13 @@ D.update(BASS_Q1=0.03, BASS_Q2=0.1, BASS_Q3=0.18, MID_K=10.0)
 K_S = 10.0
 D.update(K_STACK=K_S, R_SSRC=78.0, C_TT=4.7e-9, R_TREB=25e3, R_SLOPE=3.3e3, C_TB=220e-9, C_TM=220e-9, R_BASS=100e3, R_MID=2.5e3, R_MIDMIN=5.0, R_MASTER=100e3,
          C_PIIN=220e-9, R_PILEAK=100e3, C_PIADD=330e-12)
+# the follower's buffer: a divider (BUF3_GAIN: 100k over 5.04k, -26.4 dB) ahead of a unity OPA2134 follower, so the tone stack, the
+# Master and the phase inverter get BUF3_GAIN of the follower's swing (1.0 before 1.3's gain map). (the coordinator's ruling,
+# 2026-11-29) Its amount is set against the brief's own cranked-Plexi waypoint: Gain 5 at Master 10 gives about 1.4 % at -36 dBFS and 2.3 dB out for 15.6 dB in
+# (DR PLEXI through Hanwell's cab: 1.4 %, and 2.07 dB), so Master 10 cleans up on soft picks as that amp does. At 1.0 the preamp's saturated
+# output overdrove the power section by 25 dB or more from Master 4-5 up at any crunch Gain (no picking dynamics, and soft notes
+# distorted as much as hard ones at Master 10); with it, Master 2-8 is the preamp's sound and Master 8-10 adds the power section's
+D.update(BUF3_GAIN=0.048)
 g_pi = PI["a"] * V2A["b"]
 D.update(R_PIIN=0.0)
 # effects loop, switched in by a relay when Echo or Reverb is up. Send: the Master's wiper -> 220n -> a JFET-input op-amp

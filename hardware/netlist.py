@@ -8,8 +8,23 @@ import math, os, subprocess, tempfile, numpy as np
 import design
 D = design.D
 H = os.path.dirname(os.path.abspath(__file__))
-def taperG(x):   # as Hanwell.h potG: the Gain pot's audio taper, GAIN_MID at half rotation
-    a = (1 / D['GAIN_MID'] - 1) ** 2; return (a ** clamp(x, 0, 1) - 1) / (a - 1)
+def _custom(xs, ys):   # as Rootstock CustomTaper: monotone cubic Hermite through fixed points (Fritsch & Carlson), C1
+    N = len(xs); d = [(ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]) for i in range(N - 1)]; m = [0.0] * N; m[0] = d[0]; m[-1] = d[-1]
+    for i in range(1, N - 1): m[i] = 0.0 if d[i - 1] * d[i] <= 0 else 0.5 * (d[i - 1] + d[i])
+    for i in range(N - 1):
+        if d[i] == 0: m[i] = m[i + 1] = 0.0; continue
+        a, b = m[i] / d[i], m[i + 1] / d[i]; s = a * a + b * b
+        if s > 9: q = 3 / math.sqrt(s); m[i] = q * a * d[i]; m[i + 1] = q * b * d[i]
+    def f(v):
+        if v <= xs[0]: return ys[0]
+        if v >= xs[-1]: return ys[-1]
+        i = 0
+        while i < N - 2 and v > xs[i + 1]: i += 1
+        h = xs[i + 1] - xs[i]; u = (v - xs[i]) / h; u2 = u * u; u3 = u2 * u
+        return (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h * m[i + 1]
+    return f
+def taperG(x):   # as Hanwell.h potG: the Gain pot's custom law through GAIN_LAW at the quarters
+    return _custom([0, 0.25, 0.5, 0.75, 1], [0, *D["GAIN_LAW"], 1])(clamp(x, 0, 1))
 def taperA(x): return (81.0 ** clamp(x, 0, 1) - 1) / 80   # as Hanwell.h potA: the Gain and Master pots' smooth audio taper (Rootstock AudioTaper(0.5, 0.1))
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear to the first, geometric after
@@ -121,7 +136,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"XJ3 d3 y s3 J201MX"); a(f"RD3 vpre d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
     a(f"XJ4 vpre d3 s4 J201MX"); a(f"RS4 s4 0 {D['SF_RS']}")
     # tone stack, Master
-    buffer("BU3", "s4", "b3"); a(f"RSSRC b3 s4b {D['R_SSRC']}")
+    buffer("BU3", "s4", "b3", D["BUF3_GAIN"]); a(f"RSSRC b3 s4b {D['R_SSRC']}")
     a(f"CT s4b tt {D['C_TT']}"); a(f"RT1 tt tw {D['R_TREB'] * (1 - t) + 1}"); a(f"RT2 tw tb {D['R_TREB'] * t + 1}")
     a(f"RSL s4b x {D['R_SLOPE']}"); a(f"CTB x tb {D['C_TB']}"); a(f"CTM x mt {D['C_TM']}")
     a(f"RB tb mt {D['R_BASS'] * b + 1}"); a(f"RM mt 0 {D['R_MID'] * m + D['R_MIDMIN']}")

@@ -65,12 +65,12 @@ HAND_SETTINGS = {
     "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     "echo and reverb": {"gain": 5, "echo": 5, "time": 380, "reverb": 5},
     # the presets (source/Presets.h, written by tools/sync_knobs.py)
-    "preset Hanwell": {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 6, "presence": 5.5, "master": 5, "sag": 0.7, "feedback": 4.8, "bright": 0, "echo": 0, "reverb": 2, "output": -2.9},
-    "preset Clean, blooming": {"gain": 1, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 6, "presence": 5.5, "master": 4.5, "sag": 1.1, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3, "output": -2.1},
-    "preset Edge of breakup": {"gain": 3, "clip": 0, "bass": 7.7, "middle": 8.7, "treble": 6, "presence": 7.6, "master": 4.8, "sag": 1.4, "feedback": 2.2, "bright": 0, "echo": 0, "reverb": 2, "output": -2.6},
-    "preset Crunch": {"gain": 5.5, "clip": 0, "bass": 7.5, "middle": 8.3, "treble": 7, "presence": 7.6, "master": 5, "sag": 1.1, "feedback": 4.8, "bright": 1, "echo": 0, "reverb": 1, "output": -2.8},
-    "preset Singing lead": {"gain": 7, "clip": 6, "bass": 7.7, "middle": 9.2, "treble": 6, "presence": 7.6, "master": 5.9, "sag": 1.1, "feedback": 4.8, "bright": 0, "echo": 3, "time": 380, "reverb": 3, "output": -3.1},
-    "preset Full gain": {"gain": 9.5, "clip": 0, "bass": 8.5, "middle": 6.7, "treble": 6, "presence": 7.6, "master": 5, "sag": 0.7, "feedback": 6.5, "bright": 0, "echo": 0, "reverb": 1, "output": -2.7},
+    "preset Hanwell": {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 6, "presence": 5.5, "master": 5, "sag": 0.7, "feedback": 4.8, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Clean, blooming": {"gain": 1, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 6, "presence": 5.5, "master": 4.5, "sag": 1.1, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
+    "preset Edge of breakup": {"gain": 3, "clip": 0, "bass": 7.7, "middle": 8.7, "treble": 6, "presence": 7.6, "master": 4.8, "sag": 1.4, "feedback": 2.2, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Crunch": {"gain": 5.5, "clip": 0, "bass": 7.5, "middle": 8.3, "treble": 7, "presence": 7.6, "master": 5, "sag": 1.1, "feedback": 4.8, "bright": 1, "echo": 0, "reverb": 1},
+    "preset Singing lead": {"gain": 7, "clip": 6, "bass": 7.7, "middle": 9.2, "treble": 6, "presence": 7.6, "master": 5.9, "sag": 1.1, "feedback": 4.8, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
+    "preset Full gain": {"gain": 9.5, "clip": 0, "bass": 8.5, "middle": 6.7, "treble": 6, "presence": 7.6, "master": 5, "sag": 0.7, "feedback": 6.5, "bright": 0, "echo": 0, "reverb": 1},
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias
