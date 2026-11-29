@@ -38,7 +38,7 @@ Each JFET stage handles a smaller voltage than its valve counterpart. The networ
 8. **Class AB power amp**: an LM3886 per speaker, wired with mixed voltage/current feedback (a 0.22 Ω current-sense resistor read by a JFET-input op-amp with a gain of about 330). Its output resistance is about 72 Ω, roughly nine times the speaker's, like a valve output stage, so the speaker's impedance curve shapes the sound. It clips 2.5 V inside each rail. A Zobel network (10 Ω + 100 nF) across each output holds the load near 10 Ω far above audio.
 9. **Negative feedback**: speaker → 62k → node F (7.32k to ground; **Presence** = 100 nF + a 50k reverse-log pot + 68 Ω; a step network, 820 Ω + 10 nF) → 100k **Feedback** pot as a divider on a 20% law (x^2.3) → 1 µF → the phase inverter's gate 2.
    - **Presence** is a 2203's / 1959's network (4k7 shunt, 0.1 µF + 5k) scaled to node F. A presence control can only shunt the feedback there is: 1.2 had about 2 dB of feedback at 1 kHz at full Feedback (1.5M), and Presence moved the sound about 1 dB. 62k gives about 13 dB (loop gain 3.2 at 1 kHz with Presence at 0). Presence now moves the spectrum's shape about 6 dB at Feedback 10 and 3 dB at the default Feedback 5. The 50k pot has a 250:1 law, R = 50k (250^x − 1) / 249 at x = 1 − Presence / 10, so each quarter of its travel shunts about as much more as the last.
-   - **Feedback**'s 20% law spreads its effect across the whole travel (1.2's audio taper did half of it in the top quarter).
+   - **Feedback**'s 16% law (x^2.6) spreads its effect across the whole travel (1.2's audio taper did half of it in the top quarter).
    - **Zobel**: 10 Ω + 470 nF across each output (10 Ω + 100 nF in 1.1/1.2's parts list, and left out of the simulation until 1.3, which then rang rail to rail at 128 kHz with Feedback 9 or more and Presence low). 470 nF holds the load near 10 Ω from about 34 kHz up, so the speaker's inductance no longer lifts the loop's gain there. In ngspice the loop crosses unity again near 33 kHz with 72° of phase margin at Feedback 10 / Presence 0 (26° with 100 nF). That also leaves the plug-in's one-sample loop delay a safe margin: its own sensitivity peak at that setting is +4.6 dB, against +11.8 dB with 100 nF.
 10. **Supply**:
     - 300 VA toroid, 2 × 25 VAC → ±34.5 V unregulated (10 mF per rail).
@@ -62,7 +62,7 @@ Every pot is 100k or below, so production units can take 100k digital pots (e.g.
 | Gain | 10 | Gain 100k log |
 | Clip / interstage | 4.7 | the interstage network; Clip is a knob read by the controller, which sets two 100k digital pots in its op-amp stages, after the Gain pot |
 | Tone stack + Master | 10 | Treble 25k linear, Bass 100k (5/10/20% log law), Middle 2.5k (10:1 log law), Master 100k log |
-| Feedback / Presence | — | Feedback 100k on a 20% law (a divider from node F instead of a 4.7M series pot); Presence 50k reverse-log (250:1) |
+| Feedback / Presence | — | Feedback 100k on a 16% law (x^2.6) (a divider from node F instead of a 4.7M series pot); Presence 50k reverse-log (400:1) |
 
 SPICE check of each scaled network against its original, at every setting tried:
 - **Gain network:** within 0.004 dB.

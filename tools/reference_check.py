@@ -49,8 +49,7 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
 # the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
-DEFAULTS = {"gain": 4, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 5, "feedback": 5, "sag": 0.8, "master": 5,
-            "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
+DEFAULTS = {"gain": 4.5, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 4.7, "feedback": 5.4, "sag": 0.8, "master": 5, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
 SETTINGS = {
     "default": {},
     "clean": {"gain": 2, "master": 4, "bright": 1},
@@ -65,13 +64,7 @@ SETTINGS = {
     "sag 5, master 8": {"gain": 6, "master": 8, "sag": 5, "feedback": 3},
     "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     "echo and reverb": {"gain": 5, "echo": 5, "time": 380, "reverb": 5},
-    # the presets (source/PluginProcessor.cpp)
-    "preset Hanwell": {"gain": 4, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 5, "master": 5, "sag": 0.8, "feedback": 5, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Clean, blooming": {"gain": 1.5, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 5, "master": 4, "sag": 1.2, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
-    "preset Edge of breakup": {"gain": 3.5, "clip": 0, "bass": 5, "middle": 8.6, "treble": 6, "presence": 6, "master": 4.5, "sag": 1.6, "feedback": 3, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Crunch": {"gain": 5, "clip": 0, "bass": 4.2, "middle": 8.1, "treble": 7, "presence": 6, "master": 5, "sag": 1.2, "feedback": 5, "bright": 1, "echo": 0, "reverb": 1},
-    "preset Singing lead": {"gain": 5, "clip": 6, "bass": 5, "middle": 9.1, "treble": 6, "presence": 6, "master": 6, "sag": 1.2, "feedback": 5, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
-    "preset Full gain": {"gain": 9, "clip": 0, "bass": 6.5, "middle": 6.6, "treble": 6, "presence": 6, "master": 5, "sag": 0.8, "feedback": 6, "bright": 0, "echo": 0, "reverb": 1},
+    # the presets (source/Presets.h, written by tools/sync_knobs.py)
 }
 DIS = ["the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape-of-the-almost-chorus-lead", "red-rocks-riff"]
 

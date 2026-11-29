@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "TubeKit.h"
+#include <rootstock/dsp/jfet.h>
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #include <thread>
 #define JK_THREADS 1
@@ -24,11 +25,10 @@ struct J201 {
     }
     // the input capacitance a gate presents: Cgs bootstrapped by the source's follow (as), Cgd multiplied by the drain's gain (av)
     static double cin(double vgs, double vgd, double av, double as) { return cj(CGS0, vgs) * (1 - as) + cj(CGD0, vgd) * (1 + av); }
-    static inline double id(double vgs, double vds) {   // vds >= 0
-        const double vov = vgs - VTO; if (vov <= 0) return 0;
-        const double c = 1 + LAM * vds;
-        return vds < vov ? BETA * vds * (2 * vov - vds) * c : BETA * vov * vov * c;
-    }
+    // the channel: Rootstock's smooth-cutoff J201 (Parker-Skellern, ngspice NJF level 2, j201::kSmooth), as the netlist's
+    // J201X: no kink at cutoff (level 1's square law, until 1.3, stopped dead at Vto and aliased there), the same Beta,
+    // Vto and Lambda in conduction. Only the tables call it (built once), so its cost is the build's, not the audio's.
+    static inline double id(double vgs, double vds) { static const rootstock::dsp::ParkerSkellern m(rootstock::dsp::j201::kSmooth); return m.id(vgs, vds); }
     static inline double ig(double vgs) { return IS * std::expm1(std::min(vgs / VT, 80.0)); }
 };
 

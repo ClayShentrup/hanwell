@@ -86,6 +86,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           tools/build_web.sh --check
+          python3 tools/sync_knobs.py --check --cli build/hanwell_cli
           # the same renderer without fused multiply-add, which WebAssembly lacks: the strict check
           c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli_nofma
           ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav

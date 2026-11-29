@@ -3,7 +3,8 @@
 // plug-in's parameter IDs ("jubilee" is the Clip knob). Each one cleans up with softer picking (tools/amp_sanity.py presets:
 // at least 3 dB less distortion from hard to soft); in 1.3 Singing lead went from Gain 7 to 5 and Full gain from 9.5 / Master 6
 // to 9 / 5 for it; in 1.3 Gain and Master moved to a smooth audio taper, and the presets' numbers moved with them so they keep their
-// sound (1.2's 1.5 / 3.5 / 4 / 4.5 / 6 / 9 are 2.8 / 4.3 / 4.5 / 4.8 / 5.9 / 9.2)
+// sound (1.2's 1.5 / 3.5 / 4 / 4.5 / 6 / 9 are 2.8 / 4.3 / 4.5 / 4.8 / 5.9 / 9.2); so did Bass (4.2 / 6.5 -> 4.5 / 6.8), Feedback
+// (3 / 5 / 6 -> 3.5 / 5.4 / 6.4) and Presence (5 / 6 -> 4.7 / 5.6) with their new laws
 #pragma once
 #include <utility>
 #include <vector>
@@ -12,12 +13,12 @@ namespace hw {
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 4.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 5}, {"master", 5}, {"sag", 0.8f}, {"feedback", 5}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 2.8f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 5}, {"master", 4.5f}, {"sag", 1.2f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
-        {"Edge of breakup", {{"gain", 4.3f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.6f}, {"treble", 6}, {"presence", 6}, {"master", 4.8f}, {"sag", 1.6f}, {"feedback", 3}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4.2f}, {"middle", 8.1f}, {"treble", 7}, {"presence", 6}, {"master", 5}, {"sag", 1.2f}, {"feedback", 5}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
-        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 5}, {"middle", 9.1f}, {"treble", 6}, {"presence", 6}, {"master", 5.9f}, {"sag", 1.2f}, {"feedback", 5}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
-        {"Full gain", {{"gain", 9.2f}, {"jubilee", 0}, {"bass", 6.5f}, {"middle", 6.6f}, {"treble", 6}, {"presence", 6}, {"master", 5}, {"sag", 0.8f}, {"feedback", 6}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
+        {"Hanwell", {{"gain", 4.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 4.7f}, {"master", 5}, {"sag", 0.8f}, {"feedback", 5.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 2.8f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 4.7f}, {"master", 4.5f}, {"sag", 1.2f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 4.3f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.6f}, {"treble", 6}, {"presence", 5.6f}, {"master", 4.8f}, {"sag", 1.6f}, {"feedback", 3.5f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4.5f}, {"middle", 8.1f}, {"treble", 7}, {"presence", 5.6f}, {"master", 5}, {"sag", 1.2f}, {"feedback", 5.4f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 5}, {"middle", 9.1f}, {"treble", 6}, {"presence", 5.6f}, {"master", 5.9f}, {"sag", 1.2f}, {"feedback", 5.4f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+        {"Full gain", {{"gain", 9.2f}, {"jubilee", 0}, {"bass", 6.8f}, {"middle", 6.6f}, {"treble", 6}, {"presence", 5.6f}, {"master", 5}, {"sag", 0.8f}, {"feedback", 6.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
     };
     return p;
 }

@@ -2,6 +2,7 @@
 // one-channel file as L, R pairs)
 // hanwell_cli --probe [key=value ...]           (stepped sines: compression and THD per input level, as measured on the captures)
 // hanwell_cli --presets                         (the factory presets as JSON: [{"name", "knobs"}])
+// hanwell_cli --defaults                        (the engine's, and so the plug-in's, defaults as JSON)
 // a knob move during the render: key@seconds=value (applied at the start of the first block at or after that time, as a
 // host does between blocks); block=N renders in N-sample blocks (default 64), calling setParams before every block as the
 // plug-in's processBlock does
@@ -101,6 +102,12 @@ static void printPresets() {
 
 int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--presets")) { printPresets(); return 0; }
+    if (argc >= 2 && !std::strcmp(argv[1], "--defaults")) {   // the engine's defaults (the plug-in's), as JSON
+        const hw::Params d;
+        std::printf("{\"gain\": %g, \"clip\": %g, \"bass\": %g, \"middle\": %g, \"treble\": %g, \"presence\": %g, \"feedback\": %g, \"sag\": %g, \"master\": %g, \"bright\": %d, \"echo\": %g, \"time\": %g, \"reverb\": %g, \"trim\": %g, \"involts\": %g}\n",
+                    d.gain, d.jubilee, d.bass, d.middle, d.treble, d.presence, d.feedback, d.sag, d.master, d.bright ? 1 : 0, d.echo, d.echoMs, d.reverb, d.trimDb, d.inputVolts);
+        return 0;
+    }
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {
         const hw::Params p = parse(argc, argv, 2); const int sr = 48000;
         double g36 = 0;

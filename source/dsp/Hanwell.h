@@ -227,7 +227,7 @@ struct Hall {
 
 
 struct Params {
-    double gain = 4.5, bass = 5, middle = 8.1, treble = 6, presence = 5, feedback = 5, sag = 0.8, jubilee = 0, master = 5;
+    double gain = 4.5, bass = 5, middle = 8.1, treble = 6, presence = 4.7, feedback = 5.4, sag = 0.8, jubilee = 0, master = 5;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
@@ -762,7 +762,7 @@ private:
         }
         sagR = p.sag >= 0.05 ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0.0;   // the Sag pot on its law
         pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
-        fbAmt = std::pow(clampd(p.feedback / 10, 0, 1), FB_LAW);   // the 100k Feedback pot (a 20% law, x^2.3), a divider from node F
+        fbAmt = std::pow(clampd(p.feedback / 10, 0, 1), FB_LAW);   // the 100k Feedback pot (a 16% law, x^2.6), a divider from node F
         const double pr = clampd(p.presence / 10, 0, 1), rpres = presLaw(1 - pr);
         for (auto& c : ch) {
             // the drains' stray/Miller capacitance: a pole far above audio; modelled only where the oversampled rate reaches it
@@ -809,7 +809,7 @@ private:
         return nullptr;
     }
 
-    double kOut = 0.010175;   // -18 LUFS on a guitar DI at Gain 4, Master 5 (1.3: x2.64 for the power section's 10 dB less drive)
+    double kOut = 0.013773;   // the defaults play the puzzle lead DI at -21.3 LUFS, as 1.2.0's did (1.3: x2.64 for the power section's 10 dB less drive, then x1.35 for the rest of 1.3)
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {140.6013, 2.0000, 686.5056, 7.5798, 4.0000, 567.7448, 12.1356, 0.3000, 5010.5535, -9.1969, 5.0000, 800.0000, -11.2974, 0.7098, 3120.5197, 1.4142, 5553.0855, 2.5000};

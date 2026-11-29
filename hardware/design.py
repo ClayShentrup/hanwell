@@ -88,16 +88,17 @@ NV = 0.025865   # kT/q at 27 C
 LED_N, LED_IS, D_N, D_IS = 3.63, 93.1e-12, 1.80803, 7.02767e-9   # hardware/spice/diodes.lib
 up_nvt = 2 * LED_N * NV; up_v = up_nvt * math.log(1e-3 / LED_IS)   # one string at 1 mA: two red LEDs
 dn_nvt = LED_N * NV; dn_v = dn_nvt * math.log(1e-3 / LED_IS)          # one red LED
-D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.2, CLIP_LAW=0.7, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
+D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.15, CLIP_LAW=0.35, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
          N_STRINGS=NSTR, JUB_UP_V=up_v - up_nvt * math.log(NSTR), JUB_UP_NVT=up_nvt, JUB_DN_V=dn_v - dn_nvt * math.log(NSTR), JUB_DN_NVT=dn_nvt)
 D.update(CLIP_VLED=math.sqrt(D["JUB_UP_V"] * D["JUB_DN_V"]))
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and
-# Middle's work in their first quarter): Bass 100k on a log law of 5 / 10 / 20 % at the quarters (the stock 10% audio taper
-# at the middle, but its top quarter spread over a 5:1 rise instead of 3:1); Middle 2.5k on a 10:1 log law, R = 2.5k (10^x - 1)
+# Middle's work in their first quarter): Bass 100k on a log law of 3 / 10 / 18 % at the quarters (the stock 10% audio taper
+# at the middle; 1.3 took the first quarter down from 5% so it no longer does most of the work at high Gain and Master, and
+# spread the top quarter over a 5.6:1 rise); Middle 2.5k on a 10:1 log law, R = 2.5k (10^x - 1)
 # / 9; Treble 25k linear. The part values are the stock ones (the 2203's, impedance-scaled).
-D.update(BASS_Q1=0.05, BASS_Q2=0.1, BASS_Q3=0.2, MID_K=10.0)
+D.update(BASS_Q1=0.03, BASS_Q2=0.1, BASS_Q3=0.18, MID_K=10.0)
 # tone stack and Master, k = 10: follower -> buffer -> 78R -> 4.7n, 25k lin treble, 3.3k slope, 220n, 220n, 100k log bass,
 # 2.5k lin middle; 100k log Master; its wiper -> 220n -> the phase inverter's gate 1 (100k leak to the tail junction, +330p)
 K_S = 10.0
@@ -141,16 +142,16 @@ D.update(SPK_RE=6.4, SPK_LE=0.35e-3, SPK_FS=75.0, SPK_QMS=4.0, SPK_QES=0.6)
 D.update(R_ZOB=10.0, C_ZOB=470e-9)
 # negative feedback: speaker -> 62k -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k; Presence =
 # 100n + the 50k reverse-log pot + 68R to ground; a step network, 820R + 10n to ground, holds the loop's gain down far above
-# audio) -> 100k Feedback pot as a divider (a 20% law, 0.2 at the middle: x^2.3, so each quarter of its travel moves the sound about as much as the last) -> its wiper -> 1u -> the phase inverter's gate 2
+# audio) -> 100k Feedback pot as a divider (a 16% law, 0.16 at the middle: x^2.6, so each quarter of its travel moves the sound about as much as the last) -> its wiper -> 1u -> the phase inverter's gate 2
 # (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the speaker times the presence shape, the
 # pot sets how much of it returns.
 # The presence network is a 2203's / 1959's (a 4k7 shunt with 0.1u + 5k to ground) scaled to node F. What a presence control
 # can do is set by the feedback it shunts: a 2203 runs about 10 dB of it. 1.2 had about 2 dB at 1 kHz at full Feedback (1.5M)
 # and Presence moved the sound about 1 dB; 62k gives about 13 dB (loop gain 3.2 at 1 kHz with Presence at 0), and Presence
 # moves the spectrum's shape about 6 dB at Feedback 10 and 3 dB at Feedback 5. The presence pot is a reverse-log 50k
-# (Presence 10 its short end) with a 250:1 law, R = 50k (250^x - 1) / 249 at x = 1 - presence/10, so each quarter of its
+# (Presence 10 its short end) with a 400:1 law, R = 50k (400^x - 1) / 399 at x = 1 - presence/10, so each quarter of its
 # travel shunts the feedback about as much more as the last (a 10% audio taper did half of its work in the last quarter).
-D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=250.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, FB_LAW=2.3)
+D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=400.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, FB_LAW=2.6)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 

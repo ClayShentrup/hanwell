@@ -1,5 +1,6 @@
 # DC transfer of a tube stage (grid swing -> plate swing around the bias point) and the JFET stage that matches its shape
 import subprocess, numpy as np, os, tempfile, sys
+RS_LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "extern", "rootstock", "hardware", "spice", "j201_ps.lib")   # the smooth-cutoff J201X
 def run(net):
     d=tempfile.mkdtemp(); f=os.path.join(d,"c.cir"); o=os.path.join(d,"o.txt")
     open(f,"w").write(net.replace("OUTFILE",o)); subprocess.run(["ngspice","-b",f],capture_output=True)
@@ -36,10 +37,10 @@ wrdata OUTFILE v(p)
 .end"""
     x,y=run(net); return x,y-vp,vp,vk
 def jfet_curve(rd,rs,vdd,bypassed):
-    net=f""".include j201.lib
+    net=f""".include {RS_LIB}
 VD dd 0 {vdd}
 VG g 0 0
-J1 d g s J201
+XJ1 d g s J201X
 RD dd d {rd}
 RS s 0 {rs}
 .op
@@ -52,10 +53,10 @@ print v(s) v(d)
     out=subprocess.run(["ngspice","-b",f],capture_output=True,text=True).stdout
     vs=float([l for l in out.splitlines() if l.strip().startswith("v(s)")][0].split("=")[1]); vd=float([l for l in out.splitlines() if l.strip().startswith("v(d)")][0].split("=")[1])
     spart=f"VS s 0 {vs}" if bypassed else f"RS s 0 {rs}"
-    net=f""".include j201.lib
+    net=f""".include {RS_LIB}
 VD dd 0 {vdd}
 VG g 0 0
-J1 d g s J201
+XJ1 d g s J201X
 RD dd d {rd}
 {spart}
 .dc VG -3 1 0.004

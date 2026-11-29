@@ -1,15 +1,12 @@
-"""The J201 as ngspice's level-1 JFET (Shichman-Hodges) with the vendor parameters in j201.lib: Beta 1.304m, Vto -0.5961,
-Lambda 2.8m, gate diode Is 114.5f (N 1). Ohmic Rd/Rs of 1 ohm are ignored. Used to fit circuits quickly; every final
-circuit is re-checked in ngspice."""
-import numpy as np
+"""The J201 for the design scripts. Since 1.3 the channel is Rootstock's smooth-cutoff J201 (Parker-Skellern, ngspice NJF
+level 2, j201::kSmooth: extern/rootstock/hardware/spice/j201_ps.py, checked against ngspice in Rootstock's CI), which the
+engine (JFETKit.h J201::id) and the netlist (J201X in j201_ps.lib) use too: no kink at cutoff. The gate diode stays
+diffusion-only (Is 114.5f, N 1). Used to fit circuits quickly; every final circuit is re-checked in ngspice."""
+import numpy as np, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "extern", "rootstock", "hardware", "spice"))
+import j201_ps
 BETA, VTO, LAM, IS, VT = 1.304e-3, -0.5961, 2.8e-3, 114.5e-15, 0.025852
-def ids(vgs, vds):
-    """drain current for vds >= 0 (symmetric device: the caller swaps for vds < 0)"""
-    vgs = np.asarray(vgs, float); vds = np.asarray(vds, float); vov = vgs - VTO
-    sat = BETA * vov ** 2 * (1 + LAM * vds)
-    lin = BETA * vds * (2 * vov - vds) * (1 + LAM * vds)
-    i = np.where(vds < vov, lin, sat)
-    return np.where(vov > 0, i, 0.0)
+def ids(vgs, vds): return j201_ps.ids(vgs, vds)
 def igs(vgs): return IS * (np.exp(np.minimum(vgs / VT, 60.0)) - 1)
 def bisect(f, lo, hi, n=80):
     lo = np.asarray(lo, float) + 0 * f(lo); hi = np.asarray(hi, float) + 0 * f(hi)
