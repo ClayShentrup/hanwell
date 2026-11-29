@@ -464,8 +464,8 @@
     }
    }
   ],
-  "_max_band_db_note": "2026-11-28 (QA owner): PROVISIONAL. Hanwell 9770760 (netlist.py as fixed in 9d849bc, j201_ps.lib) against its 32x build: worst judged band -13 dB (5 kHz, DI phrase, base / crunch / lead alike) + 3 dB margin. The multitone runs failed in ngspice against the builder's uncommitted netlist edit in progress (J201X subcircuit models not found); re-derive from both signals once that is committed. Never loosen to pass.",
-  "max_band_db": -10.0
+  "_max_band_db_note": "2026-11-29 (Hanwell builder, 3c959e6 engine against its 32x build, the pre-rolled harness): worst judged band -23.4 dB (16 kHz, lead, multitone); base/crunch multitone -30.9 (10 kHz), DI phrase -37.9..-38.1; every band meets the suite's targets. Limit = worst + 3 dB, tightened from the provisional -10. What closed the gap: the PI gate-1 leak at cutoff and table range (3427f68), the junction charges on every high-impedance gate and the PI drains (8f80f97, 05d9474, 750097b), and the PI tables' convergence (3c959e6)",
+  "max_band_db": -20.0
  },
  "quarter_overlay": {
   "presence": {
