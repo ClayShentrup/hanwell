@@ -13,12 +13,12 @@ namespace hw {
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 4.5f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 4.7f}, {"master", 5}, {"sag", 0.8f}, {"feedback", 5.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 2.8f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.1f}, {"treble", 6}, {"presence", 4.7f}, {"master", 4.5f}, {"sag", 1.2f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
-        {"Edge of breakup", {{"gain", 4.3f}, {"jubilee", 0}, {"bass", 5}, {"middle", 8.6f}, {"treble", 6}, {"presence", 5.6f}, {"master", 4.8f}, {"sag", 1.6f}, {"feedback", 3.5f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 4.5f}, {"middle", 8.1f}, {"treble", 7}, {"presence", 5.6f}, {"master", 5}, {"sag", 1.2f}, {"feedback", 5.4f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
-        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 5}, {"middle", 9.1f}, {"treble", 6}, {"presence", 5.6f}, {"master", 5.9f}, {"sag", 1.2f}, {"feedback", 5.4f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
-        {"Full gain", {{"gain", 9.2f}, {"jubilee", 0}, {"bass", 6.8f}, {"middle", 6.6f}, {"treble", 6}, {"presence", 5.6f}, {"master", 5}, {"sag", 0.8f}, {"feedback", 6.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
+        {"Hanwell", {{"gain", 4.5f}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 6}, {"presence", 6.8f}, {"master", 5}, {"sag", 0.7f}, {"feedback", 4.8f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 2.8f}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 6}, {"presence", 6.8f}, {"master", 4.5f}, {"sag", 1.1f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 4.3f}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.7f}, {"treble", 6}, {"presence", 7.8f}, {"master", 4.8f}, {"sag", 1.4f}, {"feedback", 2.2f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Crunch", {{"gain", 5}, {"jubilee", 0}, {"bass", 7.5f}, {"middle", 8.3f}, {"treble", 7}, {"presence", 7.8f}, {"master", 5}, {"sag", 1.1f}, {"feedback", 4.8f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+        {"Singing lead", {{"gain", 5}, {"jubilee", 6}, {"bass", 7.7f}, {"middle", 9.2f}, {"treble", 6}, {"presence", 7.8f}, {"master", 5.9f}, {"sag", 1.1f}, {"feedback", 4.8f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+        {"Full gain", {{"gain", 9.2f}, {"jubilee", 0}, {"bass", 8.5f}, {"middle", 6.7f}, {"treble", 6}, {"presence", 7.8f}, {"master", 5}, {"sag", 0.7f}, {"feedback", 6.5f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
     };
     return p;
 }

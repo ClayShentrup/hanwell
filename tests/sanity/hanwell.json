@@ -28,13 +28,13 @@
  "base": {
   "gain": 5,
   "clip": 0,
-  "bass": 5,
-  "middle": 7,
+  "bass": 7.73,
+  "middle": 7.19,
   "treble": 6,
-  "presence": 5,
+  "presence": 7.5,
   "master": 4,
-  "sag": 3,
-  "feedback": 4
+  "sag": 2.38,
+  "feedback": 2.5
  },
  "gain_knobs": [
   "gain",
@@ -68,7 +68,7 @@
     {
      "gain": 4,
      "master": 8,
-     "feedback": 3
+     "feedback": 1.88
     }
    ],
    "max_level_drop_db": 6.5
@@ -238,13 +238,13 @@
  "default_knobs": {
   "gain": 4,
   "clip": 0,
-  "bass": 5,
-  "middle": 8.1,
+  "bass": 7.73,
+  "middle": 8.27,
   "treble": 6,
-  "presence": 5,
+  "presence": 7.5,
   "master": 5,
-  "sag": 0.8,
-  "feedback": 5,
+  "sag": 0.72,
+  "feedback": 4.17,
   "echo": 0,
   "reverb": 0
  },
@@ -315,9 +315,9 @@
    "knobs": {
     "gain": 4,
     "master": 5,
-    "middle": 6,
-    "sag": 2,
-    "feedback": 5
+    "middle": 5.94,
+    "sag": 1.8,
+    "feedback": 4.17
    }
   },
   {
@@ -467,7 +467,7 @@
  },
  "quarter_overlay": {
   "presence": {
-   "feedback": 7
+   "feedback": 7.5
   }
  },
  "quarter_overlay_notes": "2026-11-28 coordinator ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)",
@@ -481,5 +481,6 @@
   "master",
   "sag"
  ],
- "_level_knobs_note": "2026-11-29 (coordinator's ruling, as Rindu 2.2): Sag joins the level knobs: its brown-out (the steady level falling while you play hard) counts as a quarter's effect in the quarters check, on condition that the range check's supply rule still passes over the full travel on its level-matched effects. Hanwell 1.3's Sag law puts about 1.2 LU of brown-out in each quarter at Gain 4 / Master 8 / Feedback 3 (4.9 / 8.0 / 10.7 / 13.3 ohm at the quarters, about 4.7 dB at 10), subtle in the lower half and dramatic at the top, where the drooping rail meets the swing and the playing breaks up (Clay's original 'subtle at the bottom, dramatic at the top')"
+ "_level_knobs_note": "2026-11-29 (coordinator's ruling, as Rindu 2.2): Sag joins the level knobs: its brown-out (the steady level falling while you play hard) counts as a quarter's effect in the quarters check, on condition that the range check's supply rule still passes over the full travel on its level-matched effects. Hanwell 1.3's Sag law puts about 1.2 LU of brown-out in each quarter at Gain 4 / Master 8 / Feedback 3 (4.9 / 8.0 / 10.7 / 13.3 ohm at the quarters, about 4.7 dB at 10), subtle in the lower half and dramatic at the top, where the drooping rail meets the swing and the playing breaks up (Clay's original 'subtle at the bottom, dramatic at the top')",
+ "_knob_numbers_note": "2026-11-29: 1.3's tapers (Bass, Middle, Presence, Feedback) and Sag law renumber those knobs; every knob number in this spec (base, default_knobs, knee and range contexts, the overlay) is translated so it keeps its sound (the same physical setting as before), as the presets and defaults are"
 }
