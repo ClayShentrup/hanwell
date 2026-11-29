@@ -213,22 +213,19 @@ int main(int argc, char** argv) {
             }
         }
         check(cle < 1e-9, "Clip LED strings (closed form) against bisection, as volts", "%.2g V (limit %.0g)", cle, 1e-9);
-        double dse = 0;   // the Clip drive stage against a direct solve of its op-amp circuit (ideal op-amp, rail-limited)
-        for (double clip : {0.5, 5.0, 10.0}) {
-            Engine c; c.prepare(FS); c.setParams(P({{"jubilee", clip}}));
-            const double rf = hwc::CLIP_RF0 + hwc::R_CLIP * clip / 10, rg = hwc::CLIP_RG0 + hwc::R_CLIPG * c.gainA, cf = hwc::CLIP_CF, dt = 1 / (FS * c.OS);
-            double vc = 0, ip = 0;   // reference: the feedback capacitor's current, trapezoidal, from the op-amp's two regimes
-            for (int i = 0; i < 20000; ++i) {
-                const double y = 0.6 * std::sin(2 * kPi * 220 * i * dt) * (i < 10000 ? 1 : 0.05);
-                const double base = vc + dt / (2 * cf) * ip;   // vc_n = base + dt/2Cf i_n, i_n = fb/rg - vc_n/rf
-                double fb = y, v = (base + dt / (2 * cf) * fb / rg) / (1 + dt / (2 * cf * rf)), out = y + v;
-                if (std::abs(out) > hwc::BUF_SWING) { out = out > 0 ? hwc::BUF_SWING : -hwc::BUF_SWING; v = (base + dt / (2 * cf) * out / rg) / (1 + dt / (2 * cf) * (1 / rf + 1 / rg)); fb = out - v; }
-                vc = v; ip = fb / rg - vc / rf;
-                const double before = c.clipVc; c.clipStage(y); (void)before;
-                dse = std::max(dse, std::abs(c.clipVc - vc));
-            }
+        // the Clip law: the drive and hold are exact inverses below the LEDs' knee (the stage is unity there, so Clip changes the
+        // clipping, never the gain), the drive's gain stays inside the digital pots' range, and the LEDs' clipping level moves
+        // from above the loudest picking at Clip 0 down to the JFET stages' knee at Clip 10, at every Gain
+        double inv = 0, rng = 0, thr0 = 1e9, thr10 = 0;
+        for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.5, 2.5, 5.0, 7.5, 10.0}) {
+            const double gA = std::clamp(taperA(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA), H = Engine::clipHold(c, gA, G);
+            inv = std::max(inv, std::abs(20 * std::log10(G * H)) - (hwc::CLIP_MK0 + hwc::CLIP_MK1 * 30) * std::pow(c, hwc::CLIP_LAW));   // within the makeup
+            if (G < 1 || G > 1 + hwc::R_CLIP / hwc::CLIP_RG + 1e-9 || H > 1) rng = 1;
+            if (g >= 6) { if (clip == 0.5) thr0 = std::min(thr0, hwc::CLIP_VLED / G); if (clip == 10.0) thr10 = std::max(thr10, hwc::CLIP_VLED / G); }
         }
-        check(dse < 1e-9, "Clip drive stage (trapezoidal, both op-amp regimes) against a direct solve", "%.2g V (limit %.0g)", dse, 1e-9);
+        check(inv <= 1e-9 && rng == 0, "Clip drive and hold: inverse below the knee (makeup aside), inside the pots' range", "%.2g dB beyond the makeup", inv, 1e-9);
+        check(thr0 > 2 * hwc::CLIP_VKNEE, "Clip 0.5, Gain 6-10: the LEDs clip well above the JFET stages' knee", "%.3f V (min %.2f)", thr0, 2 * hwc::CLIP_VKNEE);
+        check(thr10 <= hwc::CLIP_VKNEE * 1.0001, "Clip 10, Gain 6-10: the LEDs clip at the JFET stages' knee", "%.3f V (max %.3f)", thr10, hwc::CLIP_VKNEE);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };

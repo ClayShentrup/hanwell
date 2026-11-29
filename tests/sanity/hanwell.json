@@ -60,23 +60,6 @@
   "reverb"
  ],
  "range_knobs": {
-  "clip": {
-   "measure": "saturation",
-   "contexts": [
-    {
-     "gain": 4
-    },
-    {
-     "gain": 6
-    },
-    {
-     "gain": 8
-    },
-    {
-     "gain": 10
-    }
-   ]
-  },
   "sag": {
    "measure": "supply",
    "contexts": [
@@ -378,5 +361,46 @@
    "each_way_db": 2,
    "from_mid": 5
   }
+ },
+ "clip_character": {
+  "knob": "clip",
+  "gain_knob": "gain",
+  "contexts": [
+   {
+    "name": "gain 3, master 4",
+    "knobs": {
+     "gain": 3,
+     "master": 4
+    }
+   },
+   {
+    "name": "gain 6, master 4",
+    "knobs": {
+     "gain": 6,
+     "master": 4
+    }
+   },
+   {
+    "name": "gain 9, master 4",
+    "knobs": {
+     "gain": 9,
+     "master": 4
+    }
+   },
+   {
+    "name": "gain 6, master 8",
+    "knobs": {
+     "gain": 6,
+     "master": 8
+    }
+   },
+   {
+    "name": "gain 9, master 8",
+    "knobs": {
+     "gain": 9,
+     "master": 8
+    }
+   }
+  ]
  }
 }

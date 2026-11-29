@@ -10,6 +10,11 @@ D = design.D
 H = os.path.dirname(os.path.abspath(__file__))
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 0.2 * (x - 0.5) + 3.2 * (x - 0.5) ** 2   # as TubeKit.h: a 10% log pot, no kink at the middle
 def clamp(x, lo, hi): return max(lo, min(hi, x))
+def clip_law(c, gA):
+    """as Hanwell.h clipGain: the drive's gain G and the hold's ratio H from the Clip and Gain knobs (the controller's law)"""
+    u = c ** D["CLIP_LAW"]; thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(D["CLIP_VKNEE"]))
+    G = clamp(D["CLIP_VLED"] / thr, 1.0, 1 + D["R_CLIP"] / D["CLIP_RG"]); travel = max(0.0, 20 * math.log10(D["CLIP_VPK"] * gA / D["CLIP_VKNEE"]))
+    return G, min(1.0, 10 ** (u * (D["CLIP_MK0"] + D["CLIP_MK1"] * travel) / 20) / G)
 
 def cir(k, source, analysis, probes, two_channels=True, loop=None):
     """k: knob dict (gain, bass, middle, treble, presence, feedback, sag, jubilee (the Clip knob), master, bright). source: an ngspice
@@ -19,9 +24,10 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
     t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(k.get("bass", 5) / 10 if D["BASS_LAW"] else taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(taperA(k.get("middle", 5) / 10) if D["MID_LAW"] else k.get("middle", 5) / 10, 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
-    fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 35% log law
-    pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * taperA(1 - pr) + D["R_PRESMIN"]   # 22k audio, reversed
-    jub = k.get("jubilee", 0); rclip = D["R_CLIP"] * clamp(jub / 10, 0, 1)   # the 50k linear dual-gang Clip pot
+    fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 20% law (x^2.3)
+    pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
+    jub = k.get("jubilee", 0); G, H = clip_law(clamp(jub / 10, 0, 1), gA)
+    rclip, rhold = D["CLIP_RG"] * (G - 1), D["CLIP_RG"] * (1 / H - 1)   # the drive and hold digital pots (100k)
     reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]
@@ -66,26 +72,26 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"RG1 pt w {D['R_GAIN'] * (1 - gA) + 1}"); a(f"RG2 w 0 {D['R_GAIN'] * gA + 1}")
     a(f"CBR pt brs {D['C_BRIGHT']}"); a(f"RBRS brs w {D['R_BRSW_ON'] if k.get('bright') else D['R_BRSW_OFF']}")   # Bright: the cap and its switch
     a(f"CGA w 0 {D['C_GADD']}")
-    a(f"J2 d2 w s2 J201"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
-    # node J, the Clip strings, node Y
-    buffer("BU2", "d2", "b2"); a(f"RJSRC b2 b2s {D['R_JSRC']}")
-    a(f"C2 b2s a2 {D['C_COLD']}"); a(f"RJ a2 j {D['R_J']}"); a(f"CJJ j 0 {D['C_J']}")
-    a(f"RINT j y {D['R_INT']}"); a(f"CINT j y {D['C_INT']}"); a(f"RY y 0 {D['R_Y']}"); a(f"CYA y 0 {D['C_YADD']}")
-    if jub >= 0.05:   # Clip: the pot's switch opens; drive stage (rail-limited op-amp), Rs, the LED strings, buffer, level hold, buffer, Rout
-        a(f"EOA oar 0 y fb 1e5"); a(f"BOA vd 0 V=max(min(V(oar), {sw}), {-sw})")
-        rgc = D["CLIP_RG0"] + D["R_CLIPG"] * gA   # the Gain pot's 10k gangs (drive and level hold)
-        a(f"RCF vd fb {D['CLIP_RF0'] + rclip}"); a(f"CCF vd fb {D['CLIP_CF']}"); a(f"RCG fb 0 {rgc}")
+    if jub >= 0.05:   # Clip: the pot's switch opens; buffer, drive (rail-limited op-amp), Rs, the LED strings, buffer, level hold, buffer, Rout
+        a(f"CPAD w 0 {D['C_CLIPPAD']}"); buffer("BU5", "w", "wb")
+        a(f"EOA oar 0 wb fb 1e5"); a(f"BOA vd 0 V=max(min(V(oar), {sw}), {-sw})")
+        a(f"RCF vd fb {rclip + 1e-3}"); a(f"RCG fb 0 {D['CLIP_RG']}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} u2_{n} D1N4007"); a(f"DU3_{n} u2_{n} 0 D1N4007")
             a(f"DD1_{n} dn1_{n} kk LEDRED"); a(f"DD2_{n} 0 dn1_{n} D1N4007")
         a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V=max(min(V(kk), {sw}), {-sw})")
-        a(f"RCF2 kb lc {D['CLIP_RF0'] + rclip}"); a(f"CCF2 kb lc {D['CLIP_CF']}"); a(f"RCG2 lc 0 {rgc}")
-        a(f"BBU4 lb 0 V=max(min(V(lc), {sw}), {-sw})"); a(f"RCO lb yg {D['CLIP_ROUT']}"); a(f"CYG yg 0 {D['C_YADD']}")
-        gate = "yg"
-    else: gate = "y"
+        a(f"RCF2 kb lc {rhold + 1e-3}"); a(f"RCG2 lc 0 {D['CLIP_RG']}")
+        a(f"BBU4 lb 0 V=max(min(V(lc), {sw}), {-sw})"); a(f"RCO lb wg {D['CLIP_ROUT']}")
+        cg = "wg"
+    else: cg = "w"
+    a(f"J2 d2 {cg} s2 J201"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
+    # node J, the Clip strings, node Y
+    buffer("BU2", "d2", "b2"); a(f"RJSRC b2 b2s {D['R_JSRC']}")
+    a(f"C2 b2s a2 {D['C_COLD']}"); a(f"RJ a2 j {D['R_J']}"); a(f"CJJ j 0 {D['C_J']}")
+    a(f"RINT j y {D['R_INT']}"); a(f"CINT j y {D['C_INT']}"); a(f"RY y 0 {D['R_Y']}"); a(f"CYA y 0 {D['C_YADD']}")
     # V2a, source follower
-    a(f"J3 d3 {gate} s3 J201"); a(f"RD3 vpre d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
+    a(f"J3 d3 y s3 J201"); a(f"RD3 vpre d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
     a(f"J4 vpre d3 s4 J201"); a(f"RS4 s4 0 {D['SF_RS']}")
     # tone stack, Master
     buffer("BU3", "s4", "b3"); a(f"RSSRC b3 s4b {D['R_SSRC']}")

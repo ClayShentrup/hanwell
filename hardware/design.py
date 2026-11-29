@@ -56,20 +56,26 @@ D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
 # node Y (23.7k to ground, 120p); V2a's gate +120p.
 K_J = 4.7; NSTR = 5
 D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e3, C_INT=2.2e-9, R_Y=23.7e3, C_YADD=120e-12)
-# Clip (the asymmetric LED clipper), between node Y and V2a's gate. A switch on the Clip pot (closed at 0) joins Y to the
-# gate directly; turned up, the switch opens and the clipper drives the gate instead. It clips the same at every Gain:
-#   drive: an OPA2134 non-inverting stage on Y, gain 1 + Rf / Rg. Rf = CLIP_RF0 + the Clip pot's gang A (50k linear); Rg =
-#     CLIP_RG0 + a second gang on the Gain pot (10k, the Gain pot's own audio law). Node Y follows the Gain pot's law for
-#     a picked note (the preamp is near linear there), so the drive falls as Gain rises and the LEDs see the same overdrive
-#     at every Gain: at Clip 10 about 2.5 x their knee on a medium pick. CLIP_CF across Rf keeps the added drive in the mids;
+# Clip, a character knob: Gain sets how much distortion there is, Clip sets what kind. It sits between the Gain pot's wiper and
+# the cold clipper's gate, where the signal already carries the Gain setting, so it works the same at every Gain. A switch on
+# the Clip pot (closed at 0) joins the wiper to the gate directly; turned up, the switch opens and the wiper drives:
+#   drive: a buffer, then an OPA2134 non-inverting stage, gain G = 1 + Rf / CLIP_RG, Rf the Clip pot's gang A (100k, an
+#     exponential law of ratio CLIP_K: Rf = 100k (K^c - 1) / (K - 1), c = Clip / 10), so G rises evenly in dB from 1 to
+#     about 31 (30 dB) across the travel;
 #   the LEDs: CLIP_RS into five strings in parallel to ground (each a red LED + 2 x 1N4007 one way, a red LED + 1N4007 the
 #     other), so the clipping is asymmetric; a unity buffer reads their node;
-#   level hold: the drive's feedback network upside down (Clip gang B with CLIP_CF, over a third Gain gang) divides the
-#     buffer by exactly the drive's gain at every frequency, so below the LEDs' knee Clip adds nothing (no gain, no tone);
-#     a buffer then drives the gate through CLIP_ROUT, about node Y's own source resistance (100k || 23.7k), so V2a's gate
-#     conducts (and blocks) as it does with Clip at 0. Until 1.3 Clip was a 2-23 x boost into V2a with a fixed halving
-#     after it: at Gain 4 Clip 10 became a full crunch, at Gain 10 it barely mattered.
-D.update(CLIP_RF0=10e3, R_CLIP=50e3, CLIP_RG0=22.0, R_CLIPG=10e3, CLIP_CF=2.2e-9, CLIP_RS=4.7e3, CLIP_ROUT=20e3,
+#   level hold: the drive's feedback network upside down (gang B over CLIP_RG, a divider of exactly 1 / G), then a buffer
+#     and CLIP_ROUT into the cold clipper's gate. Below the LEDs' knee the stage is unity at every Clip setting.
+#   So the LEDs clip the signal at about 2.3 V / G, referred to the gate: at Clip 0+ far above anything the gate sees (the
+#     JFET stages do all the squashing), at Clip 10 near 0.07 V, under the level where the cold clipper and V2a start to
+#     squash (about 0.1 V at the gate). Turning Clip up moves the same clipping from the JFET stages' soft squash to the
+#     LEDs' hard, asymmetric edge, while the hold brings the drive into the JFET stages down by the same amount: the amount of
+#     distortion stays where Gain put it, the kind of distortion changes.
+#   At the switch the Gain network keeps the same load: a capacitor the size of the gate's (C_CLIPPAD) is switched onto the
+#     wiper in the gate's place.
+# Until 1.3 Clip sat at node Y (after the cold clipper) as a drive stage with a fixed makeup: a boost into V2a, full crunch at
+# Gain 4 and barely anything at Gain 10.
+D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_VLED=2.3, CLIP_VPK=2.6, CLIP_VKNEE=0.12, CLIP_LAW=0.7, CLIP_MK0=1.2, CLIP_MK1=0.10, CLIP_RS=4.7e3, CLIP_ROUT=4.7e3, C_CLIPPAD=10e-12,
          N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
@@ -108,21 +114,24 @@ b_pw = PW["b"]
 D.update(GV=0.485 * b_pw * 0.7, RO=72.0, AMP_BW=80e3, AMP_DROP=2.5, R_SAT=0.1)
 # speaker: 8 ohm, Re 6.4, Le 0.35 mH, fs 75 Hz, Qms 4, Qes 0.6
 D.update(SPK_RE=6.4, SPK_LE=0.35e-3, SPK_FS=75.0, SPK_QMS=4.0, SPK_QES=0.6)
-# the Zobel network on each amp's output (10R + 100n, in the parts list since v1.1 but left out of the simulation until
-# 1.3): far above audio it holds the load near 10R where the speaker's inductance would let the feedback loop's gain rise.
-# Without it the simulation rang rail to rail at 128 kHz with Feedback 9 or more and Presence low.
-D.update(R_ZOB=10.0, C_ZOB=100e-9)
-# negative feedback: speaker -> 270k -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k; Presence =
-# 68n + the 22k audio pot (reversed: Presence 10 is its short end) + 68R to ground; a step network, 820R + 10n to ground,
-# holds the loop's gain down far above audio) -> 100k audio-taper Feedback pot as a divider -> its wiper -> 1u -> the phase
-# inverter's gate 2 (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the speaker times the
-# presence shape, the pot sets how much of it returns.
-# The presence network is a 2203's / 1959's (a 4k7 shunt with 0.1u + 5k to ground, corner 340 Hz) scaled to node F (68n,
-# 344 Hz). What a presence control can do is set by the feedback it shunts: a 2203 runs about 10 dB of it. Until 1.3 the
-# 1.5M here gave about 2 dB at 1 kHz at full Feedback, and Presence moved the shape about 1 dB; 270k gives about 7 dB (loop
-# gain 2.3 at 1 kHz with Presence at 0), and the step network keeps 36 deg of phase margin where the loop crosses unity
-# again near 60 kHz. At Feedback 5 the loop gain is 20 dB lower, so the default stays close to 1.2's (see hardware/README.md).
-D.update(R_NFB=86.6e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=68e-9, R_PRESPOT=22e3, R_PRESMIN=68.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, PRES_LAW=0, PRES_K=10.0, PRES_PAR=1e12, FB_LAW=1.5, BASS_LAW=0, MID_LAW=0)
+# the Zobel network on each amp's output, 10R + 470n: far above audio it holds the load near 10R where the speaker's
+# inductance would let the feedback loop's gain keep rising. It was in the parts list (10R + 100n) since v1.1 but left out of
+# the simulation until 1.3; without it the simulation rang rail to rail at 128 kHz with Feedback 9 or more and Presence low.
+# 100n left the loop crossing unity again near 60-70 kHz with 26-36 deg of margin; 470n brings the crossing down to about
+# 30 kHz with 72 deg (ngspice, Feedback 10, Presence 0), which also leaves the plug-in's one-sample loop delay a safe margin.
+D.update(R_ZOB=10.0, C_ZOB=470e-9)
+# negative feedback: speaker -> 62k -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k; Presence =
+# 100n + the 50k reverse-log pot + 68R to ground; a step network, 820R + 10n to ground, holds the loop's gain down far above
+# audio) -> 100k Feedback pot as a divider (a 20% law, 0.2 at the middle: x^2.3, so each quarter of its travel moves the sound about as much as the last) -> its wiper -> 1u -> the phase inverter's gate 2
+# (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the speaker times the presence shape, the
+# pot sets how much of it returns.
+# The presence network is a 2203's / 1959's (a 4k7 shunt with 0.1u + 5k to ground) scaled to node F. What a presence control
+# can do is set by the feedback it shunts: a 2203 runs about 10 dB of it. 1.2 had about 2 dB at 1 kHz at full Feedback (1.5M)
+# and Presence moved the sound about 1 dB; 62k gives about 13 dB (loop gain 3.2 at 1 kHz with Presence at 0), and Presence
+# moves the spectrum's shape about 6 dB at Feedback 10 and 3 dB at Feedback 5. The presence pot is a reverse-log 50k
+# (Presence 10 its short end) with a 250:1 law, R = 50k (250^x - 1) / 249 at x = 1 - presence/10, so each quarter of its
+# travel shunts the feedback about as much more as the last (a 10% audio taper did half of its work in the last quarter).
+D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=250.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, FB_LAW=2.3, BASS_LAW=0, MID_LAW=0)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 
