@@ -61,7 +61,7 @@ struct Move { double t; std::string k; double v; };
 static bool setKey(hw::Params& p, const std::string& k, double v) {
     std::map<std::string, double*> m = {{"gain", &p.gain}, {"bass", &p.bass}, {"middle", &p.middle}, {"treble", &p.treble},
         {"presence", &p.presence}, {"feedback", &p.feedback}, {"sag", &p.sag}, {"jubilee", &p.jubilee}, {"clip", &p.jubilee}, {"master", &p.master},
-        {"involts", &p.inputVolts}, {"trim", &p.trimDb}, {"reverb", &p.reverb}, {"echo", &p.echo}, {"time", &p.echoMs}};
+        {"involts", &p.inputVolts}, {"trim", &p.trimDb}, {"output", &p.trimDb}, {"reverb", &p.reverb}, {"echo", &p.echo}, {"time", &p.echoMs}};
     if (k == "bright") p.bright = v > 0.5;
     else if (k == "cab") p.cabOn = v > 0.5; else if (m.count(k)) *m[k] = v; else return false;
     return true;
