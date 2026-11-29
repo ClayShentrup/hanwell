@@ -170,6 +170,15 @@ inline double drainCurrent(double vg, double vs, double vdd, double rd) {
     return bisect([&](double i) { return i - J201::id(vg - vs, std::max(vdd - rd * i - vs, 0.0)); }, 0.0, std::max(vdd - vs, 0.0) / rd + 1e-12, 60);
 }
 
+// the drain node of a J201 with drain load rd to vdd, its source at vs and gate at vg, with its gate-drain junction (the
+// netlist's J201 carries it: it conducts when the drain is pulled below the gate, as a phase inverter hammered from a hot
+// Master does, and holds the drain there): f(d) = (vdd - d)/rd + igd(vg - d) - id(vg - vs, d - vs) falls with d. Returns the
+// drain voltage; ich the channel's current (drain to source), igd the junction's (gate into drain)
+inline double drainNode(double vg, double vs, double vdd, double rd, double& ich, double& igd) {
+    const double d = bisect([&](double x) { return (vdd - x) / rd + J201::ig(vg - x) - J201::id(vg - vs, std::max(x - vs, 0.0)); }, std::min(vs, vg) - 1.0, vdd, 64);
+    igd = J201::ig(vg - d); ich = (vdd - d) / rd + igd; return d;
+}
+
 // common-source stage with an unbypassed source resistor; tabulated over the gate voltage (and, if asked, the rail),
 // gate current included in the source node
 struct CSStage {
@@ -404,15 +413,29 @@ struct Tab3 {
 // feedback gate's own swing c, and the rail; outputs are the drains' swings around their bias at that rail.
 struct DiffPair {
     double rda = 82e3, rdb = 82e3, rb = 1000, rt = 4.7e3;
+    // the gates' leaks to the junction J (gate 1: rl1, gate 2: rl2; 0 = none). Their currents join J's node, and gate 1's is
+    // part of its current in tg, less the part the drive's network already carries as a linear element (R_PILEAK / (1 - kj),
+    // the leak as the junction's small-signal follow bootstraps it): what is left is nil for small signals and becomes the
+    // real leak once the pair is driven into cutoff, where the junction stops following (a hot Master: the coupling cap's
+    // charge, and so the pair's bias shift, are then the netlist's)
+    double rl1 = 0, rl2 = 0;
     Tab3 ta, tb, tg; Tab1 qa, qb, qj; double rail0 = 33, uOn = 0;   // uOn: below this gate-1 swing its junction current is nil
     // gates at absolute voltages g1, g2: drain voltages and gate 1's junction current
     void solve(double g1, double g2, double v, double& oa, double& ob, double& ig1) const {
-        double ia = 0, ib = 0;
+        double jj; solveJ(g1, g2, v, oa, ob, ig1, jj);
+    }
+    // the same, with the junction's voltage jj; ig1 here is gate 1's junction currents (source and drain) and its whole leak
+    void solveJ(double g1, double g2, double v, double& oa, double& ob, double& ig1, double& jj) const {
+        // each drain with its gate-drain junction (drainNode): a gate driven above its drain feeds that drain directly
+        double ia = 0, ib = 0, ja = 0, jb = 0, I = 0;
+        const double c1 = rl1 > 0 ? 1 / rl1 : 0.0, c2 = rl2 > 0 ? 1 / rl2 : 0.0, den = 1 + rt * (c1 + c2);
+        auto jOf = [&](double cur) { return rt * (cur + g1 * c1 + g2 * c2) / den; };
         const double vs = bisect([&](double s) {
-            ia = drainCurrent(g1, s, v, rda); ib = drainCurrent(g2, s, v, rdb);
-            return (ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s)) * (rt + rb) - s; }, 0.0, v, 56);
-        ia = drainCurrent(g1, vs, v, rda); ib = drainCurrent(g2, vs, v, rdb);
-        oa = v - ia * rda; ob = v - ib * rdb; ig1 = J201::ig(g1 - vs);
+            drainNode(g1, s, v, rda, ia, ja); drainNode(g2, s, v, rdb, ib, jb);
+            I = ia + ib + J201::ig(g1 - s) + J201::ig(g2 - s); return jOf(I) + rb * I - s; }, -v, v, 60);
+        oa = drainNode(g1, vs, v, rda, ia, ja); ob = drainNode(g2, vs, v, rdb, ib, jb);
+        I = ia + ib + J201::ig(g1 - vs) + J201::ig(g2 - vs); jj = jOf(I);
+        ig1 = J201::ig(g1 - vs) + ja + (g1 - jj) * c1;
     }
     // small-signal at the nominal rail: how far the junction follows gate 1 (kj), drain A's gain from gate 1 (av),
     // the source node's follow (as), and the bias voltages that set gate 1's junction capacitances
@@ -422,8 +445,8 @@ struct DiffPair {
         auto vsOf = [&](double g1) { double ia, ib; return bisect([&](double s) { ia = drainCurrent(g1, s, v, rda); ib = drainCurrent(j0, s, v, rdb);
             return (ia + ib + J201::ig(g1 - s) + J201::ig(j0 - s)) * (rt + rb) - s; }, 0.0, v, 70); };
         const double d = 1e-3, s0 = vsOf(j0), s1 = vsOf(j0 + d);
-        solve(j0, j0, v, a0, b0, g); solve(j0 + d, j0, v, a1, b1, g);
-        kj = (s1 - s0) / d * rt / (rt + rb); as = (s1 - s0) / d; av = std::abs(a1 - a0) / d;
+        double jA, jB; solveJ(j0, j0, v, a0, b0, g, jA); solveJ(j0 + d, j0, v, a1, b1, g, jB);
+        kj = (jB - jA) / d; as = (s1 - s0) / d; av = std::abs(a1 - a0) / d;
         vgs0 = j0 - s0; vgd0 = j0 - a0;
     }
     double junction0(double v) const {   // the junction at rest, with both gates at it
@@ -443,7 +466,8 @@ struct DiffPair {
             if (jc == 0) { qa.y[(size_t)k] = (float)a0; qb.y[(size_t)k] = (float)b0; qj.y[(size_t)k] = (float)j0; }
             for (int i = 0; i < NU; ++i) {
                 const double u = -14 + 28.0 * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
-                double a, b, g; solve(j0 + c + u, j0 + c, v, a, b, g);
+                double a, b, g, jj; solveJ(j0 + c + u, j0 + c, v, a, b, g, jj);
+                if (rl1 > 0) g -= (c + u) * (1 - kj) / rl1;   // the linear part of gate 1's leak is the drive network's (see rl1)
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
             }
         });

@@ -9,3 +9,4 @@ docs/screenshot_*.png
 hardware/verify/nodes
 hardware/verify/plugin_probe
 !tests/golden/reference/*.f32
+hardware/verify/node_probe

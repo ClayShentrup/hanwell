@@ -248,7 +248,7 @@ struct Stages {
         cold.buildClampR(COLD_RLO, COLD_RHI, 49, BUF_SWING);   // the gate network is fed by a buffer: |v| <= 13.5 V
         v2a.rd = V2A_RD; v2a.rs = V2A_RS; v2a.vdd = PRE_VDD; v2a.build(-3, 3, 1201);
         sf.rs = SF_RS; sf.vdd = PRE_VDD; sf.build(v2a.vdq);
-        pi.rda = PI_RDA; pi.rdb = PI_RDB; pi.rb = PI_RB; pi.rt = PI_RT; pi.build(12, 38, 9, PI_VDD);
+        pi.rda = PI_RDA; pi.rdb = PI_RDB; pi.rb = PI_RB; pi.rt = PI_RT; pi.rl1 = R_PILEAK; pi.rl2 = R_FB2LEAK; pi.build(12, 38, 9, PI_VDD);
         const double emu0 = (PI_VDD - 0.5) * EMU_DIV;   // nominal power-stage rail
         pw.rd = PW_RD; pw.rs = PW_RS; pw.vdd = emu0; pw.build(PW_BIAS - 4.5, PW_BIAS + 4.5, 901, 12, 38, 14);
         cinCold = cold.inputCap(0); cinV2a = v2a.inputCap(0); cinPw = pw.inputCap(PW_BIAS);
@@ -455,6 +455,12 @@ private:
     double kRes = 0, kJ = 0, kEmu = 0, kDrop = 0;   // the supply's integration steps at the oversampled rate
     double clipG = 1, clipGi = 1, clipR = 0;   // the Clip drive stage's gain G = Rf / Rg, the level hold's 1 / G, the hold's output resistor
 
+#ifdef HW_TAPS   // node probes for the netlist comparisons (hardware/verify): a debug build only
+    double tap[8] = {};
+#define HW_TAP(i, v) (tap[i] = (v))
+#else
+#define HW_TAP(i, v) (void)0
+#endif
     // the preamp, at the oversampled rate: guitar volts in, the master's output out
     inline double pre(double vin) {
         using namespace hwc;
@@ -462,7 +468,7 @@ private:
         // input pad 820k / 120k into V1's gate
         double p1; { HW_PROF(V1); const double ih = v1gc * v1gq + v1iq;
           p1 = buf(v1.tick(v1k * vin * (RIN2 / (RIN1 + RIN2)) + v1kq * ih, v1r) * kb1);   // V1 (its gate node's capacitance), then its buffer (10M bias load)
-          v1iq = v1gc * v1.vg - ih; v1gq = v1.vg; }
+          v1iq = v1gc * v1.vg - ih; v1gq = v1.vg; HW_TAP(0, p1); }
         // gain network into the cold clipper's gate: the gate's junction current drawn at the wiper (a network port); with Clip
         // up the wiper drives the Clip stage, which drives the gate
         double a2;
@@ -474,7 +480,7 @@ private:
             g2 = volN.commit(p1, &I); strI = strQ = 0;   // the strings out of circuit hold no charge
         } else g2 = clipStage(volN.commit(p1, nullptr));
         const double vd2 = S.cold.drain(g2, PRE_VDD);
-        a2 = buf((vd2 - S.cold.vdq) * kb2); }   // the cold clipper's buffer
+        a2 = buf((vd2 - S.cold.vdq) * kb2); HW_TAP(1, a2); }   // the cold clipper's buffer
         // the interstage network to node Y, V2a's gate (its junction current drawn: a port)
         double vd4;
         { HW_PROF(JY);
@@ -485,9 +491,10 @@ private:
         // with the loop in, into the send buffer
         HW_PROF(STACK);
         const double sf = buf(S.sf.tick(vd4));   // the follower, then its buffer
+        HW_TAP(2, sf);
         double Ip = 0;
         if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = S.pi.gate(v0, r, ch[0].vfb, Vj, ch[0].drop1, stackBound); Ip = (v0 - g) / r; }
-        return stack.commit(sf, &Ip);
+        const double g1 = stack.commit(sf, &Ip); HW_TAP(3, g1); return g1;
     }
     // a return into a phase inverter's gate 1 (22k, 220n, the gate's leak), its junction current drawn at the gate (a port)
     inline double gate1(Channel& c, double v) {
@@ -567,7 +574,9 @@ private:
         { HW_PROF(PI); if (c.lpA) oa = c.piLA.process(oa); if (c.lpB) ob = c.piLB.process(ob); }
         HW_PROF(PW);
         const double ga = c.ga.tick(oa, pw, Vemu), gb = c.gb.tick(ob, pw, Vemu);
+        if (&c == &ch[0]) { HW_TAP(4, oa); HW_TAP(5, ga); }
         vda = L.vda + L.sda * (ga - L.ga); vdb = L.vdb + L.sdb * (gb - L.gb); c.gaPrev = ga; c.gbPrev = gb;
+        if (&c == &ch[0]) HW_TAP(6, vda);
         constexpr double gA = 1 / PI_RDA, gB = 1 / PI_RDB, gW = 1 / PW_RD;
         c.ipi = (Vj - (qa + L.oa + L.sa * dv)) * gA + (Vj - (qb + L.ob + L.sb * dv)) * gB;
         c.ipw = (2 * Vemu - vda - vdb) * gW;
