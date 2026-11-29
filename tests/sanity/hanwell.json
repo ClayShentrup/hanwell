@@ -489,6 +489,17 @@
     "note": "solved per gain from the calibrated metric (gain 1 -0.3, 2.5 -1.2/-0.9, 4 -2.4/-3.1, 5 -3.0/-3.3, 6 -4.0, 7.5 -5.7/-5.7, puzzle/synthetic); 9-10 continue the 1-7.5 trend (about -0.75 dB per unit), where the metric and the ear both lose resolution in saturation; on CLIP_MK (hardware/design.py)"
    },
    "makeup": "the Clip controller's third gang, post-distortion at the follower's divider (CLIP_POST, same law), fitted so the mean Clip 10 - Clip 0 loudness over the four real DIs is within 0.3 LU at every gain"
+  },
+  "loudness_dis": {
+   "dis": [
+    "tests/reference/signals/the-puzzle-remains-lead.flac",
+    "tests/reference/signals/red-rocks-riff.flac",
+    "tests/reference/signals/shape-of-the-almost-rhythm.flac",
+    "tests/reference/signals/shape-of-the-almost-chorus-lead.flac"
+   ],
+   "seconds": 20,
+   "mean_tol_lu": 0.3,
+   "each_tol_lu": 1.0
   }
  },
  "tone_min_db": {
@@ -1040,7 +1051,37 @@
      0.0
     ]
    ],
-   "reference": "the stock 2203 bright network (500 pF across a 1M volume pot, Mojotone's 2203/2204 figure; 5 nF across Hanwell's 100k Gain pot, no series R) in Hanwell's own netlist and engine (a build with C_BRIGHT 5 nF, R_BRSW_ON 1 ohm): its loudness step Bright on vs off, BS.1770, the puzzle-lead cut, Master 4, other knobs at the defaults. Hanwell's Bright (3.3 nF + the lit vactrol's 1k) steps +8.2 / 5.8 / 3.8 / 2.9 / 2.1 / 1.0 / 0.6 / 0.5 / 0.4 / 0.3 / 0.0 LU at the same gains"
+   "reference": "the stock 2203 bright network (500 pF across a 1M volume pot, Mojotone's 2203/2204 figure; 5 nF across Hanwell's 100k Gain pot, no series R) in Hanwell's own netlist and engine (a build with C_BRIGHT 5 nF, R_BRSW_ON 1 ohm): its loudness step Bright on vs off, BS.1770, the puzzle-lead cut, Master 4, other knobs at the defaults. Hanwell's Bright (3.3 nF + the lit vactrol's 1k) steps +8.2 / 5.8 / 3.8 / 2.9 / 2.1 / 1.0 / 0.6 / 0.5 / 0.4 / 0.3 / 0.0 LU at the same gains",
+   "points_min": [
+    [
+     4,
+     [
+      8.6,
+      9.6
+     ]
+    ],
+    [
+     5,
+     [
+      6.6,
+      7.4
+     ]
+    ],
+    [
+     8,
+     [
+      4.2,
+      4.8
+     ]
+    ]
+   ],
+   "freqs_min": [
+    3000,
+    8000
+   ],
+   "tol_min": 1.5,
+   "level_dbfs_min": -70,
+   "points_min_reference": "the stock 2203 bright network (5 nF across Hanwell's Gain pot, the same build as points) at small signal (-70 dBFS sines, cab off): its treble lift Bright on - off at 3 / 8 kHz at Gain 4 / 5 / 8; Hanwell's Bright (a) on 238d343 lifts 7.7/9.2, 5.9/7.0, 3.6/4.4 dB (the floor keeps a weaker Bright from passing unnoticed)"
   }
  },
  "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)"
