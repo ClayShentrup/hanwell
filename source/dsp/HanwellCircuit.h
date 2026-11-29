@@ -65,6 +65,10 @@ constexpr double JUB_DN_NVT = 0.14058;
 constexpr double V2A_RD = 100000.0;
 constexpr double V2A_RS = 2200.0;
 constexpr double SF_RS = 56000.0;
+constexpr double BASS_Q1 = 0.05;
+constexpr double BASS_Q2 = 0.1;
+constexpr double BASS_Q3 = 0.2;
+constexpr double MID_K = 10.0;
 constexpr double K_STACK = 10.0;
 constexpr double R_SSRC = 78.0;
 constexpr double C_TT = 4.7e-09;
@@ -121,6 +125,4 @@ constexpr double C_STEP = 1e-08;
 constexpr double C_FB2 = 1e-06;
 constexpr double R_FB2LEAK = 1000000.0;
 constexpr double FB_LAW = 2.3;
-constexpr double BASS_LAW = 0;
-constexpr double MID_LAW = 0;
 }

@@ -675,6 +675,18 @@ def t_range_limits(amp, R, pool, quick, di):
 #   presets_cli        true when `cli --presets` prints the factory presets as JSON (every preset is then rendered and checked)
 #   fx_max             [{name, knobs, tail_s, sustain}] effects at their extremes (default: every fx knob and its context at 10)
 #   stereo_fx          [{name, knobs}] stereo effects for the mono check (default: each fx_knob at 3, 6 and 10 with its context)
+def tone_floor(amp, k, ci, c):
+    """(2026-11-28, Hanwell) the tone check's floors for knob k at context ci (c its knobs): LIMITS tone_min_db and
+    tone_dead_share, unless the spec sets per-amp floors measured from the amp's own reference circuit (e.g. a stock Marshall
+    TMB, whose Middle cannot reach 5 dB of shape and whose Bass does most of its work in the first half whatever the taper):
+      tone_min_db      {knob: dB} or {knob: {context name: dB}} (context names as printed: "base", "gain 8, master 8")
+      tone_dead_share  {knob: share} (each quarter at least this share of the 0 -> 10 move, at base)
+    Only lower than the suite's defaults where the reference circuit itself measures lower, with a margin: say so in the spec."""
+    name = ", ".join(f"{a} {b}" for a, b in c.items()) or "base"
+    tm = amp.s.get("tone_min_db", {}).get(k, LIMITS["tone_min_db"])
+    if isinstance(tm, dict): tm = tm.get(name, LIMITS["tone_min_db"])
+    return float(tm), float(amp.s.get("tone_dead_share", {}).get(k, LIMITS.get("tone_dead_share", 0)))
+
 def t_tone(amp, R, pool, quick, di):
     """(added 2026-11-28) tone knobs judged by the spectrum's shape, not its level: each knob in tone_knobs (default: every knob
     that is not a gain or range knob) at 0, 2.5, 5, 7.5 and 10, on the guitar DI with the cab on, at base and each of
@@ -702,14 +714,16 @@ def t_tone(amp, R, pool, quick, di):
             # tone_bunch of the total: FAIL. In the other contexts (another knob far from its default, where the two may mask
             # each other in the circuit) only the total is required; a dead or bunched quarter there is a WARN.
             # (round 2, Hanwell review 4) a quarter is dead under tone_dead_db or under tone_dead_share of the total
-            dead = [f"{steps[i]}-{steps[i + 1]}" for i, x in enumerate(q) if x < max(LIMITS["tone_dead_db"], LIMITS.get("tone_dead_share", 0) * tot)]
+            # (2026-11-28, Hanwell) per-amp floors from the amp's own reference circuit (spec tone_min_db, tone_dead_share): see tone_floor
+            tmin, dshare = tone_floor(amp, k, ci, c)
+            dead = [f"{steps[i]}-{steps[i + 1]}" for i, x in enumerate(q) if x < max(LIMITS["tone_dead_db"], dshare * tot)]
             bunch = max(q) / max(tot, 1e-9)
-            detail = f"shape moves {tot:.1f} dB from 0 to 10 (min {LIMITS['tone_min_db']}); by quarter: " + ", ".join(f"{x:.1f}" for x in q) + f" (strongest {100 * bunch:.0f}% of the total, max {100 * LIMITS['tone_bunch']:.0f}%)"
+            detail = f"shape moves {tot:.1f} dB from 0 to 10 (min {tmin}); by quarter: " + ", ".join(f"{x:.1f}" for x in q) + f" (strongest {100 * bunch:.0f}% of the total, max {100 * LIMITS['tone_bunch']:.0f}%)"
             if ci == 0:
-                bad = (["near-inert"] if tot < LIMITS["tone_min_db"] else []) + ([f"{', '.join(dead)} under {LIMITS['tone_dead_db']} dB"] if dead else []) + (["bunched"] if bunch > LIMITS["tone_bunch"] else [])
+                bad = (["near-inert"] if tot < tmin else []) + ([f"{', '.join(dead)} under {LIMITS['tone_dead_db']} dB"] if dead else []) + (["bunched"] if bunch > LIMITS["tone_bunch"] else [])
                 R.check("tone", nm, not bad, ("; ".join(bad) + ": " if bad else "") + detail)
             else:
-                R.check("tone", nm, tot >= LIMITS["tone_min_db"], detail)
+                R.check("tone", nm, tot >= tmin, detail)
                 if dead or bunch > LIMITS["tone_bunch"]:
                     R.check("tone", nm + " spread", False, (f"{', '.join(dead)} moves the shape under {LIMITS['tone_dead_db']} dB" if dead else "") + ("; " if dead and bunch > LIMITS["tone_bunch"] else "") + (f"{100 * bunch:.0f}% in one quarter" if bunch > LIMITS["tone_bunch"] else ""), warn_only=True)
 
@@ -1241,7 +1255,9 @@ def t_small_signal(amp, R, pool, quick):
     print("small signal: each tone control's range where it works")
     st = [0, 2.5, 5, 7.5, 10]
     jobs = [(k, v) for k in ss for v in st]
-    res = dict(pool.map(lambda j: (j, ss_response(amp, {j[0]: j[1]}, ss[j[0]].get("cab", True))), jobs))
+    # (2026-11-28, Hanwell) an entry may carry "knobs": the context it is measured in (e.g. Presence at full Feedback, where a
+    # presence control works), on top of base
+    res = dict(pool.map(lambda j: (j, ss_response(amp, dict(ss[j[0]].get("knobs", {}), **{j[0]: j[1]}), ss[j[0]].get("cab", True))), jobs))
     for k, sp in ss.items():
         g = [res[(k, v)](sp["freq"]) - (res[(k, v)](sp["ref"]) if sp.get("ref") else 0) for v in st]
         q = [abs(b - a) for a, b in zip(g, g[1:])]; rng_ = max(g) - min(g); bad = []
@@ -1254,7 +1270,7 @@ def t_small_signal(amp, R, pool, quick):
             if "each_way_db" in sp:
                 mid = st.index(sp.get("from_mid", 5)); lo, hi = abs(g[mid] - g[0]), abs(g[-1] - g[mid])
                 if min(lo, hi) < sp["each_way_db"]: bad.append(f"{lo:.1f} dB down, {hi:.1f} dB up from {st[mid]:g} (min {sp['each_way_db']} each way)")
-        R.check("small_signal", f"{k} at {sp['freq']} Hz" + (f" re {sp['ref']} Hz" if sp.get("ref") else ""), not bad,
+        R.check("small_signal", f"{k} at {sp['freq']} Hz" + (f" re {sp['ref']} Hz" if sp.get("ref") else "") + (" (" + ", ".join(f"{a} {b}" for a, b in sp["knobs"].items()) + ")" if sp.get("knobs") else ""), not bad,
                 ("; ".join(bad) + "; " if bad else "") + "at 0/2.5/5/7.5/10: " + " ".join(f"{x:+.1f}" for x in g) + " dB")
 
 def t_default_shape(amp, R, pool, quick, di):

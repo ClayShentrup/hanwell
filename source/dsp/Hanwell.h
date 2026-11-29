@@ -176,7 +176,7 @@ struct Hall {
 
 
 struct Params {
-    double gain = 4, bass = 5, middle = 5, treble = 6, presence = 5, feedback = 5, sag = 2, jubilee = 0, master = 5;
+    double gain = 4, bass = 5, middle = 7.4, treble = 6, presence = 5, feedback = 5, sag = 2, jubilee = 0, master = 5;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
@@ -581,7 +581,7 @@ private:
         jy.out = 3; jy.ports(3); jy.build(FSI);
         v2a.buildClamp(jy.Z[0][0], 30);
         // tone stack, driven by the source follower (its output resistance ~1/gm)
-        const double t = clampd(p.treble / 10, 0.002, 0.998), b = clampd(BASS_LAW ? p.bass / 10 : taperA(p.bass / 10), 0.001, 0.999), mm = clampd(MID_LAW ? taperA(p.middle / 10) : p.middle / 10, 0.002, 0.998);
+        const double t = clampd(p.treble / 10, 0.002, 0.998), b = clampd(bassLaw(p.bass / 10), 0.001, 0.999), mm = clampd(midLaw(p.middle / 10), 0.002, 0.998);   // the pots' laws (hardware/design.py)
         stack.clear(); stack.rs = R_SSRC;
         stack.C(0, 1, C_TT);
         stack.R(1, 4, R_TREB * (1 - t) + 1);
@@ -633,6 +633,15 @@ private:
         if (fxOn && !wasLoop) ch[1] = ch[0];   // the second speaker's section comes in where the first one is
         gOut = std::pow(10.0, p.trimDb / 20) * kOut;
     }
+    // the tone pots' laws: Bass a log taper through BASS_Q1/Q2/Q3 at the quarters (linear to the first, geometric after),
+    // Middle exponential (ratio MID_K), Treble linear
+    static double bassLaw(double x) {
+        using namespace hwc;
+        const double y[5] = {0, BASS_Q1, BASS_Q2, BASS_Q3, 1};
+        if (x <= 0.25) return BASS_Q1 * x / 0.25;
+        const int i = std::min(3, (int)(x / 0.25)); return y[i] * std::pow(y[i + 1] / y[i], (x - 0.25 * i) / 0.25);
+    }
+    static double midLaw(double x) { using namespace hwc; return (std::pow(MID_K, x) - 1) / (MID_K - 1); }
     static double presLaw(double x) { using namespace hwc; return R_PRESPOT * (std::pow(PRES_K, x) - 1) / (PRES_K - 1) + R_PRESMIN; }   // the 50k reverse-log Presence pot
     template <int N> static double* capState(Network<N>& n, int a, int b) {
         for (int k = 0; k < n.K; ++k) { const auto& e = n.el[(size_t)n.ri[k]]; if (e.type == 1 && e.a == a && e.b == b) return &n.st[k]; }

@@ -79,6 +79,11 @@ D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_VLED=2.3, CLIP_VPK=2.6, CLIP_VKNEE=0.
          N_STRINGS=NSTR, JUB_UP_V=2.6285 - 0.18733 * math.log(NSTR), JUB_UP_NVT=0.18733, JUB_DN_V=2.0739 - 0.14058 * math.log(NSTR), JUB_DN_NVT=0.14058)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
+# the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and
+# Middle's work in their first quarter): Bass 100k on a log law of 5 / 10 / 20 % at the quarters (the stock 10% audio taper
+# at the middle, but its top quarter spread over a 5:1 rise instead of 3:1); Middle 2.5k on a 10:1 log law, R = 2.5k (10^x - 1)
+# / 9; Treble 25k linear. The part values are the stock ones (the 2203's, impedance-scaled).
+D.update(BASS_Q1=0.05, BASS_Q2=0.1, BASS_Q3=0.2, MID_K=10.0)
 # tone stack and Master, k = 10: follower -> buffer -> 78R -> 4.7n, 25k lin treble, 3.3k slope, 220n, 220n, 100k log bass,
 # 2.5k lin middle; 100k log Master; its wiper -> 220n -> the phase inverter's gate 1 (100k leak to the tail junction, +330p)
 K_S = 10.0
@@ -131,7 +136,7 @@ D.update(R_ZOB=10.0, C_ZOB=470e-9)
 # moves the spectrum's shape about 6 dB at Feedback 10 and 3 dB at Feedback 5. The presence pot is a reverse-log 50k
 # (Presence 10 its short end) with a 250:1 law, R = 50k (250^x - 1) / 249 at x = 1 - presence/10, so each quarter of its
 # travel shunts the feedback about as much more as the last (a 10% audio taper did half of its work in the last quarter).
-D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=250.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, FB_LAW=2.3, BASS_LAW=0, MID_LAW=0)
+D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=250.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, FB_LAW=2.3)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 

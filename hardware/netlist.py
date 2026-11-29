@@ -10,6 +10,11 @@ D = design.D
 H = os.path.dirname(os.path.abspath(__file__))
 def taperA(x): return 0.2 * x if x <= 0.5 else 0.1 + 0.2 * (x - 0.5) + 3.2 * (x - 0.5) ** 2   # as TubeKit.h: a 10% log pot, no kink at the middle
 def clamp(x, lo, hi): return max(lo, min(hi, x))
+def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear to the first, geometric after
+    y = [0, D["BASS_Q1"], D["BASS_Q2"], D["BASS_Q3"], 1]
+    if x <= 0.25: return y[1] * x / 0.25
+    i = min(3, int(x / 0.25)); return y[i] * (y[i + 1] / y[i]) ** ((x - 0.25 * i) / 0.25)
+def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
 def clip_law(c, gA):
     """as Hanwell.h clipGain: the drive's gain G and the hold's ratio H from the Clip and Gain knobs (the controller's law)"""
     u = c ** D["CLIP_LAW"]; thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(D["CLIP_VKNEE"]))
@@ -22,12 +27,12 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     loop: None (loop out: the Master drives the phase inverter; the second power section is the first one's twin) or the
     DSP's gains (gL, gR) from the send to each return. The second power section's nodes carry the suffix _2."""
     gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
-    t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(k.get("bass", 5) / 10 if D["BASS_LAW"] else taperA(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(taperA(k.get("middle", 5) / 10) if D["MID_LAW"] else k.get("middle", 5) / 10, 0.002, 0.998)
+    t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(bass_law(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(mid_law(k.get("middle", 5) / 10), 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
     fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 20% law (x^2.3)
     pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
-    jub = k.get("jubilee", 0); G, H = clip_law(clamp(jub / 10, 0, 1), gA)
-    rclip, rhold = D["CLIP_RG"] * (G - 1), D["CLIP_RG"] * (1 / H - 1)   # the drive and hold digital pots (100k)
+    jub = k.get("jubilee", 0); cG, cH = clip_law(clamp(jub / 10, 0, 1), gA)
+    rclip, rhold = D["CLIP_RG"] * (cG - 1), D["CLIP_RG"] * (1 / cH - 1)   # the drive and hold digital pots (100k)
     reff = clamp(k.get("sag", 2) / 10, 0, 1) * D["SAG_REFF"] if k.get("sag", 2) >= 0.05 else 0.0   # the 10k linear Sag pot
     nch = 2 if two_channels else 1
     Res = D["SPK_RE"] * D["SPK_QMS"] / D["SPK_QES"]; w0 = 2 * math.pi * D["SPK_FS"]

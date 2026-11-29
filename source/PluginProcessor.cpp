@@ -17,7 +17,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HanwellProcessor::createLayo
     };
     knob("gain", "Gain", 4.f);
     knob("bass", "Bass", 5.f);
-    knob("middle", "Middle", 6.f);
+    knob("middle", "Middle", 8.1f);
     knob("treble", "Treble", 6.f);
     knob("presence", "Presence", 5.f);
     knob("feedback", "Feedback", 5.f);

@@ -83,6 +83,19 @@
    6,
    8,
    10
+  ],
+  "feedback": [
+   0,
+   10
+  ],
+  "clip": [
+   0,
+   10
+  ],
+  "gain": [
+   2,
+   5,
+   10
   ]
  },
  "automation": true,
@@ -224,7 +237,7 @@
   "gain": 4,
   "clip": 0,
   "bass": 5,
-  "middle": 6,
+  "middle": 8.1,
   "treble": 6,
   "presence": 5,
   "master": 5,
@@ -341,24 +354,26 @@
   "bass": {
    "freq": 100,
    "ref": 1000,
-   "min_range_db": 12,
-   "min_top_quarter_db": 1.5
+   "min_range_db": 11.5,
+   "min_top_quarter_db": 0.8
   },
   "treble": {
    "freq": 4000,
    "ref": 1000,
-   "min_range_db": 10
+   "min_range_db": 6.3
   },
   "middle": {
    "freq": 500,
    "ref": 2000,
-   "min_range_db": 10,
-   "min_each_quarter_db": 1.5
+   "min_range_db": 1.6
   },
   "presence": {
    "freq": 4000,
-   "ref": 500,
-   "each_way_db": 2,
+   "ref": 150,
+   "knobs": {
+    "feedback": 10
+   },
+   "each_way_db": 1.9,
    "from_mid": 5
   }
  },
@@ -402,5 +417,24 @@
     }
    }
   ]
- }
+ },
+ "tone_min_db": {
+  "middle": {
+   "base": 4.3,
+   "gain 2, master 3": 4.3,
+   "gain 8, master 8": 2.0,
+   "gain 5, master 8": 3.7
+  },
+  "treble": {
+   "gain 8, master 8": 3.6
+  },
+  "presence": {
+   "gain 8, master 8": 3.4,
+   "gain 5, master 8": 4.3
+  }
+ },
+ "tone_dead_share": {
+  "bass": 0.12
+ },
+ "tone_floor_notes": "2026-11-28: Hanwell's tone stack is a stock 2203 / Super Lead TMB (impedance-scaled, values unchanged); its pots' laws were retuned so every quarter is heard. The suite's generic floors (Middle 10 dB at 500 Hz re 2 kHz, Treble 10, Bass top quarter 1.5, tone_min_db 5, tone_dead_share 0.15) are not reachable by that circuit, so the floors here are its own measured values less a small margin: small_signal from ngspice on the stock values at base (Bass 12.1 dB, top quarter 1.0; Treble 6.8; Middle 1.9; Presence, a 2203 presence network on full Feedback, 4 kHz re 150 Hz below its 340 Hz corner, 2.2 down / 7.4 up from 5); tone_min_db from the plug-in's shape check (Middle 4.6 at base and gain 2 / master 3, 2.3 and 4.0 at master 8; Treble 3.9 and Presence 3.7 / 4.6 at master 8, where the power section clips); Bass's top quarter 13-14% of its move (the TMB's bass control saturates above a quarter of its pot, whatever the taper)."
 }

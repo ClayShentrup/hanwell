@@ -28,7 +28,7 @@ export const amp = {
       help: 'Clip: red LEDs clip the tops of the notes you dig in on, the same at every Gain (the stage sits before the Gain pot), with an asymmetric edge; a second gang on the pot undoes its drive, so softer playing passes untouched and Clip adds no volume. 0 switches the stage out. Clearest at low and middle Gain.' },
     { key: 'bass', cli: 'bass', label: 'bass', min: 0, max: 10, step: 0.1, def: 5, fmt: one,
       help: 'Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain.' },
-    { key: 'middle', cli: 'middle', label: 'middle', min: 0, max: 10, step: 0.1, def: 6, fmt: one,
+    { key: 'middle', cli: 'middle', label: 'middle', min: 0, max: 10, step: 0.1, def: 8.1, fmt: one,
       help: "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts." },
     { key: 'treble', cli: 'treble', label: 'treble', min: 0, max: 10, step: 0.1, def: 6, fmt: one,
       help: "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other." },
@@ -60,12 +60,12 @@ export const amp = {
   ],
   // the plug-in's presets (source/PluginProcessor.cpp); knobs a preset doesn't name stay where they are
   presets: [
-    { name: 'Hanwell', values: { gain: 4, clip: 0, bass: 5, middle: 6, treble: 6, presence: 5, master: 5, sag: 2, feedback: 5, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Clean, blooming', values: { gain: 1.5, clip: 0, bass: 5, middle: 6, treble: 6, presence: 5, master: 4, sag: 3, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
-    { name: 'Edge of breakup', values: { gain: 3.5, clip: 0, bass: 5, middle: 7, treble: 6, presence: 6, master: 4.5, sag: 4, feedback: 3, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Crunch', values: { gain: 5, clip: 0, bass: 4, middle: 6, treble: 7, presence: 6, master: 5, sag: 3, feedback: 5, bright: 1, echo: 0, reverb: 1 } },
-    { name: 'Singing lead', values: { gain: 5, clip: 6, bass: 5, middle: 8, treble: 6, presence: 6, master: 6, sag: 3, feedback: 5, bright: 0, echo: 3, time: 380, reverb: 3 } },
-    { name: 'Full gain', values: { gain: 9, clip: 0, bass: 6, middle: 4, treble: 6, presence: 6, master: 5, sag: 2, feedback: 6, bright: 0, echo: 0, reverb: 1 } },
+    { name: 'Hanwell', values: { gain: 4, clip: 0, bass: 5, middle: 8.1, treble: 6, presence: 5, master: 5, sag: 2, feedback: 5, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Clean, blooming', values: { gain: 1.5, clip: 0, bass: 5, middle: 8.1, treble: 6, presence: 5, master: 4, sag: 3, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
+    { name: 'Edge of breakup', values: { gain: 3.5, clip: 0, bass: 5, middle: 8.6, treble: 6, presence: 6, master: 4.5, sag: 4, feedback: 3, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Crunch', values: { gain: 5, clip: 0, bass: 4.2, middle: 8.1, treble: 7, presence: 6, master: 5, sag: 3, feedback: 5, bright: 1, echo: 0, reverb: 1 } },
+    { name: 'Singing lead', values: { gain: 5, clip: 6, bass: 5, middle: 9.1, treble: 6, presence: 6, master: 6, sag: 3, feedback: 5, bright: 0, echo: 3, time: 380, reverb: 3 } },
+    { name: 'Full gain', values: { gain: 9, clip: 0, bass: 6.5, middle: 6.6, treble: 6, presence: 6, master: 5, sag: 2, feedback: 6, bright: 0, echo: 0, reverb: 1 } },
   ],
   idleHelp: 'Hover over or focus any control to read what it does.',
 
