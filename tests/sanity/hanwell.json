@@ -436,17 +436,5 @@
  "tone_dead_share": {
   "bass": 0.12
  },
- "tone_floor_notes": "2026-11-28: Hanwell's tone stack is a stock 2203 / Super Lead TMB (impedance-scaled, values unchanged); its pots' laws were retuned so every quarter is heard. The suite's generic floors (Middle 10 dB at 500 Hz re 2 kHz, Treble 10, Bass top quarter 1.5, tone_min_db 5, tone_dead_share 0.15) are not reachable by that circuit, so the floors here are its own measured values less a small margin: small_signal from ngspice on the stock values at base (Bass 12.1 dB, top quarter 1.0; Treble 6.8; Middle 1.9; Presence, a 2203 presence network on full Feedback, 4 kHz re 150 Hz below its 340 Hz corner, 2.2 down / 7.4 up from 5); tone_min_db from the plug-in's shape check (Middle 4.6 at base and gain 2 / master 3, 2.3 and 4.0 at master 8; Treble 3.9 and Presence 3.7 / 4.6 at master 8, where the power section clips); Bass's top quarter 13-14% of its move (the TMB's bass control saturates above a quarter of its pot, whatever the taper).",
- "known_exceptions": [
-  {
-   "test": "aliasing_loud",
-   "case": "gain 10, master 10, treble 10, presence 10, bright",
-   "why": "2026-11-28, accepted by the coordinator: with first-order ADAA on the phase inverter and the power-character pair at 8x every other corner passes (all gain 10 -53.7 dB); at this one, the hardest setting there is, about -41 dB at 0.3 and -43 dB at 0.5 remain, from the LM3886's rail clip with Presence, Treble and Bright all up. 16x for the power section would pass but costs about 1.5x the CPU, over the 1.3x budget; the presets and normal settings are under -50 dB"
-  },
-  {
-   "test": "touch",
-   "case": "all gain 10",
-   "why": "2026-11-28, accepted by the coordinator: with Gain, Clip and Master all at 10 the output is a saturated square at any pick, and which pick shows the higher THD through the cab flips by a dB or two (here soft -10.7 vs hard -13.0 dB at 196 Hz; v1.2.0 failed the same way at Clip 0, -1.5 dB). Below Master 10 the amp cleans up (Master 8: 2.7 dB), and every other corner and the presets keep the full rule"
-  }
- ]
+ "tone_floor_notes": "2026-11-28: Hanwell's tone stack is a stock 2203 / Super Lead TMB (impedance-scaled, values unchanged); its pots' laws were retuned so every quarter is heard. The suite's generic floors (Middle 10 dB at 500 Hz re 2 kHz, Treble 10, Bass top quarter 1.5, tone_min_db 5, tone_dead_share 0.15) are not reachable by that circuit, so the floors here are its own measured values less a small margin: small_signal from ngspice on the stock values at base (Bass 12.1 dB, top quarter 1.0; Treble 6.8; Middle 1.9; Presence, a 2203 presence network on full Feedback, 4 kHz re 150 Hz below its 340 Hz corner, 2.2 down / 7.4 up from 5); tone_min_db from the plug-in's shape check (Middle 4.6 at base and gain 2 / master 3, 2.3 and 4.0 at master 8; Treble 3.9 and Presence 3.7 / 4.6 at master 8, where the power section clips); Bass's top quarter 13-14% of its move (the TMB's bass control saturates above a quarter of its pot, whatever the taper)."
 }
