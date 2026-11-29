@@ -66,6 +66,11 @@ K_G = 10.0
 D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=330e-12, C_GADD=100e-12, R_BRSW_ON=22e3, R_BRSW_OFF=10e6)
 # cold clipper: J201, Rd 68k, Rs 4.7k unbypassed
 D.update(COLD_RD=COLD["rd"], COLD_RS=COLD["rs"])
+# (1.3, Clay: "at a three it just sounds clean; at a nine still pretty modest") the cold clipper's source partly bypassed, the
+# JCM800 cold-clipper bypass mod: its DC resistance stays COLD_RS (the cold bias), but only COLD_RS1 of it is unbypassed for
+# audio (the rest behind COLD_CS), so the stage gives about 10 dB more gain above the cap's corner (about 100 Hz, which also
+# tightens the low end ahead of the clipping)
+D.update(COLD_RS1=330.0, COLD_CS=1e-6)
 # The interstage network, k = 4.7: cold clipper -> buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n ->
 # node Y (23.7k to ground, 120p); V2a's gate +120p.
 K_J = 4.7; NSTR = 5
@@ -112,6 +117,9 @@ D.update(CLIP_MK=(0.0, 0.0, 0.9, 3.2, 4.6), CLIP_MK_POW=3.0)
 # the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
 # controller law; 0 everywhere = CLIP_VKNEE at every Gain)
 D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
+# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (15k / 10k: x2.5; 1.1-1.2 had a unity buffer):
+# about 8 dB more into the Gain pot, with V1's hardest output (about 4 V at -6 dBFS) still about 10 V, inside the rails
+D.update(BUF1_GAIN=2.5)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and

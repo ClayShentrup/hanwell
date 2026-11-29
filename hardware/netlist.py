@@ -88,13 +88,13 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     def sat(x):   # as Hanwell.h buf(): linear to the swing less the knee, then a soft knee (slope 1 / (1 + t)^2) toward the swing
         lin, kn = sw - D["BUF_KNEE"], D["BUF_KNEE"]
         return f"((abs({x}) <= {lin}) ? ({x}) : sgn({x})*({lin} + {kn}*((abs({x})-{lin})/{kn})/(1+(abs({x})-{lin})/{kn})))"
-    def buffer(name, node, out):   # AC-coupled unity buffer (100 uF into 1M, then the op-amp), clipping at its rails
-        a(f"C{name} {node} {name}i 100u"); a(f"R{name} {name}i 0 {D['R_BUFIN']}"); a(f"B{name} {out} 0 V={sat(f'V({name}i)')}")
+    def buffer(name, node, out, gain=1.0):   # AC-coupled buffer (100 uF into 1M, then the op-amp at this gain), clipping at its rails
+        a(f"C{name} {node} {name}i 100u"); a(f"R{name} {name}i 0 {D['R_BUFIN']}"); a(f"B{name} {out} 0 V={sat(f'{gain!r}*V({name}i)' if gain != 1.0 else f'V({name}i)')}")
     # input pad, V1
     a(f"RIN1 in g1 {D['RIN1']}"); a(f"RIN2 g1 0 {D['RIN2']}")
     a(f"XJ1 d1 g1 s1 J201MX"); a(f"RD1 vpre d1 {D['V1_RD']}"); a(f"RS1 s1 0 {D['V1_RS']}"); a(f"CS1 s1 0 {D['V1_CS']}")
     # gain network, cold clipper
-    buffer("BU1", "d1", "b1"); a(f"RGSRC b1 b1s {D['R_GSRC']}")
+    buffer("BU1", "d1", "b1", D["BUF1_GAIN"]); a(f"RGSRC b1 b1s {D['R_GSRC']}")
     a(f"C1 b1s a1 {D['C_V1']}"); a(f"RGS a1 pt {D['R_GSER']}"); a(f"CGS a1 pt {D['C_GSER']}")
     a(f"RG1 pt w {D['R_GAIN'] * (1 - gA) + 1}"); a(f"RG2 w 0 {D['R_GAIN'] * gA + 1}")
     a(f"CBR pt brs {D['C_BRIGHT']}"); a(f"RBRS brs w {D['R_BRSW_ON'] if k.get('bright') else D['R_BRSW_OFF']}")   # Bright: the cap and its switch
@@ -110,7 +110,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
         cg = "wg"
     else: cg = "w"
-    a(f"XJ2 d2 {cg} s2 J201MX"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
+    a(f"XJ2 d2 {cg} s2 J201MX"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 sx2 {D['COLD_RS1']}"); a(f"RS2B sx2 0 {D['COLD_RS'] - D['COLD_RS1']}"); a(f"CS2 sx2 0 {D['COLD_CS']}")
     # node J, the Clip strings, node Y
     buffer("BU2", "d2", "b2"); a(f"RJSRC b2 b2s {D['R_JSRC']}")
     a(f"C2 b2s a2 {D['C_COLD']}"); a(f"RJ a2 j {D['R_J']}"); a(f"CJJ j 0 {D['C_J']}")
