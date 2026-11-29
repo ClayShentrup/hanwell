@@ -18,7 +18,7 @@ The installer package asks for your Mac password, since it puts the plug-ins in 
 
 ## The circuit
 
-Every part is in [`hardware/`](hardware/), with the reasoning, the SPICE netlist and a parts list. The plug-in simulates that netlist, and the test suite holds it to ngspice's small-signal response within 0.5 dB.
+Every part is in [`hardware/`](hardware/), with the reasoning, the SPICE netlist and a parts list. The plug-in simulates that netlist, and the tests hold it to ngspice: small signal within 0.19 dB, stepped sines within 0.05 dB and 0.3 THD points, and a DI phrase and a multitone third octave by third octave (worst band -23 dB of residual).
 
 | Stage | What it is |
 |---|---|
