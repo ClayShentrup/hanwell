@@ -91,6 +91,10 @@ dn_nvt = LED_N * NV; dn_v = dn_nvt * math.log(1e-3 / LED_IS)          # one red 
 D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.15, CLIP_LAW=0.35, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
          N_STRINGS=NSTR, JUB_UP_V=up_v - up_nvt * math.log(NSTR), JUB_UP_NVT=up_nvt, JUB_DN_V=dn_v - dn_nvt * math.log(NSTR), JUB_DN_NVT=dn_nvt)
 D.update(CLIP_VLED=math.sqrt(D["JUB_UP_V"] * D["JUB_DN_V"]))
+# the LEDs' stored charge (diodes.lib TT = 4.32 us: the diffusion charge TT x I, so a conducting string also carries
+# TT dI/dt, which rounds its edges and gives a little reverse recovery); their 2.97 pF junctions (about 22 pF across node K
+# behind 4.7k, a 1.5 MHz pole) are far above the oversampled band and left out
+D.update(LED_TT=4.32e-6)
 # V2a: J201, Rd 100k, Rs 2.2k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower
 D.update(V2A_RD=V2A["rd"], V2A_RS=V2A["rs"], SF_RS=56e3)
 # the tone pots' laws, so every quarter of each knob's travel is heard (a Marshall's stock tapers did most of Bass's and

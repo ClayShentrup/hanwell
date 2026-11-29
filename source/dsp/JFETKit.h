@@ -25,10 +25,14 @@ struct J201 {
     }
     // the input capacitance a gate presents: Cgs bootstrapped by the source's follow (as), Cgd multiplied by the drain's gain (av)
     static double cin(double vgs, double vgd, double av, double as) { return cj(CGS0, vgs) * (1 - as) + cj(CGD0, vgd) * (1 + av); }
-    // the channel: Rootstock's smooth-cutoff J201 (Parker-Skellern, ngspice NJF level 2, j201::kSmooth), as the netlist's
-    // J201X: no kink at cutoff (level 1's square law, until 1.3, stopped dead at Vto and aliased there), the same Beta,
-    // Vto and Lambda in conduction. Only the tables call it (built once), so its cost is the build's, not the audio's.
-    static inline double id(double vgs, double vds) { static const rootstock::dsp::ParkerSkellern m(rootstock::dsp::j201::kSmooth); return m.id(vgs, vds); }
+    // the channel: Rootstock's smooth-cutoff J201 with the measured knee (Parker-Skellern, ngspice NJF level 2,
+    // j201::kMeasured, Z = 8: the triode-to-saturation corner fitted to the Vishay datasheet's output curves), as the
+    // netlist's J201MX: no kink at cutoff (level 1's square law, until 1.3, stopped dead at Vto and aliased there) and no
+    // curvature jump at the knee (level 1's and Z = 0.01's sharp corner aliased where a stage is driven into triode), the
+    // same Beta, Vto and Lambda in conduction. Only the tables call it (built once), so its cost is the build's, not the audio's: the
+    // fast path (Rootstock FastParkerSkellern<j201::Measured>, within 4.5e-7 of the exact model; one static instance,
+    // about 60 kB of tables) makes the build quicker, which the browser feels most (no threads there).
+    static inline double id(double vgs, double vds) { static const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Measured> m; return m.id(vgs, vds); }
     static inline double ig(double vgs) { return IS * std::expm1(std::min(vgs / VT, 80.0)); }
 };
 
@@ -310,10 +314,16 @@ struct CSBypassed {
         vdq = vdd - rd * drainCurrent(0, vsq, vdd, rd); vs = vsq; kc = 1 / (cs * fs); grd = 1 / rd; grs = 1 / rs;
         const double vgs = -vsq, vds = vdq - vsq, g_ds = (J201::id(vgs, vds + 0.01) - J201::id(vgs, vds - 0.01)) / 0.02;
         rout = rd / (1 + rd * g_ds);
+        // the gate's input capacitance at the bias: the source is bypassed (an AC ground above the bypass corner), so Cgs
+        // is not bootstrapped; Cgd is multiplied by the drain's gain into rload
+        const double gm = (J201::id(vgs + 1e-4, vds) - J201::id(vgs - 1e-4, vds)) / 2e-4, av = gm * (rout * rload / (rout + rload));
+        cin = J201::cin(vgs, -vdq, av, 0.0);
     }
+    double rload = 10e6, cin = 0, vg = 0;   // rload: what the drain drives (set before build); cin: the gate's capacitance; vg: the last gate voltage
     // gate fed from (v, r); returns the AC drain voltage
     inline double tick(double v, double r) {
         const double x = junction(v - vs, r, J201::IS, J201::VT), ig = x < v - vs ? (v - vs - x) / r : 0.0;
+        vg = x + vs;
         const double vd = td(x, vs), idd = (vdd - vd) * grd;
         vs += kc * (idd + ig - vs * grs);
         return vd - vdq;
@@ -508,23 +518,28 @@ struct DiffPair {
 
 // a gate fed through a coupling capacitor and a series resistor, with a leak to a bias voltage; the stage's
 // junction clamps it exactly (blocking, as in a valve power stage)
+// The gate's own capacitance cg (Cgs and the Miller-multiplied Cgd at the bias, as the netlist's J201 carries them) loads the
+// gate node: trapezoidal, a conductance gc = 2 cg fs beside a history current, so the stage's input rolls off as the
+// netlist's does (with the 3M series resistor, about 48 kHz)
 struct CoupledGate {
-    double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, h = 0, vc = 0, ic = 0;
-    double kv = 0, kb = 0, rt = 0, greq = 0;   // the gate's Thevenin source: vth = kv veq + kb, through rt; greq = 1 / (rsrc + h)
+    double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, cg = 0, h = 0, vc = 0, ic = 0, gc = 0, gq = 0, iq = 0;
+    double kv = 0, kb = 0, kq = 0, rt = 0, greq = 0;   // the gate's Thevenin source: vth = kv veq + kb + kq (gc gq + iq), through rt; greq = 1 / (rsrc + h)
     void build(double fs) {
-        h = 1 / (2 * c * fs); const double req = rsrc + h;
-        kv = rg / (req + rg); kb = vb * req / (req + rg); rt = req * rg / (req + rg); greq = 1 / req;
+        h = 1 / (2 * c * fs); const double req = rsrc + h; gc = 2 * cg * fs;
+        greq = 1 / req; const double G = greq + 1 / rg + gc;
+        kv = greq / G; kb = vb / rg / G; kq = 1 / G; rt = 1 / G;
     }
     double rth() const { return rt; }
-    void reset() { vc = ic = 0; }
-    inline double peekVth(double vsrc) const { return kv * (vsrc - vc - h * ic) + kb; }   // the open-circuit gate for this input, nothing committed
+    void reset() { vc = ic = iq = 0; gq = vb; }
+    inline double peekVth(double vsrc) const { return kv * (vsrc - vc - h * ic) + kb + kq * (gc * gq + iq); }   // the open-circuit gate for this input, nothing committed
     inline double tick(double vsrc, const CSStage& st, double rail) {   // st must have its clamp built for rth()
-        const double veq = vsrc - vc - h * ic;
-        // open-circuit gate (no junction current): leak divider to the bias
-        const double vth = kv * veq + kb;
+        const double veq = vsrc - vc - h * ic, ih = gc * gq + iq;
+        // open-circuit gate (no junction current): leak divider to the bias, with the gate capacitance's history
+        const double vth = kv * veq + kb + kq * ih;
         const double g = st.gate(vth, rt, rail);
         const double i = (veq - g) * greq;
         vc += h * (i + ic); ic = i;
+        iq = gc * g - ih; gq = g;
         return g;
     }
 };

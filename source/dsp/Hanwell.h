@@ -239,7 +239,7 @@ struct Params {
 struct Stages {
     static constexpr double COLD_RLO = 80, COLD_RHI = 16000;
     CSStage cold, v2a, pw; DiffPair pi; Follower sf;
-    double cinCold = 0, cinV2a = 0, cinPi = 0;   // the gates' input capacitances (Cgs, and Cgd times the stage gain)
+    double cinCold = 0, cinV2a = 0, cinPi = 0, cinPw = 0;   // the gates' input capacitances (Cgs, and Cgd times the stage gain)
     Stages() {
         using namespace hwc;
         cold.rd = COLD_RD; cold.rs = COLD_RS; cold.vdd = PRE_VDD; cold.build(-3, 13.5, 3301);   // to 13.5 V: a gate driven hard (its buffer at the rail) follows its source up
@@ -251,7 +251,7 @@ struct Stages {
         pi.rda = PI_RDA; pi.rdb = PI_RDB; pi.rb = PI_RB; pi.rt = PI_RT; pi.build(12, 38, 9, PI_VDD);
         const double emu0 = (PI_VDD - 0.5) * EMU_DIV;   // nominal power-stage rail
         pw.rd = PW_RD; pw.rs = PW_RS; pw.vdd = emu0; pw.build(PW_BIAS - 4.5, PW_BIAS + 4.5, 901, 12, 38, 14);
-        cinCold = cold.inputCap(0); cinV2a = v2a.inputCap(0);
+        cinCold = cold.inputCap(0); cinV2a = v2a.inputCap(0); cinPw = pw.inputCap(PW_BIAS);
         cinPi = J201::cin(pi.vgs0, pi.vgd0, pi.av, pi.as);
     }
 };
@@ -271,8 +271,11 @@ public:
         FSI = fs * OS;
         { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
         aaup.prepare(OS); fxDn.prepare(OS);
-        for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->build(FSI); } }
-        v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.build(FSI);
+        for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->cg = stages().cinPw; g->build(FSI); } }
+        v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.rload = R_BUFIN; v1.build(FSI);
+        // V1's gate node: the input pad's Thevenin source (820k into 120k) and the gate's own capacitance (Cgs, and Cgd times V1's
+        // gain: about 47 pF, a pole near 32 kHz, as the netlist's J201 has it), trapezoidal
+        { const double gs = (RIN1 + RIN2) / (RIN1 * RIN2); v1gc = 2 * v1.cin * FSI; v1k = gs / (gs + v1gc); v1r = 1 / (gs + v1gc); v1kq = v1r; }
         v2a = stages().v2a; pw = stages().pw; v2a.clampR = pw.clampR = -1;
         kb1 = R_BUFIN / (R_BUFIN + v1.rout); kb2 = R_BUFIN / (R_BUFIN + stages().cold.rout);
         // each power section's input with the loop in: the return's 22k -> 220n -> gate 1 (the leak and capacitance the
@@ -287,7 +290,7 @@ public:
         // the Clip stage's fixed networks: the LED strings' node K behind CLIP_RS (read by a buffer, its 10M bias), and the hold
         // buffer's CLIP_ROUT into the cold clipper's gate (the gate's own capacitance), whose junction is solved there
         kn.clear(); kn.rs = CLIP_RS; kn.R(0, -1, R_BUFIN); kn.out = 0; kn.ports(0); kn.build(FSI);
-        setStrings(kn.Z[0][0]);
+        kT = 2 * LED_TT * FSI; setStrings(kn.Z[0][0] * (1 + kT));
         if (!shadowOf) { if (!relay.e) { relay.e = std::make_unique<Engine>(); relay.e->shadowOf = true; } relay.e->prepare(sampleRate); }   // sized now, so copying into it never allocates
         relayPos = relayLen = 0;
         echoL.init((int)(1.05 * fs)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fs)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; plate.prepare(fs); wow.set(0.27, fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
@@ -297,7 +300,7 @@ public:
     void reset() { resetCircuit(); guard.reset(); }
     void resetCircuit() {
         using namespace hwc;
-        aaup.reset(); fxDn.reset(); v1.vs = v1.vsq;
+        aaup.reset(); fxDn.reset(); v1.vs = v1.vsq; v1gq = v1iq = 0; strI = strQ = 0;
         volN.reset(); jy.reset(); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
             c.up.reset(); c.dn.reset(); c.ga.reset(); c.gb.reset(); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
@@ -446,6 +449,8 @@ private:
     DelayLine echoL; Hall plate; Biquad echoLP, echoHP; rs::Adaa1<rs::TanhCurve> echoSat; Rotor wow;
     bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0, echoD = 0, kEchoGlide = 0;
     double gainA = 0.3, masA = 0.5, sagR = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
+    double v1gc = 0, v1k = 1, v1r = 0, v1kq = 0, v1gq = 0, v1iq = 0;
+    double kT = 0, strI = 0, strQ = 0;   // the Clip strings' stored charge: 2 TT / dt, the last diode current and charge current   // V1's gate node (its capacitance's companion: conductance, history)
     double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
     double kRes = 0, kJ = 0, kEmu = 0, kDrop = 0;   // the supply's integration steps at the oversampled rate
     double clipG = 1, clipGi = 1, clipR = 0;   // the Clip drive stage's gain G = Rf / Rg, the level hold's 1 / G, the hold's output resistor
@@ -455,7 +460,9 @@ private:
         using namespace hwc;
         const auto& S = stages();
         // input pad 820k / 120k into V1's gate
-        double p1; { HW_PROF(V1); p1 = buf(v1.tick(vin * (RIN2 / (RIN1 + RIN2)), RIN1 * RIN2 / (RIN1 + RIN2)) * kb1); }   // V1, then its buffer (10M bias load)
+        double p1; { HW_PROF(V1); const double ih = v1gc * v1gq + v1iq;
+          p1 = buf(v1.tick(v1k * vin * (RIN2 / (RIN1 + RIN2)) + v1kq * ih, v1r) * kb1);   // V1 (its gate node's capacitance), then its buffer (10M bias load)
+          v1iq = v1gc * v1.vg - ih; v1gq = v1.vg; }
         // gain network into the cold clipper's gate: the gate's junction current drawn at the wiper (a network port); with Clip
         // up the wiper drives the Clip stage, which drives the gate
         double a2;
@@ -464,7 +471,7 @@ private:
         if (!jubOn) {
             double I = 0;
             { const double v0 = volN.portOpen(0, p1), r = volN.Z[0][0]; const double g = S.cold.gateU(v0, coldU); I = (v0 - g) / r; }
-            g2 = volN.commit(p1, &I);
+            g2 = volN.commit(p1, &I); strI = strQ = 0;   // the strings out of circuit hold no charge
         } else g2 = clipStage(volN.commit(p1, nullptr));
         const double vd2 = S.cold.drain(g2, PRE_VDD);
         a2 = buf((vd2 - S.cold.vdq) * kb2); }   // the cold clipper's buffer
@@ -607,8 +614,12 @@ private:
         using namespace hwc;
         const double out = buf(-clipG * buf(w));
         // the strings behind node K's port resistance: exact, closed form (Lambert W, from the shared table)
-        double I = stringCurrent(kn.portOpen(0, out));
-        const double vb = buf(-buf(kn.commit(out, &I)) * clipGi);
+        // with the LEDs' stored charge (TT x I, trapezoidal): i = I + kT (I - I') - iq', so the string solves as a plain one
+        // behind (1 + kT) x the port resistance from v0 + rt (kT I' + iq'), the same closed form
+        const double Hq = kT * strI + strQ, rt = kn.Z[0][0];
+        const double I = stringCurrent(kn.portOpen(0, out) + rt * Hq);
+        double It = (1 + kT) * I - Hq; strQ = It - I; strI = I;
+        const double vb = buf(-buf(kn.commit(out, &It)) * clipGi);
         const double v0 = gn.portOpen(0, vb), r = gn.Z[0][0];
         const double Ig = (v0 - stages().cold.gateU(v0, coldUClip)) / r;
         return gn.commit(vb, &Ig);
@@ -717,7 +728,8 @@ private:
         volN.R(2, 3, R_GAIN * (1 - gainA) + 1);
         volN.C(2, 4, C_BRIGHT); volN.R(4, 3, std::exp(std::log(R_BRSW_OFF) + (std::log(R_BRSW_ON) - std::log(R_BRSW_OFF)) * brU));   // Bright: the cap is always there, a vactrol in series (it fades over 100 ms: no click)
         volN.R(3, -1, R_GAIN * gainA + 1);
-        volN.C(3, -1, S.cinCold + C_GADD);   // with Clip up, C_CLIPPAD (the gate's size) takes the gate's place: the same load
+        volN.C(3, -1, S.cinCold + C_GADD);   // with Clip up, C_CLIPPAD (the gate's size) takes the gate's place at the wiper: the same load;
+        // the gate itself then sits behind the hold's output resistor with only its own capacitance (gn), as in the netlist
         jubOn = p.jubilee >= 0.05;   // the Clip pot's switch: closed at 0 (the wiper is the gate: a port), open above
         volN.out = 3; if (jubOn) volN.ports(-1); else volN.ports(3); volN.build(FSI);
         coldU = std::log(volN.Z[0][0]);
@@ -725,7 +737,7 @@ private:
         { const double c = clampd(p.jubilee / 10, 0, 1); clipG = clipGain(c, gainA); clipGi = 1 / clipG;
           const double r = clipRout(gainA);
           if (r != clipR || force) {   // the hold's output resistor into the cold clipper's gate (the gate's own capacitance)
-              clipR = r; gn.clear(); gn.rs = r; gn.C(0, -1, S.cinCold + C_GADD); gn.out = 0; gn.ports(0); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }
+              clipR = r; gn.clear(); gn.rs = r; gn.C(0, -1, S.cinCold); gn.out = 0; gn.ports(0); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }
         // the cold clipper's buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n -> node Y (23.7k, 120p to
         // ground), V2a's gate (its junction a port, its capacitance there)
         jy.clear(); jy.rs = R_JSRC;

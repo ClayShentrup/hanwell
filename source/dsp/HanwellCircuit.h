@@ -64,6 +64,7 @@ constexpr double JUB_UP_NVT = 0.1877799;
 constexpr double JUB_DN_V = 1.3689299056624407;
 constexpr double JUB_DN_NVT = 0.09388995;
 constexpr double CLIP_VLED = 1.9359592385259452;
+constexpr double LED_TT = 4.32e-06;
 constexpr double V2A_RD = 100000.0;
 constexpr double V2A_RS = 2200.0;
 constexpr double SF_RS = 56000.0;

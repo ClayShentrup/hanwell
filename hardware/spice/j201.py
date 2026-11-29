@@ -1,12 +1,12 @@
 """The J201 for the design scripts. Since 1.3 the channel is Rootstock's smooth-cutoff J201 (Parker-Skellern, ngspice NJF
-level 2, j201::kSmooth: extern/rootstock/hardware/spice/j201_ps.py, checked against ngspice in Rootstock's CI), which the
-engine (JFETKit.h J201::id) and the netlist (J201X in j201_ps.lib) use too: no kink at cutoff. The gate diode stays
+level 2; since Rootstock v0.4.0 j201::kMeasured, the knee fitted to the datasheet's output curves: extern/rootstock/hardware/spice/j201_ps.py,
+checked against ngspice in Rootstock's CI), which the engine (JFETKit.h J201::id) and the netlist (J201MX in j201_ps.lib) use too: no kink at cutoff. The gate diode stays
 diffusion-only (Is 114.5f, N 1). Used to fit circuits quickly; every final circuit is re-checked in ngspice."""
 import numpy as np, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "extern", "rootstock", "hardware", "spice"))
 import j201_ps
 BETA, VTO, LAM, IS, VT = 1.304e-3, -0.5961, 2.8e-3, 114.5e-15, 0.025852
-def ids(vgs, vds): return j201_ps.ids(vgs, vds)
+def ids(vgs, vds): return j201_ps.ids_measured(vgs, vds)   # the measured knee (j201::kMeasured), as the engine and netlist
 def igs(vgs): return IS * (np.exp(np.minimum(vgs / VT, 60.0)) - 1)
 def bisect(f, lo, hi, n=80):
     lo = np.asarray(lo, float) + 0 * f(lo); hi = np.asarray(hi, float) + 0 * f(hi)
