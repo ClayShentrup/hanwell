@@ -42,7 +42,10 @@ D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=
 # 1.3's law (the coordinator's ruling, as Rindu's): the travel is spent evenly in brown-out, about 1.2 LU per quarter at Gain 4,
 # Master 8, Feedback 3 (4.8 dB at 10): subtle in the lower half, dramatic at the top, where the drooping rail meets the swing
 # and the playing breaks up; until then Sag 10 was 9.4 ohm and its first three quarters did little.
-D.update(SAG_RSENSE=0.1, SAG_Q1=4.9, SAG_Q2=8.0, SAG_Q3=10.7, SAG_REFF=13.3, SAG_TAU=0.02, SAG_DMAX=16.0, SAG_RON=0.044)
+# The servo's range (SAG_DMAX) is 12 V (it was 16): at Gain 10 / Master 10 / Sag 10 a hard chord's droop, recovering as the
+# chord died while the output was still clipped, swelled the level 1.35 dB (the suite allows 1.0); capped at 12 V it is 0.86, while
+# at Gain 4 / Master 8 the brown-out keeps 4.1 dB at Sag 10 and every quarter still moves (the last by 4.8 dB of THD).
+D.update(SAG_RSENSE=0.1, SAG_Q1=4.9, SAG_Q2=8.0, SAG_Q3=10.7, SAG_REFF=13.3, SAG_TAU=0.02, SAG_DMAX=12.0, SAG_RON=0.044)
 # input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
 D.update(RIN1=820e3, RIN2=120e3)
 # V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)
