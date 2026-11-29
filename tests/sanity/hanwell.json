@@ -470,5 +470,10 @@
    "feedback": 7
   }
  },
- "quarter_overlay_notes": "2026-11-28 coordinator ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)"
+ "quarter_overlay_notes": "2026-11-28 coordinator ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)",
+ "loop_knobs": [
+  "feedback",
+  "presence"
+ ],
+ "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner"
 }

@@ -23,9 +23,8 @@ p = f"{H}/tools/reference_check.py"; s0 = s = open(p).read()
 dd = {k: (int(v) if k == "bright" else v) for k, v in d.items()}
 s = re.sub(r"DEFAULTS = \{.*?\}\n", "DEFAULTS = {" + ", ".join(f'"{k}": {g(v)}' for k, v in dd.items()) + "}\n", s, count=1, flags=re.S)
 s = re.sub(r'    "preset [^\n]*\n', "", s)
-s = s.replace("    # the presets (source/PluginProcessor.cpp)\n", "    # the presets (source/Presets.h, written by tools/sync_knobs.py)\n" + "".join(
-    f'    "preset {q["name"]}": {{' + ", ".join(f'"{"clip" if k == "jubilee" else k}": {g(v)}' for k, v in q["knobs"].items()) + "},\n" for q in pr))
-s = s.replace("    # the presets (source/Presets.h, written by tools/sync_knobs.py)\n    # the presets", "    # the presets")
+s = re.sub(r"    # the presets \(source/[^\n]*\n", lambda m: "    # the presets (source/Presets.h, written by tools/sync_knobs.py)\n" + "".join(
+    f'    "preset {q["name"]}": {{' + ", ".join(f'"{"clip" if k == "jubilee" else k}": {g(v)}' for k, v in q["knobs"].items()) + "},\n" for q in pr), s, count=1)
 if s != s0: changed.append("tools/reference_check.py")
 if "--check" not in sys.argv: open(p, "w").write(s)
 print(("differ from the engine: " + ", ".join(changed)) if changed else "amp.js and reference_check.py match the engine")

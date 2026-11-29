@@ -50,7 +50,7 @@ BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .
 
 # the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
 DEFAULTS = {"gain": 4.5, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 4.7, "feedback": 5.4, "sag": 0.8, "master": 5, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
-SETTINGS = {
+HAND_SETTINGS = {
     "default": {},
     "clean": {"gain": 2, "master": 4, "bright": 1},
     "edge": {"gain": 3.5, "middle": 7, "presence": 6, "master": 4.5, "sag": 4, "feedback": 3},
@@ -65,7 +65,21 @@ SETTINGS = {
     "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     "echo and reverb": {"gain": 5, "echo": 5, "time": 380, "reverb": 5},
     # the presets (source/Presets.h, written by tools/sync_knobs.py)
+    "preset Hanwell": {"gain": 4.5, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 4.7, "master": 5, "sag": 0.8, "feedback": 5.4, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Clean, blooming": {"gain": 2.8, "clip": 0, "bass": 5, "middle": 8.1, "treble": 6, "presence": 4.7, "master": 4.5, "sag": 1.2, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
+    "preset Edge of breakup": {"gain": 4.3, "clip": 0, "bass": 5, "middle": 8.6, "treble": 6, "presence": 5.6, "master": 4.8, "sag": 1.6, "feedback": 3.5, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Crunch": {"gain": 5, "clip": 0, "bass": 4.5, "middle": 8.1, "treble": 7, "presence": 5.6, "master": 5, "sag": 1.2, "feedback": 5.4, "bright": 1, "echo": 0, "reverb": 1},
+    "preset Singing lead": {"gain": 5, "clip": 6, "bass": 5, "middle": 9.1, "treble": 6, "presence": 5.6, "master": 5.9, "sag": 1.2, "feedback": 5.4, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
+    "preset Full gain": {"gain": 9.2, "clip": 0, "bass": 6.8, "middle": 6.6, "treble": 6, "presence": 5.6, "master": 5, "sag": 0.8, "feedback": 6.4, "bright": 0, "echo": 0, "reverb": 1},
 }
+# (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
+# (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias
+# corners), on top of the hand-picked settings and presets above. Each is rendered on top of DEFAULTS, as these are.
+SPEC_PATH = os.path.join(ROOT, "tests", "sanity", "hanwell.json")
+def _coverage():
+    spec = json.load(open(SPEC_PATH)); amp = amp_sanity.Amp(spec)
+    return {f"cover: {n}": dict(k) for n, k in amp_sanity.coverage_settings(amp) if n != "base"}
+SETTINGS = dict(HAND_SETTINGS, **_coverage())
 DIS = ["the-puzzle-remains-lead", "shape-of-the-almost-rhythm", "shape-of-the-almost-chorus-lead", "red-rocks-riff"]
 
 
@@ -138,7 +152,7 @@ def alias_cases(spec):
 
 
 def measure(render, pool, ref_render=None):
-    sig = signals(); spec = json.load(open(os.path.join(ROOT, "tests", "sanity", "hanwell.json")))
+    sig = signals(); spec = json.load(open(SPEC_PATH))
     jobs = [(s, n) for s in sig for n in SETTINGS]
     meter = pyln.Meter(SR)
     def one(j):
@@ -187,7 +201,7 @@ def main():
         res = {(s, n): (tone[s][n]["residual"], tone[s][n]["aligned"]) for s in tone for n in tone[s] if "residual" in tone[s][n]}
         sanity = None
         if not a.no_sanity:
-            spec = json.load(open(os.path.join(ROOT, "tests", "sanity", "hanwell.json"))); amp = amp_sanity.Amp(spec, a.cli); R = amp_sanity.Report()
+            spec = json.load(open(SPEC_PATH)); amp = amp_sanity.Amp(spec, a.cli); R = amp_sanity.Report()
             di = amp_sanity.guitar_di()
             amp_sanity.t_touch(amp, R, pool, a.quick); amp_sanity.t_sweep(amp, R, pool, a.quick, di); sanity = R
     fails = 0; rows = []
