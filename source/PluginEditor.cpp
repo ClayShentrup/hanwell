@@ -98,7 +98,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     }
     struct T { const char* id; const char* label; const char* help; };
     const T ts[] = {
-        {"bright", "bright", "Bright: 330 pF and 22k across the top of the gain pot, through a vactrol that fades in over 100 ms (no click). Adds treble at low gain, about 6 dB at 8 kHz, without turning the amp up; it fades out of the picture as the gain comes up."},
+        {"bright", "bright", "Bright: Like a real 2203, Bright is a big lift at low Gain and fades as Gain rises. A 3.3 nF cap across the top of the gain pot (a 2203's 500 pF bright cap, impedance-scaled), switched by a vactrol that fades in over 100 ms, so it never clicks."},
     };
     for (auto& t : ts) {
         auto tg = std::make_unique<Toggle>(t.label);

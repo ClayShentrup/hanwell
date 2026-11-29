@@ -55,6 +55,9 @@
   },
   "sag": {
    "master": 10
+  },
+  "bright": {
+   "gain": 2
   }
  },
  "fx_knobs": [
@@ -926,5 +929,61 @@
   ],
   "seconds": 42,
   "reference": "Hanwell's TONEX captures (work/refs/ref_<tag>.wav, first 42 s) on this DI, the sweep's measure: plexi (Gain 5) -31.3, astra5 (6) -34.9, be100hg (8) -20.7, recto (9.5) -17.5 dB; lower-gain captures -36 to -48, the DI alone -51.8; the line 3 dB under them: -30 to Gain 7, -23.7 at 8 (be100hg - 3), -20.5 at 9.5 (recto - 3), flat above (coordinator, 2026-11-29)"
- }
+ },
+ "level_switches_reference": {
+  "bright": {
+   "knob": "gain",
+   "di": "tests/reference/signals/puzzle_lead_cut.flac",
+   "master": 4,
+   "tol_lu": 1.0,
+   "points": [
+    [
+     0,
+     10.7
+    ],
+    [
+     1,
+     6.9
+    ],
+    [
+     2,
+     4.2
+    ],
+    [
+     2.5,
+     3.1
+    ],
+    [
+     3,
+     2.3
+    ],
+    [
+     4,
+     1.1
+    ],
+    [
+     5,
+     0.6
+    ],
+    [
+     6,
+     0.6
+    ],
+    [
+     7.5,
+     0.4
+    ],
+    [
+     8,
+     0.3
+    ],
+    [
+     10,
+     0.0
+    ]
+   ],
+   "reference": "the stock 2203 bright network (500 pF across a 1M volume pot, Mojotone's 2203/2204 figure; 5 nF across Hanwell's 100k Gain pot, no series R) in Hanwell's own netlist and engine (a build with C_BRIGHT 5 nF, R_BRSW_ON 1 ohm): its loudness step Bright on vs off, BS.1770, the puzzle-lead cut, Master 4, other knobs at the defaults. Hanwell's Bright (3.3 nF + the lit vactrol's 1k) steps +8.2 / 5.8 / 3.8 / 2.9 / 2.1 / 1.0 / 0.6 / 0.5 / 0.4 / 0.3 / 0.0 LU at the same gains"
+  }
+ },
+ "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)"
 }

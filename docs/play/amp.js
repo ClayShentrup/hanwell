@@ -41,7 +41,7 @@ export const amp = {
     { key: 'feedback', cli: 'feedback', label: 'feedback', min: 0, max: 10, step: 0.1, def: 4.8, fmt: v => (v < 0.2 ? 'none' : one(v)),
       help: 'Feedback: a 100k pot sets how much of the speaker signal (through 62k) returns to the phase inverter, up to about 13 dB. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks.' },
     { key: 'bright', cli: 'bright', label: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
-      help: 'Bright: a 10 nF cap across the top of the gain pot. Adds sparkle at low gain; it fades out of the picture as the gain comes up.' },
+      help: 'Bright: Like a real 2203, Bright is a big lift at low Gain and fades as Gain rises. A 3.3 nF cap across the top of the gain pot (a 2203\'s 500 pF bright cap, impedance-scaled), switched by a vactrol that fades in over 100 ms, so it never clicks.' },
     { key: 'echo', cli: 'echo', label: 'echo', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
       help: 'Echo: a tape-style echo in the effects loop, after the master. One knob raises its level and its repeats together.' },
     { key: 'time', cli: 'time', label: 'time', min: 60, max: 1000, step: 1, def: 350, skew: 0.6, fmt: v => `${Math.round(v)} ms`,
