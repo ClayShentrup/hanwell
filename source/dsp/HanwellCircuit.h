@@ -133,7 +133,7 @@ constexpr double FB_LAW = 2.6;
 constexpr double TAPER_BASS[3] = {1.0, 2.5, 4.5};
 constexpr double TAPER_MID[3] = {3.0, 5.25, 7.25};
 constexpr double TAPER_TREB[3] = {2.5, 5.0, 7.5};
-constexpr double TAPER_PRES[3] = {3.0, 4.0, 5.0};
+constexpr double TAPER_PRES[3] = {2.5, 4.5, 5.5};
 constexpr double TAPER_FB[3] = {4.0, 5.5, 7.0};
 constexpr double TAPER_CLIP[3] = {2.5, 5.0, 7.5};
 }
