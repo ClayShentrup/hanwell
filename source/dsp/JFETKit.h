@@ -121,7 +121,8 @@ struct Tab2 {
     void finalize() { cubicRows(y, nx, c); cubicPrefix(c, nx, P); }
     float& at(int i, int k) { return y[(size_t)k * nx + i]; }
     // the mean of the interpolant over x in [xa, xb] at rail r (first-order ADAA)
-    inline double mean(double xa, double xb, double r) const {
+    inline double mean(double xa, double xb, double r) const {   // (a move under half a cell: the middle, as Tab3::pairMean)
+        if (std::abs(xb - xa) * ix < 0.5) return (*this)(0.5 * (xa + xb), r);
         const double u = clampd((r - r0) * ir, 0.0, nr - 1.001); const int k = (int)u; const double g = u - k;
         const double ta = (xa - x0) * ix, tb = (xb - x0) * ix;
         const double lo = rowMean(c, P, (size_t)k, nx, ta, tb), hi = rowMean(c, P, (size_t)k + 1, nx, ta, tb); return lo + g * (hi - lo);
@@ -361,7 +362,11 @@ struct Tab3 {
         a = a0 + h * (a1 - a0); b = b0 + h * (b1 - b0);
     }
     // two tables' means over x in [xa, xb] at (c, r) (first-order ADAA; both need withPrefix)
+    // A move under half a cell reads the interpolant at its middle instead: the mean and the middle differ by f'' dx^2 / 24,
+    // far under the tables' own accuracy there, and only the fast moves that alias (a stage flipping within a sample) take
+    // the antiderivatives, so the cost stays near a plain read
     static inline void pairMean(const Tab3& A, const Tab3& B, double xa, double xb, double c, double r, double& a, double& b) {
+        if (std::abs(xb - xa) * A.ix < 0.5) { pair(A, B, 0.5 * (xa + xb), c, r, a, b); return; }
         const double u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
         const int j = (int)u, k = (int)v; const double g = u - j, h = v - k, ta = (xa - A.x0) * A.ix, tb = (xb - A.x0) * A.ix;
         const size_t r00 = (size_t)k * A.nc + j, r01 = r00 + 1, r10 = r00 + A.nc, r11 = r10 + 1; const int nx = A.nx;
