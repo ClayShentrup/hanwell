@@ -240,6 +240,7 @@ struct Stages {
     static constexpr double COLD_RLO = 80, COLD_RHI = 16000;
     CSStage cold, v2a, pw; DiffPair pi; Follower sf;
     double cinCold = 0, cinV2a = 0, cinPi = 0, cinPw = 0;   // the gates' input capacitances (Cgs, and Cgd times the stage gain)
+    Tab2 pwQ;   // the power-character gates' junction charge over gate voltage and rail (CoupledGate)
     Stages() {
         using namespace hwc;
         cold.rd = COLD_RD; cold.rs = COLD_RS; cold.vdd = PRE_VDD; cold.build(-3, 13.5, 3301);   // to 13.5 V: a gate driven hard (its buffer at the rail) follows its source up
@@ -251,6 +252,7 @@ struct Stages {
         pi.rda = PI_RDA; pi.rdb = PI_RDB; pi.rb = PI_RB; pi.rt = PI_RT; pi.rl1 = R_PILEAK; pi.rl2 = R_FB2LEAK; pi.build(12, 38, 9, PI_VDD);
         const double emu0 = (PI_VDD - 0.5) * EMU_DIV;   // nominal power-stage rail
         pw.rd = PW_RD; pw.rs = PW_RS; pw.vdd = emu0; pw.build(PW_BIAS - 4.5, PW_BIAS + 4.5, 901, 12, 38, 14);
+        CoupledGate::buildCharge(pw, PW_BIAS - 4.5, PW_BIAS + 4.5, 901, pwQ);
         cinCold = cold.inputCap(0); cinV2a = v2a.inputCap(0); cinPw = pw.inputCap(PW_BIAS);
         cinPi = J201::cin(pi.vgs0, pi.vgd0, pi.av, pi.as);
     }
@@ -271,7 +273,7 @@ public:
         FSI = fs * OS;
         { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
         aaup.prepare(OS); fxDn.prepare(OS);
-        for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->cg = stages().cinPw; g->build(FSI); } }
+        for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.rload = R_BUFIN; v1.build(FSI);
         // V1's gate node: the input pad's Thevenin source (820k into 120k) and the gate's own capacitance (Cgs, and Cgd times V1's
         // gain: about 47 pF, a pole near 32 kHz, as the netlist's J201 has it), trapezoidal
@@ -284,7 +286,6 @@ public:
             c.pin.clear(); c.pin.rs = R_RET; c.pin.C(0, 1, C_PIIN); c.pin.R(1, -1, R_PILEAK / (1 - stages().pi.kj)); c.pin.C(1, -1, stages().cinPi + C_PIADD);
             c.pin.out = 1; c.pin.ports(1); c.pin.build(FSI);
         }
-        pw.buildClamp(ch[0].ga.rth(), PW_BIAS + 12, 1201);
         stages().pi.buildBound(ch[0].pin.Z[0][0], pinBound);
         jub.set(JUB_UP_V, JUB_UP_NVT, JUB_DN_V, JUB_DN_NVT);
         // the Clip stage's fixed networks: the LED strings' node K behind CLIP_RS (read by a buffer, its 10M bias), and the hold
@@ -303,7 +304,7 @@ public:
         aaup.reset(); fxDn.reset(); v1.vs = v1.vsq; v1gq = v1iq = 0; strI = strQ = 0;
         volN.reset(); jy.reset(); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(); c.gb.reset(); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
+            c.up.reset(); c.dn.reset(); c.ga.reset(pw.vdd); c.gb.reset(pw.vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
             for (auto* b : {&c.piLA, &c.piLB, &c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
         }
         // the supply at rest
@@ -541,9 +542,10 @@ private:
         double oa = L.oa, ob = L.ob, sa = L.sa, sb = L.sb;
         if (c.lpA) { oa = c.piLA.b0 * oa + c.piLA.z1; sa *= c.piLA.b0; }
         if (c.lpB) { ob = c.piLB.b0 * ob + c.piLB.z1; sb *= c.piLB.b0; }
+        c.ga.prepare(pw, Vemu); c.gb.prepare(pw, Vemu);   // the gates' junction charges linearized for this sample
         auto side = [&](const CoupledGate& g, double prev, double o, double so, double& gt, double& vd, double& sd) {
-            const double vth = g.peekVth(o); gt = pw.gate(vth, g.rth(), Vemu);
-            const double sg = gt == vth ? g.kv : (pw.gate(vth + 1e-5, g.rth(), Vemu) - gt) * 1e5 * g.kv;   // d gate / d o
+            const double vth = g.peekVth(o); gt = CoupledGate::clampGate(pw, vth, g.rth(), Vemu);
+            const double sg = gt == vth ? g.kv : (CoupledGate::clampGate(pw, vth + 1e-5, g.rth(), Vemu) - gt) * 1e5 * g.kv;   // d gate / d o
             vd = pw.drainMean(prev, gt, Vemu);
             sd = endSlope([&](double x) { return pw.drain(x, Vemu); }, prev, gt, vd);   // d drain / d gate
             return sd * sg * so;   // d drain / d v

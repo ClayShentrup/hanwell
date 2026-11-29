@@ -6,6 +6,7 @@
 #pragma once
 #include "TubeKit.h"
 #include <rootstock/dsp/jfet.h>
+#include <rootstock/dsp/junction.h>
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #include <thread>
 #define JK_THREADS 1
@@ -140,6 +141,14 @@ struct Tab2 {
         const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
         const double lo = cubicAt(a, f), hi = cubicAt(b, f);
         return lo + g * (hi - lo);
+    }
+    // the value and its slope along x (the interpolant's own derivative)
+    inline double withSlope(double x, double r, double& s) const {
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
+        const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
+        const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
+        const double sa = cubicSlope(a, f), sb = cubicSlope(b, f); s = (sa + g * (sb - sa)) * ix;
+        const double lo = cubicAt(a, f), hi = cubicAt(b, f); return lo + g * (hi - lo);
     }
     // cubic along both axes (Catmull-Rom along x in four rows, then across them)
     inline double bicubic(double x, double r) const {
@@ -557,28 +566,55 @@ struct DiffPair {
 
 // a gate fed through a coupling capacitor and a series resistor, with a leak to a bias voltage; the stage's
 // junction clamps it exactly (blocking, as in a valve power stage)
-// The gate's own capacitance cg (Cgs and the Miller-multiplied Cgd at the bias, as the netlist's J201 carries them) loads the
-// gate node: trapezoidal, a conductance gc = 2 cg fs beside a history current, so the stage's input rolls off as the
-// netlist's does (with the 3M series resistor, about 48 kHz)
+// The gate's junctions (1.3): Cgs to the stage's source and Cgd to its drain, each with SPICE's depletion charge (the J201's card,
+// as the netlist's J201MX carries them), integrated by BDF2 (Rootstock junction.h) inside the gate node's solve. The drain and the
+// source follow the gate through the stage's own tables, so the gate's charge is q(vg) = Cgs0 Q(vg - vs(vg)) + Cgd0 Q(vg - vd(vg)):
+// linearized about a predicted gate voltage it is a conductance and a current, i = 1.5 C' vg / T + h, with C' = Cgs (1 - dvs/dvg)
+// + Cgd (1 - dvd/dvg) (the Miller capacitance at the instant's own gain), and the gate's Thevenin carries it. Until 1.3 the gate
+// had one linear capacitance at the bias (cg): the netlist's Miller capacitance moves with the drain's swing and the stage's gain,
+// which put the power section's 10-16 kHz distortion products 2-3 dB off ngspice. The junction's conduction is solved exactly
+// against that Thevenin (the clamp's resistance now moves with the charge's conductance, so no fixed-resistance table).
 struct CoupledGate {
-    double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, cg = 0, h = 0, vc = 0, ic = 0, gc = 0, gq = 0, iq = 0;
-    double kv = 0, kb = 0, kq = 0, rt = 0, greq = 0;   // the gate's Thevenin source: vth = kv veq + kb + kq (gc gq + iq), through rt; greq = 1 / (rsrc + h)
-    void build(double fs) {
-        h = 1 / (2 * c * fs); const double req = rsrc + h; gc = 2 * cg * fs;
-        greq = 1 / req; const double G = greq + 1 / rg + gc;
-        kv = greq / G; kb = vb / rg / G; kq = 1 / G; rt = 1 / G;
-    }
+    using DQ = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>;
+    static constexpr double CGS0 = rootstock::dsp::j201::Junctions::cgs0, CGD0 = rootstock::dsp::j201::Junctions::cgd0;
+    double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, cg = 0, h = 0, vc = 0, ic = 0, greq = 0, fs = 0;
+    double qa = 0, qb = 0, g1 = 0, g2 = 0, g3 = 0, q0 = 0;   // the charge at n-1, n-2; the gate at n-1..n-3; the charge at rest
+    double kv = 0, kb = 0, rt = 0, vgp = 0, qp = 0, ce = 0;   // this sample's Thevenin (vth = kv veq + kb, through rt) and the charge's linearization
+    void build(double fsi) { fs = fsi; h = 1 / (2 * c * fs); greq = 1 / (rsrc + h); }
     double rth() const { return rt; }
-    void reset() { vc = ic = iq = 0; gq = vb; }
-    inline double peekVth(double vsrc) const { return kv * (vsrc - vc - h * ic) + kb + kq * (gc * gq + iq); }   // the open-circuit gate for this input, nothing committed
-    inline double tick(double vsrc, const CSStage& st, double rail) {   // st must have its clamp built for rth()
-        const double veq = vsrc - vc - h * ic, ih = gc * gq + iq;
-        // open-circuit gate (no junction current): leak divider to the bias, with the gate capacitance's history
-        const double vth = kv * veq + kb + kq * ih;
-        const double g = st.gate(vth, rt, rail);
+    // the gate's charge (in pC) over the gate voltage and the rail, the drain and source following as the stage's exact solve has
+    // them: built once (buildCharge), read with its slope, the capacitance (Miller included) the interpolant's own derivative
+    static void buildCharge(const CSStage& st, double gLo, double gHi, int n, Tab2& q) {
+        const int m = std::max(st.nr, 2); q.init(gLo, gHi, n, st.rlo, st.rhi, m);
+        parallelRows(m, [&](int k) { const double v = st.nr > 1 ? st.rlo + (st.rhi - st.rlo) * k / (m - 1) : st.vdd;
+            for (int i = 0; i < n; ++i) { const double vg = gLo + (gHi - gLo) * i / (n - 1); double d, s, c1, c2; st.solve(vg, v, d, s);
+                q.at(i, k) = (float)(1e12 * (CGS0 * DQ::exact(vg - s, c1) + CGD0 * DQ::exact(vg - d, c2))); } });
+        q.finalize();
+    }
+    const Tab2* qT = nullptr;
+    double charge(double vg, double rail, double& cap) const { const double q = 1e-12 * qT->withSlope(vg, rail, cap); cap *= 1e-12; return q; }
+    void reset(double rail) { vc = ic = 0; g1 = g2 = g3 = vb; double cp; q0 = qa = qb = charge(vb, rail, cp); }
+    // this sample's companion and Thevenin, from the state only (call once per sample, before peekVth / tick)
+    inline void prepare(const CSStage& st, double rail) { linearize(st, 3 * g1 - 3 * g2 + g3, rail); }   // about the quadratic prediction
+    inline void linearize(const CSStage& st, double v, double rail) {
+        vgp = v; qp = charge(vgp, rail, ce); (void)st;
+        const double gq = 1.5 * ce * fs, hq = (1.5 * (qp - ce * vgp) - 2 * qa + 0.5 * qb) * fs, G = greq + 1 / rg + gq;
+        kv = greq / G; kb = (vb / rg - hq) / G; rt = 1 / G;
+    }
+    static constexpr double TOL_V = 1e-3;   // re-linearize the charge where the gate landed when it is further than this (Newton on q)
+    inline double peekVth(double vsrc) const { return kv * (vsrc - vc - h * ic) + kb; }   // the open-circuit gate for this input, nothing committed
+    static inline double clampGate(const CSStage& st, double v, double r, double rail) {   // the junction's conduction, exact against (v, r)
+        const double on = st.lowOn ? std::min(st.vgOn, st.vgMin) : st.vgOn; if (v <= on) return v;
+        // under 1 uV across r at v itself: the gate is v (a starved rail's onset region, mostly; one exp, not a Newton)
+        if (J201::IS * std::exp(std::min((v - st.ts(v, rail)) / J201::VT, 80.0)) * r < 1e-6) return v;
+        return st.gateSolve(v, r, rail, on - 1);
+    }
+    inline double tick(double vsrc, const CSStage& st, double rail) {   // after prepare()
+        const double veq = vsrc - vc - h * ic; double g = clampGate(st, kv * veq + kb, rt, rail);
+        for (int it = 0; it < 8 && std::abs(g - vgp) > TOL_V; ++it) { linearize(st, g, rail); g = clampGate(st, kv * veq + kb, rt, rail); }
         const double i = (veq - g) * greq;
         vc += h * (i + ic); ic = i;
-        iq = gc * g - ih; gq = g;
+        const double q = qp + ce * (g - vgp); qb = qa; qa = q; g3 = g2; g2 = g1; g1 = g;
         return g;
     }
 };
