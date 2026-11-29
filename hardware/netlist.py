@@ -35,6 +35,9 @@ def clip_makeup(c, gain):
     """as Hanwell.h clipMakeup: the level hold's makeup M (its gain is M / G), from the Clip law's travel c and the Gain knob (0-1)"""
     return 10 ** (knots5(D["CLIP_MK"], gain) * c ** D["CLIP_MK_POW"] / 20)
 
+# the knobs cir() takes when a setting leaves them out (the verify scripts hand the plug-in the same, since its own defaults differ)
+DEFAULTS = dict(gain=4, bass=5, middle=5, treble=6, presence=5, feedback=5, sag=2, master=5, jubilee=0, bright=0)
+
 def cir(k, source, analysis, probes, two_channels=True, loop=None):
     """k: knob dict (gain, bass, middle, treble, presence, feedback, sag, jubilee (the Clip knob), master, bright). source: an ngspice
     source line body for VIN (e.g. 'SIN(0 0.1 220)' or 'DC 0 AC 1'). analysis: the .tran/.ac line. probes: wrdata list.

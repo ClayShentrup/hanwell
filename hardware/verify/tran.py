@@ -14,7 +14,7 @@ def spice(args):
     tt = np.arange(0, T, 1 / 96000); return harm(tt, np.interp(tt, d[:, 0], d[:, 1]))
 def plugin(k, a):
     fs = 48000; n = int(T * fs); x = (a * np.sin(2 * np.pi * F0 * np.arange(n) / fs)).astype(np.float32); f = f"/tmp/claude_tr_{os.getpid()}"
-    x.tofile(f + "_in.f32"); subprocess.run([f"{HERE}/plugin_probe", f + "_in.f32", f + "_out.f32"] + [f"{p}={q}" for p, q in k.items()], check=True)
+    x.tofile(f + "_in.f32"); subprocess.run([f"{HERE}/plugin_probe", f + "_in.f32", f + "_out.f32"] + [f"{p}={q}" for p, q in dict(netlist.DEFAULTS, **k).items()], check=True)
     y = np.fromfile(f + "_out.f32", np.float32).astype(float); return harm(np.arange(n) / fs, y)
 SETS = [dict(gain=3, master=4, feedback=5, presence=5, sag=2), dict(gain=8, master=3, feedback=5, presence=5, sag=2),
         dict(gain=5, master=9, feedback=10, presence=10, sag=8), dict(gain=6, master=5, feedback=3, presence=3, sag=3, jubilee=8)]

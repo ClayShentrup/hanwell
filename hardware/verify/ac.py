@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FR = [40, 80, 150, 300, 600, 1000, 2000, 4000, 8000, 12000]
 def plugin(k, f, amp=2e-3):
     fs = 48000; n = int(0.6 * fs); x = (amp * np.sin(2 * np.pi * f * np.arange(n) / fs)).astype(np.float32); x.tofile("/tmp/claude_pp_in.f32")
-    subprocess.run([f"{HERE}/plugin_probe", "/tmp/claude_pp_in.f32", "/tmp/claude_pp_out.f32"] + [f"{a}={b}" for a, b in k.items()], check=True)
+    subprocess.run([f"{HERE}/plugin_probe", "/tmp/claude_pp_in.f32", "/tmp/claude_pp_out.f32"] + [f"{a}={b}" for a, b in dict(netlist.DEFAULTS, **k).items()], check=True)
     y = np.fromfile("/tmp/claude_pp_out.f32", np.float32)[int(0.3 * fs):].astype(float); t = np.arange(int(0.3 * fs), n) / fs
     return 20 * np.log10(2 * np.hypot((y * np.cos(2 * np.pi * f * t)).mean(), (y * np.sin(2 * np.pi * f * t)).mean()) / amp)
 def spice(k):
