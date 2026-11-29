@@ -63,6 +63,19 @@ jobs:
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/reference_check.py --cli build/hanwell_cli_ref32 --tight --no-sanity
           python3 tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref32 --quick
+      - name: The netlist runs in ngspice (hardware/netlist.py at a few settings, loop out and in, Clip and Sag up; a broken generator fails here)
+        if: runner.os == 'macOS'
+        run: |
+          command -v ngspice >/dev/null || brew install ngspice
+          python3 -m pip install --quiet --break-system-packages numpy
+          python3 - <<'PY'
+          import sys, numpy as np; sys.path.insert(0, "hardware"); import netlist
+          for k, loop in ((dict(), None), (dict(gain=8, jubilee=6, sag=7, bright=1, feedback=10), None), (dict(gain=5, sag=3), (1, 0.5))):
+              probes = ["v(spk)"] + (["v(spk_2)"] if loop else [])
+              d = netlist.run(netlist.cir(k, "SIN(0 0.3 220)", ".tran 2.5u 0.05 0 2.5u", probes, loop=loop), timeout=3000)
+              y = d[:, 1]; assert d.shape[0] > 1000 and np.all(np.isfinite(y)), k
+              print(k, loop, f"{d.shape[0]} points, speaker peak {np.abs(y).max():.3g} V")
+          PY
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         if: runner.os == 'macOS'
         run: |

@@ -74,7 +74,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         lin, kn = sw - D["BUF_KNEE"], D["BUF_KNEE"]
         return f"((abs({x}) <= {lin}) ? ({x}) : sgn({x})*({lin} + {kn}*((abs({x})-{lin})/{kn})/(1+(abs({x})-{lin})/{kn})))"
     def buffer(name, node, out):   # AC-coupled unity buffer (100 uF into 1M, then the op-amp), clipping at its rails
-        a(f"C{name} {node} {name}i 100u"); a(f"R{name} {name}i 0 {D['R_BUFIN']}"); a(f"B{name} {out} 0 V={sat("V({name}i)")}")
+        a(f"C{name} {node} {name}i 100u"); a(f"R{name} {name}i 0 {D['R_BUFIN']}"); a(f"B{name} {out} 0 V={sat(f'V({name}i)')}")
     # input pad, V1
     a(f"RIN1 in g1 {D['RIN1']}"); a(f"RIN2 g1 0 {D['RIN2']}")
     a(f"J1 d1 g1 s1 J201"); a(f"RD1 vpre d1 {D['V1_RD']}"); a(f"RS1 s1 0 {D['V1_RS']}"); a(f"CS1 s1 0 {D['V1_CS']}")
@@ -86,13 +86,13 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     a(f"CGA w 0 {D['C_GADD']}")
     if jub >= 0.05:   # Clip: the pot's switch opens; buffer, inverting drive (rail-limited op-amp), Rs, the strings, buffer, inverting hold, Rout
         a(f"CPAD w 0 {D['C_CLIPPAD']}"); buffer("BU5", "w", "wb")
-        a(f"RCG wb fi {D['CLIP_RG']}"); a(f"RCF fi vd {rclip}"); a(f"EOA oar 0 0 fi 1e5"); a(f"BOA vd 0 V={sat("V(oar)")}")
+        a(f"RCG wb cfi {D['CLIP_RG']}"); a(f"RCF cfi vd {rclip}"); a(f"EOA oar 0 0 cfi 1e5"); a(f"BOA vd 0 V={sat('V(oar)')}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 LEDRED")
             a(f"DD1_{n} 0 kk LEDRED")
-        a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat("V(kk)")}")
-        a(f"RCF2 kb hi {rclip}"); a(f"RCG2 hi lc {D['CLIP_RG']}"); a(f"EOH loar 0 0 hi 1e5"); a(f"BBU4 lc 0 V={sat("V(loar)")}"); a(f"RCO lc wg {rout}")
+        a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat('V(kk)')}")
+        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {D['CLIP_RG']}"); a(f"EOH cloar 0 0 chn 1e5"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
         cg = "wg"
     else: cg = "w"
     a(f"J2 d2 {cg} s2 J201"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 0 {D['COLD_RS']}")
@@ -140,7 +140,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         a(f"CSND mw snd {D['C_PIIN']}"); a(f"RSND snd 0 {D['R_SEND']}"); a(f"CSNA snd 0 {D['C_SEND']}")
         kret = 1 + D["R_RETF"] / D["R_RETG"]
         for x, gx in (("", loop[0]), ("_2", loop[1])):   # the DSP (a gain per return), each return stage, 22k, its power section
-            a(f"BRT{x} rt{x} 0 V={sat("{kret * gx}*V(snd)")}"); a(f"RRET{x} rt{x} ri{x} {D['R_RET']}")
+            a(f"BRT{x} rt{x} 0 V={sat(f'{kret * gx}*V(snd)')}"); a(f"RRET{x} rt{x} ri{x} {D['R_RET']}")
             section(x, f"ri{x}")
     a(analysis)
     a(".options reltol=1e-4 abstol=1e-11 vntol=1e-6 gmin=1e-11 itl4=200")
