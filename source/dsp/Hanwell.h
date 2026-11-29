@@ -440,10 +440,9 @@ private:
         using namespace hwc;
         HW_PROF(PW);
         const double ga = c.ga.tick(oa, pw, Vemu), gb = c.gb.tick(ob, pw, Vemu);
-        // first-order ADAA, centred: the mean of the stage's curve over a one-sample-wide span around the gate's present value,
-        // the span being this sample's move. A drive that flips the stage within a sample no longer aliases as a step would, and
-        // in the linear region it is the stage itself, with no added delay inside the feedback loop (the one-sided mean, from
-        // the last sample to this, delays the loop by half a sample and let it ring at Nyquist at Feedback 10)
+        // first-order ADAA: the exact mean of the drain curve over the gate's move since the last sample, so a drive that flips
+        // the stage within a sample no longer aliases as a step would (a move under half a table cell reads the middle; inside
+        // the loop it costs half a sample on the fast moves: the sensitivity peak at Feedback 10 is +5.8 dB, +4.6 without)
         { vda = pw.drainMean(c.gaPrev, ga, Vemu); vdb = pw.drainMean(c.gbPrev, gb, Vemu); c.gaPrev = ga; c.gbPrev = gb; }
         constexpr double gA = 1 / PI_RDA, gB = 1 / PI_RDB, gW = 1 / PW_RD;
         c.ipi = (Vj - (qa + oa)) * gA + (Vj - (qb + ob)) * gB;
