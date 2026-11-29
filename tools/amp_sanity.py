@@ -1258,12 +1258,28 @@ def t_quarters(amp, R, pool, quick, di):
         for c in cl_for[k]:
             if c not in allc: allc.append(c)
     cl = allc; jobs = [(ci, k, v) for k in ks for ci, c in enumerate(cl) if c in cl_for[k] for v in st]
+    # (2026-11-28, coordinator's rulings for Hanwell; Hanwell's vendored copy, passed on to the suite's owner)
+    # - spec quarter_overlay {knob: {knob: value}}: that knob's quarters are judged with these settings laid over every
+    #   context (Presence at the 2203-equivalent loop, Feedback 7: a presence control can only act on the feedback there);
+    # - the clip_character knob is skipped wherever clip_character calls the context clean (Clip 0 pdl under exempt_pdl_db),
+    #   the same rule its texture check uses: Clay's spec accepts that Clip is subtle at clean settings.
+    ov = amp.s.get("quarter_overlay", {})
+    def ctx_kn(ci, k): return dict(cl[ci][1], **ov.get(k, {}))
+    cc = amp.s.get("clip_character") or {}; cck = cc.get("knob", "clip") if cc else None
+    clean_cc = set()
+    if cck in ks:
+        PMq = _perceptual(); alin = 10 ** (cc.get("linear_db", -40.0) / 20)
+        def pd(ci): kn = dict(ctx_kn(ci, cck), **{cck: 0}); return ci, PMq.pdl_of(amp.render(clip, kn), amp.render(clip * alin, kn) / alin)
+        for ci, v in pool.map(pd, [ci for ci, c in enumerate(cl) if c in cl_for[cck]]):
+            if v < cc.get("exempt_pdl_db", -10.5): clean_cc.add(ci)
+        jobs = [j for j in jobs if not (j[1] == cck and j[0] in clean_cc)]
     def run(j):
-        ci, k, v = j; kn = dict(cl[ci][1], **{k: v}); y = amp.render(clip, kn)
+        ci, k, v = j; kn = dict(ctx_kn(ci, k), **{k: v}); y = amp.render(clip, kn)
         return j, (shape_of(y), medium_thd(amp, kn), attack_db(amp.render(ch, kn, cab=False)), loud_level(y))
     res = dict(pool.map(run, jobs))
     for ci, (cn, ck) in enumerate(cl):
         for k in ks:
+            if k == cck and ci in clean_cc: R.check("quarters", f"{k} ({cn})", True, "clean here (Clip 0 pdl under the clip_character exemption): judged by clip_character"); continue
             if (ci, k, st[0]) not in res: continue
             r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
             for i in range(4):

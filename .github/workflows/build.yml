@@ -53,16 +53,16 @@ jobs:
       - name: Sanity suite (blocking, touch, aliasing, stability, knobs, rates, channels, pumping, random settings, clicks, effects at max, mono, presets, tone)
         if: runner.os == 'macOS'
         run: |
-          cmake --build build --config Release --target hanwell_cli
-          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile
+          cmake --build build --config Release --target hanwell_cli hanwell_cli_ref32
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/amp_sanity.py tests/sanity/hanwell.json --quick --cli build/hanwell_cli --json sanity.json
-      - name: Reference set (tone, loudness and aliasing against the reference engine's renders; touch and sweep)
+      - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine's renders; touch and sweep)
         if: runner.os == 'macOS'
         run: |
-          cmake --build build --config Release --target hanwell_cli_ref
+          cmake --build build --config Release --target hanwell_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
-          python3 tools/reference_check.py --cli build/hanwell_cli_ref --tight --no-sanity
-          python3 tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref --quick
+          python3 tools/reference_check.py --cli build/hanwell_cli_ref32 --tight --no-sanity
+          python3 tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref32 --quick
       - name: Sample files (format, channels, loudness, true peak, holes, length)
         if: runner.os == 'macOS'
         run: |
@@ -74,7 +74,7 @@ jobs:
         run: |
           tools/build_web.sh --check
           # the same renderer without fused multiply-add, which WebAssembly lacks: the strict check
-          c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off tools/hanwell_cli.cpp -o build/hanwell_cli_nofma
+          c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli_nofma
           ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav
           node tools/web_parity.mjs --cli build/hanwell_cli --wasm docs/play/hanwell.wasm --in parity_in.wav
           node tools/web_parity.mjs --cli build/hanwell_cli_nofma --wasm docs/play/hanwell.wasm --in parity_in.wav --limit -135
