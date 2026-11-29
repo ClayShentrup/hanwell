@@ -247,7 +247,7 @@ public:
         aaup.reset(); aadn.reset(); fxDn.reset(); v1.vs = v1.vsq;
         volN.reset(); jy.reset(); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(); c.gb.reset(); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.vfb = 0; c.drop1 = 0;
+            c.up.reset(); c.dn.reset(); c.ga.reset(); c.gb.reset(); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.vfb = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
             for (auto* b : {&c.piLA, &c.piLB, &c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
         }
         // the supply at rest
@@ -359,6 +359,7 @@ private:
         double vfb = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0;   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
         bool lpA = false, lpB = false;   // the drains' Miller poles, where the oversampled rate reaches them
         double drop1 = 0;   // the phase inverter's gate 1: the last solve's drop across its source (where the next solve starts)
+        double mPrev = 0, gaPrev = hwc::PW_BIAS, gbPrev = hwc::PW_BIAS;   // the last sample's gate 1 and power-character gates (ADAA)
     } ch[2];
     DelayLine echoL; Hall plate; Biquad echoLP, echoHP;
     bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0, echoD = 0, kEchoGlide = 0;
@@ -421,7 +422,7 @@ private:
     inline void quiescent(double& qa, double& qb) const { qa = stages().pi.qa(Vj); qb = stages().pi.qb(Vj); }   // the phase inverter's drains at rest, on this rail
     // gate 1 carries the signal, gate 2 (AC-coupled from the feedback node) the feedback: the pair amplifies the difference
     HW_INLINE inline void piStage(Channel& c, double m, double& oa, double& ob) {
-        HW_PROF(PI); stages().pi.tick(m, c.vfb, Vj, oa, ob);
+        HW_PROF(PI); stages().pi.tickMean(c.mPrev, m, c.vfb, Vj, oa, ob); c.mPrev = m;   // first-order ADAA over gate 1's move in the sample (gate 2, the feedback, held: no delay in the loop)
         if (c.lpA) oa = c.piLA.process(oa);
         if (c.lpB) ob = c.piLB.process(ob);
     }
@@ -429,7 +430,11 @@ private:
         using namespace hwc;
         HW_PROF(PW);
         const double ga = c.ga.tick(oa, pw, Vemu), gb = c.gb.tick(ob, pw, Vemu);
-        vda = pw.drain(ga, Vemu); vdb = pw.drain(gb, Vemu);
+        // first-order ADAA, centred: the mean of the stage's curve over a one-sample-wide span around the gate's present value,
+        // the span being this sample's move. A drive that flips the stage within a sample no longer aliases as a step would, and
+        // in the linear region it is the stage itself, with no added delay inside the feedback loop (the one-sided mean, from
+        // the last sample to this, delays the loop by half a sample and let it ring at Nyquist at Feedback 10)
+        { vda = pw.drainMean(c.gaPrev, ga, Vemu); vdb = pw.drainMean(c.gbPrev, gb, Vemu); c.gaPrev = ga; c.gbPrev = gb; }
         constexpr double gA = 1 / PI_RDA, gB = 1 / PI_RDB, gW = 1 / PW_RD;
         c.ipi = (Vj - (qa + oa)) * gA + (Vj - (qb + ob)) * gB;
         c.ipw = (2 * Vemu - vda - vdb) * gW;

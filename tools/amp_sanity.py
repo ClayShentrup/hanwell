@@ -201,8 +201,15 @@ def harmonic_shares(y, f, sr=SR):
     return db(H[1:].sum() / H[0]), db(Y[~harm].sum() / Y[fr >= 15].sum())
 
 class Report:
-    def __init__(self): self.rows = []; self.fails = 0
+    # (2026-11-28, Hanwell) known: the spec's known_exceptions, [{test, case, why}]. A failing check named there exactly (its test
+    # and case) is reported as WARN "known exception" with the why, so it stays visible but does not fail the run. Only for a
+    # limit the amp cannot reach at that one setting for a documented reason the coordinator accepted; a case that passes is
+    # simply PASS, and an exception that no longer matches any case is reported (the setting or its name changed).
+    def __init__(self, known=None): self.rows = []; self.fails = 0; self.known = {(k["test"], k["case"]): k["why"] for k in (known or [])}; self.seen = set()
     def check(self, test, name, ok, detail, warn_only=False):
+        if not ok and not warn_only and (test, name) in self.known:
+            warn_only = True; detail = f"known exception ({self.known[(test, name)]}): " + detail
+        if (test, name) in self.known: self.seen.add((test, name))
         st = "PASS" if ok else ("WARN" if warn_only else "FAIL")
         self.rows.append({"test": test, "case": name, "status": st, "detail": detail}); self.fails += st == "FAIL"
         print(f"  {st}  {name}: {detail}", flush=True)
@@ -1524,12 +1531,15 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--cli"); ap.add_argument("--quick", action="store_true")
     ap.add_argument("--only"); ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    spec = json.load(open(a.spec)); amp = Amp(spec, a.cli); R = Report(); di = guitar_di()
+    spec = json.load(open(a.spec)); amp = Amp(spec, a.cli); R = Report(spec.get("known_exceptions")); di = guitar_di()
     print(f"{spec['name']}: {amp.cli}"); t0 = time.time()
     with ThreadPoolExecutor(a.jobs) as pool:
         for name, fn in TESTS.items():
             if a.only and name not in a.only.split(","): continue
             fn(amp, R, pool, a.quick, di) if name in NEEDS_DI else fn(amp, R, pool, a.quick)
+    if not a.only:
+        for k in R.known:
+            if k not in R.seen: R.check("known_exceptions", f"{k[0]}: {k[1]}", False, "listed in known_exceptions but no such check ran (renamed or removed?)", warn_only=True)
     print(f"\n{spec['name']}: {R.fails} failed of {len(R.rows)} checks, {time.time() - t0:.0f} s")
     if a.json: json.dump({"amp": spec["name"], "limits": LIMITS, "results": R.rows}, open(a.json, "w"), indent=1)
     sys.exit(min(R.fails, 100))

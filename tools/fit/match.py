@@ -2,7 +2,7 @@
 curve (stepped sines), then the tone knobs by the long-term spectrum of the same guitar DI."""
 import numpy as np, soundfile as sf, subprocess, sys, itertools, json, os, re
 from scipy.signal import welch
-H = os.path.expanduser("~/hanwell"); CLI = f"{H}/tools/hanwell_cli"; W = f"{H}/work"
+H = os.path.expanduser("~/hanwell"); CLI = os.environ.get("HANWELL_CLI", f"{H}/build/hanwell_cli"); W = f"{H}/work"
 levels = [-36, -30, -24, -18, -12, -6]
 def ref_curve(tag):
     y, fs = sf.read(f"{W}/refs/ref_{tag}.wav"); st = y.mean(1)[50 * fs:]; out = []

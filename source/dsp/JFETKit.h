@@ -76,6 +76,28 @@ inline void cubicRows(const std::vector<float>& y, int nx, std::vector<float>& c
 inline double cubicAt(const float* c, double f) { return c[0] + f * (c[1] + f * (c[2] + f * (double)c[3])); }
 inline double cubicSlope(const float* c, double f) { return c[1] + f * (2.0 * c[2] + 3.0 * f * c[3]); }   // per unit of f
 
+// first-order antiderivative antialiasing (ADAA) on a row of cubic cells: the exact mean of the interpolant over [ta, tb]
+// (index units), from its antiderivative (each cell's quartic plus the running sum of the cells before it, in double).
+// Beyond the table's ends the interpolant is held at its end value, and so its antiderivative grows linearly there.
+inline void cubicPrefix(const std::vector<float>& c, int nx, std::vector<double>& P) {
+    const size_t rows = c.size() / 4 / (size_t)nx; P.assign(rows * (size_t)nx, 0.0);
+    for (size_t r = 0; r < rows; ++r) { double s = 0; for (int i = 0; i < nx; ++i) { P[r * nx + (size_t)i] = s;
+        if (i + 1 < nx) { const float* q = &c[(r * nx + (size_t)i) * 4]; s += q[0] + q[1] / 2.0 + q[2] / 3.0 + q[3] / 4.0; } } }
+}
+inline double cubicInt(const float* q, double f) { return f * (q[0] + f * (q[1] / 2.0 + f * (q[2] / 3.0 + f * (q[3] / 4.0)))); }
+// the antiderivative of row r at index position t (unclamped)
+inline double rowF(const std::vector<float>& c, const std::vector<double>& P, size_t r, int nx, double t) {
+    const double lo = 0.0, hi = nx - 1.001, tc = t < lo ? lo : (t > hi ? hi : t); const int i = (int)tc; const double f = tc - i;
+    const float* q = &c[(r * nx + (size_t)i) * 4];
+    return P[r * nx + (size_t)i] + cubicInt(q, f) + (t - tc) * cubicAt(q, f);
+}
+// the mean over [ta, tb] of row r: (F(tb) - F(ta)) / (tb - ta), or the value at the middle when the two are within 1e-6 of a cell
+inline double rowMean(const std::vector<float>& c, const std::vector<double>& P, size_t r, int nx, double ta, double tb) {
+    const double d = tb - ta;
+    if (std::abs(d) < 1e-6) { const double tm = 0.5 * (ta + tb), tc = tm < 0 ? 0 : (tm > nx - 1.001 ? nx - 1.001 : tm); const int i = (int)tc; return cubicAt(&c[(r * nx + (size_t)i) * 4], tc - i); }
+    return (rowF(c, P, r, nx, tb) - rowF(c, P, r, nx, ta)) / d;
+}
+
 // linear interpolation in a uniform table
 struct Tab1 {
     std::vector<float> y, c; double x0 = 0, x1 = 1, inv = 1;
@@ -95,8 +117,15 @@ struct Tab1 {
 struct Tab2 {
     std::vector<float> y, c; double x0 = 0, x1 = 1, r0 = 0, r1 = 1, ix = 1, ir = 1; int nx = 2, nr = 2;
     void init(double a, double b, int n, double ra, double rb, int m) { x0 = a; x1 = b; nx = n; r0 = ra; r1 = rb; nr = m; ix = (n - 1) / (b - a); ir = (m - 1) / (rb - ra); y.assign((size_t)n * m, 0.f); }
-    void finalize() { cubicRows(y, nx, c); }
+    std::vector<double> P;   // the rows' antiderivatives (mean())
+    void finalize() { cubicRows(y, nx, c); cubicPrefix(c, nx, P); }
     float& at(int i, int k) { return y[(size_t)k * nx + i]; }
+    // the mean of the interpolant over x in [xa, xb] at rail r (first-order ADAA)
+    inline double mean(double xa, double xb, double r) const {
+        const double u = clampd((r - r0) * ir, 0.0, nr - 1.001); const int k = (int)u; const double g = u - k;
+        const double ta = (xa - x0) * ix, tb = (xb - x0) * ix;
+        const double lo = rowMean(c, P, (size_t)k, nx, ta, tb), hi = rowMean(c, P, (size_t)k + 1, nx, ta, tb); return lo + g * (hi - lo);
+    }
     inline double row0(double x) const {   // a table with one real row (the fixed-rail stages): no rail interpolation
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = (int)t; return cubicAt(&c[(size_t)i * 4], t - i);
     }
@@ -186,6 +215,7 @@ struct CSStage {
     }
     inline void at(double vg, double rail, double& vd, double& vs) const { vd = td(vg, rail); vs = ts(vg, rail); }
     inline double drain(double vg, double rail) const { return nr > 1 ? td(vg, rail) : td.row0(vg); }
+    inline double drainMean(double va, double vb, double rail) const { return td.mean(va, vb, nr > 1 ? rail : rlo); }   // the mean over the gate moving va -> vb (ADAA)
     // the input capacitance at the bias (gate at 0 V for the preamp stages)
     double inputCap(double vg0) const {
         double d0, s0, d1, s1; solve(vg0, vdd, d0, s0); solve(vg0 + 1e-3, vdd, d1, s1);
@@ -305,7 +335,9 @@ struct Follower {
 // trilinear table over (x, c, r)
 struct Tab3 {
     std::vector<float> y, cf; double x0, ix, c0, ic, r0, ir; int nx, nc, nr;
+    std::vector<double> P;   // the rows' antiderivatives along x, for pairMean (built by withPrefix)
     void finalize() { cubicRows(y, nx, cf); }
+    void withPrefix() { cubicPrefix(cf, nx, P); }
     void init(double xa, double xb, int n, double ca, double cb, int m, double ra, double rb, int l) {
         x0 = xa; nx = n; ix = (n - 1) / (xb - xa); c0 = ca; nc = m; ic = (m - 1) / (cb - ca); r0 = ra; nr = l; ir = (l - 1) / (rb - ra);
         y.assign((size_t)n * m * l, 0.f);
@@ -327,6 +359,16 @@ struct Tab3 {
         auto plane = [&](const float* p) { const double lo = cubicAt(p, f), hi = cubicAt(p + 4 * nx, f); return lo + g * (hi - lo); };
         const double a0 = plane(&A.cf[o0]), a1 = plane(&A.cf[o1]), b0 = plane(&B.cf[o0]), b1 = plane(&B.cf[o1]);
         a = a0 + h * (a1 - a0); b = b0 + h * (b1 - b0);
+    }
+    // two tables' means over x in [xa, xb] at (c, r) (first-order ADAA; both need withPrefix)
+    static inline void pairMean(const Tab3& A, const Tab3& B, double xa, double xb, double c, double r, double& a, double& b) {
+        const double u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
+        const int j = (int)u, k = (int)v; const double g = u - j, h = v - k, ta = (xa - A.x0) * A.ix, tb = (xb - A.x0) * A.ix;
+        const size_t r00 = (size_t)k * A.nc + j, r01 = r00 + 1, r10 = r00 + A.nc, r11 = r10 + 1; const int nx = A.nx;
+        auto m4 = [&](const Tab3& T) {
+            const double p00 = rowMean(T.cf, T.P, r00, nx, ta, tb), p01 = rowMean(T.cf, T.P, r01, nx, ta, tb), p10 = rowMean(T.cf, T.P, r10, nx, ta, tb), p11 = rowMean(T.cf, T.P, r11, nx, ta, tb);
+            const double p0 = p00 + g * (p01 - p00), p1 = p10 + g * (p11 - p10); return p0 + h * (p1 - p0); };
+        a = m4(A); b = m4(B);
     }
     // the same interpolant and its slope along x (the derivative of the Catmull-Rom cubic, blended as the values are)
     inline double withSlope(double x, double c, double r, double& dydx) const {
@@ -390,7 +432,7 @@ struct DiffPair {
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
             }
         });
-        ta.finalize(); tb.finalize(); tg.finalize(); qa.finalize(); qb.finalize(); qj.finalize();
+        ta.finalize(); tb.finalize(); tg.finalize(); qa.finalize(); qb.finalize(); qj.finalize(); ta.withPrefix(); tb.withPrefix();
         // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
         uOn = 14;
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
@@ -424,6 +466,9 @@ struct DiffPair {
     }
     // g1, g2: the gates' AC swings (signal, feedback); AC outputs
     inline void tick(double g1, double g2, double rail, double& oa, double& ob) const { Tab3::pair(ta, tb, g1 - g2, g2, rail, oa, ob); }
+    // the same, as the mean over gate 1 moving from g1a to g1b in the sample (gate 2 and the rail held): first-order ADAA, so
+    // a drive that flips the pair within a sample does not alias as a step would
+    inline void tickMean(double g1a, double g1b, double g2, double rail, double& oa, double& ob) const { Tab3::pairMean(ta, tb, g1a - g2, g1b - g2, g2, rail, oa, ob); }
     // gate 1 behind a Thevenin source (v0, r), with gate 2 at g2: the voltage that balances gate 1's junction current
     // drop: the previous solve's v0 - gate (the caller keeps it, one per gate): the next solve starts there, since at the
     // oversampled rate the drop barely moves from one sample to the next
