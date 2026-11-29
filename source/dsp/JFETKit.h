@@ -419,6 +419,7 @@ struct DiffPair {
     // real leak once the pair is driven into cutoff, where the junction stops following (a hot Master: the coupling cap's
     // charge, and so the pair's bias shift, are then the netlist's)
     double rl1 = 0, rl2 = 0;
+    static constexpr double U_LO = -30, U_HI = 14;
     Tab3 ta, tb, tg; Tab1 qa, qb, qj; double rail0 = 33, uOn = 0;   // uOn: below this gate-1 swing its junction current is nil
     // gates at absolute voltages g1, g2: drain voltages and gate 1's junction current
     void solve(double g1, double g2, double v, double& oa, double& ob, double& ig1) const {
@@ -456,8 +457,10 @@ struct DiffPair {
     }
     void build(double railLo, double railHi, int m, double nominal) {
         rail0 = nominal; smallSignal(nominal);
-        const int NU = 241, NC = 17;
-        ta.init(-14, 14, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta;
+        // gate 1's swing from U_LO to U_HI: a hot Master drives it to -21 V (harder playing further) (its coupling cap's charge on top of the
+        // swing), where the pair is cut off and gate 1's leak current is all the netlist's (see rl1); the table must reach it
+        const int NU = 379, NC = 17;
+        ta.init(U_LO, U_HI, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta;
         qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
         parallelRows(m * NC, [&](int row) {
             const int k = row / NC, jc = row % NC;
@@ -465,7 +468,7 @@ struct DiffPair {
             double a0, b0, g0; solve(j0, j0, v, a0, b0, g0);
             if (jc == 0) { qa.y[(size_t)k] = (float)a0; qb.y[(size_t)k] = (float)b0; qj.y[(size_t)k] = (float)j0; }
             for (int i = 0; i < NU; ++i) {
-                const double u = -14 + 28.0 * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
+                const double u = U_LO + (U_HI - U_LO) * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
                 double a, b, g, jj; solveJ(j0 + c + u, j0 + c, v, a, b, g, jj);
                 if (rl1 > 0) g -= (c + u) * (1 - kj) / rl1;   // the linear part of gate 1's leak is the drive network's (see rl1)
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
@@ -475,7 +478,7 @@ struct DiffPair {
         // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
         uOn = 14;
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
-            if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -4 + 8.0 * jc / (NC - 1) + (-14 + 28.0 * i / (NU - 1))); break; }
+            if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -4 + 8.0 * jc / (NC - 1) + (U_LO + (U_HI - U_LO) * i / (NU - 1))); break; }
         uOn -= 0.25;
         // per (feedback swing, rail) row, the running maximum of |gate current| along the swing: for the cut-off bounds below
         pmax.assign(tg.y.size(), 0.f);
@@ -512,17 +515,28 @@ struct DiffPair {
     // drop: the previous solve's v0 - gate (the caller keeps it, one per gate): the next solve starts there, since at the
     // oversampled rate the drop barely moves from one sample to the next
     inline double gate(double v0, double r, double g2, double rail, double& drop, const Bound& bound) const {
-        if (v0 < uOn || surelyOff(v0 - g2, g2, rail, bound)) { drop = 0; return v0; }
+        // (below uOn gate 1's junction is off, but with a leak (rl1) the leak's own part of tg is not: once the pair is cut off the
+        // junction stops following and the leak carries the netlist's current, which recharges the coupling cap; only without a
+        // leak is the swing under uOn a sure no-current)
+        if (surelyOff(v0 - g2, g2, rail, bound)) { drop = 0; return v0; }
+        if (v0 < uOn) {   // the junction is off: only the leak's own part, smooth and far weaker than 1 / r, so one Newton step from v0
+            if (rl1 <= 0) { drop = 0; return v0; }
+            double s; const double i0 = tg.withSlope(v0 - g2, g2, rail, s);
+            drop = r * i0 / (1 + r * s); return v0 - drop;
+        }
         auto ig = [&](double g) { return tg(g - g2, g2, rail); };
         // not conducting (under 1 uV across the source): the gate is v0. Tested first when the last solve found no drop;
         // otherwise only if this solve's drop comes out that small (it is then under 1 uV only if that test passes)
-        auto off = [&] { return ig(v0) * r < 1e-6; };
-        if (drop < 1e-5 && off()) { drop = 0; return v0; }
+        auto off = [&] { return std::abs(ig(v0)) * r < 1e-6; };
+        if (std::abs(drop) < 1e-5 && off()) { drop = 0; return v0; }
         // Newton on f(g) = (v0 - g)/r - ig(g), falling in g, inside a bracket [lo, hi]: hi = v0 (f < 0 there); lo is found
         // only if a step leaves the bracket. The slope is the table's own (exact for its interpolant), so the steps converge
         // quadratically: after a step under 1e-7 V the root is closer than 1e-12 V
-        double lo = -1e300, hi = v0, g = v0 - drop;
-        if (!(g < hi)) g = v0;
+        // f(v0) = -ig(v0): with gate 1 conducting it is negative and the root is under v0; with the leak's current flowing in
+        // (the pair cut off) it is positive and the root is above v0
+        const bool above = ig(v0) < 0;
+        double lo = above ? v0 : -1e300, hi = above ? 1e300 : v0, g = v0 - drop;
+        if (!(g > lo && g < hi)) g = v0;
         double s, ii = tg.withSlope(g - g2, g2, rail, s);
         for (int it = 0; it < 50; ++it) {
             const double f = (v0 - g) / r - ii; if (f > 0) lo = g; else hi = g;
@@ -530,12 +544,13 @@ struct DiffPair {
             double n = g - f / df;
             if (!(n > lo && n < hi)) {
                 if (lo < -1e299) { lo = v0 - 2; while (ig(lo) * r > v0 - lo) lo -= 2; }
+                if (hi > 1e299) { hi = v0 + 2; while (ig(hi) * r < v0 - hi) hi += 2; }
                 if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
             }
             if (std::abs(n - g) < 1e-7) { g = n; break; }
             g = n; ii = tg.withSlope(g - g2, g2, rail, s);
         }
-        if (v0 - g < 2e-6 && off()) { drop = 0; return v0; }
+        if (std::abs(v0 - g) < 2e-6 && off()) { drop = 0; return v0; }
         drop = v0 - g; return g;
     }
 };
