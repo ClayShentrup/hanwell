@@ -612,6 +612,32 @@ struct BypassedQ { const Tab2* t = nullptr; const double* vs = nullptr; inline d
 // a Tab2 read at a fixed second coordinate (a fixed-rail stage's charge over its gate voltage)
 struct Tab2At { const Tab2* t = nullptr; double r = 0; inline double withSlope(double x, double& s) const { return t->withSlope(x, r, s); } };
 
+// A phase-inverter drain's capacitance (1.3): the stray/Miller capacitor to ground (C_MILLER) and the JFET's gate-drain junction
+// (Cgd, SPICE's depletion charge, its other end at the gate's voltage this sample), behind the drain's resistor R from the pair's
+// static drain voltage (the tables'). The node's charge q(vd) = Cm vd - Cgd0 Q(vg - vd) is linearized about a predicted drain voltage
+// and integrated by BDF2 (the pole, 180-280 kHz, lies past a 384 kHz rate's Nyquist: L-stable, where the trapezoidal rule would ring),
+// so per sample the drain is linear in the static drain: vd = b0 vstatic + z1 (AC, about rest), what the loop's solve needs.
+// Until 1.3 the drains had a fixed 1/(2 pi R Cm) pole, and only where the oversampled rate reached it (not at 384 kHz).
+struct DrainCharge {
+    using DQ = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>;
+    static constexpr double CGD0 = rootstock::dsp::j201::Junctions::cgd0;
+    double R = 56e3, cm = 10e-12, fs = 0, rest = 0;
+    double qa = 0, qb = 0, d1 = 0, d2 = 0, d3 = 0;   // the node's charge at n-1, n-2; the drain (absolute) at n-1..n-3
+    double b0 = 1, z1 = 0, vdp = 0, qp = 0, ce = 0, vgNow = 0;
+    double charge(double vd, double vg, double& c) const { double cj; const double q = cm * vd - CGD0 * DQ::q(vg - vd, cj); c = cm + CGD0 * cj; return q; }
+    void reset(double vdRest, double vgRest) { rest = vdRest; d1 = d2 = d3 = vdRest; double c; qa = qb = charge(vdRest, vgRest, c); b0 = 1; z1 = 0; }
+    // this sample's map from the static drain (AC) to the drain (AC), with the gate at vg (absolute)
+    inline void prepare(double vg, double vdRest) {
+        rest = vdRest; vgNow = vg; vdp = 3 * d1 - 3 * d2 + d3; qp = charge(vdp, vg, ce);
+        const double g = 1.5 * ce * fs, h = (1.5 * (qp - ce * vdp) - 2 * qa + 0.5 * qb) * fs, G = 1 / R + g;
+        b0 = (1 / R) / G; z1 = b0 * rest - rest - h / G;
+    }
+    inline double commit(double vstatic) {   // after prepare(): the drain (AC) for this static drain, committed
+        const double vd = b0 * vstatic + z1, va = vd + rest;
+        const double q = qp + ce * (va - vdp); qb = qa; qa = q; d3 = d2; d2 = d1; d1 = va; return vd;
+    }
+};
+
 // The gate's junctions (1.3): Cgs to the stage's source and Cgd to its drain, each with SPICE's depletion charge (the J201's card,
 // as the netlist's J201MX carries them), integrated by BDF2 (Rootstock junction.h) inside the gate node's solve. The drain and the
 // source follow the gate through the stage's own tables, so the gate's charge is q(vg) = Cgs0 Q(vg - vs(vg)) + Cgd0 Q(vg - vd(vg)):

@@ -287,6 +287,7 @@ public:
         for (auto& c : ch) {
             c.pin.clear(); c.pin.rs = R_RET; c.pin.C(0, 1, C_PIIN); c.pin.R(1, -1, R_PILEAK / (1 - stages().pi.kj)); c.pin.C(1, -1, C_PIADD);   // gate 1's own capacitance is its junction charge (g1q)
             c.g1q.fs = FSI; c.g1Qa.t = &stages().pi.tq;
+            c.dA.R = PI_RDA; c.dB.R = PI_RDB; c.dA.cm = c.dB.cm = C_MILLER; c.dA.fs = c.dB.fs = FSI;
             c.pin.out = 1; c.pin.ports(1); c.pin.build(FSI);
         }
         stages().pi.buildBound(ch[0].pin.Z[0][0], pinBound);
@@ -307,8 +308,8 @@ public:
         aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; v1q.reset(0); strI = strQ = 0;
         volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(pw.vdd); c.gb.reset(pw.vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1Qa.g2 = 0; c.g1Qa.rail = PI_VDD; c.g1q.reset(0); c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
-            for (auto* b : {&c.piLA, &c.piLB, &c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
+            c.up.reset(); c.dn.reset(); c.ga.reset(pw.vdd); c.gb.reset(pw.vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1Qa.g2 = 0; c.g1Qa.rail = PI_VDD; c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
+            for (auto* b : {&c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
         }
         // the supply at rest
         Bp = Bn = Bop = Bon = VNL - RSRC * IQ; Dp = Dn = 0; Vj = PI_VDD; Vemu = PI_VDD;
@@ -445,9 +446,9 @@ private:
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
         OSUp up; OSDown dn; CoupledGate ga, gb; Network<4> spk, spkSat; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
         PairQ g1Qa; GateCharge<PairQ> g1q;   // the phase inverter's gate-1 junction charge
-        Biquad piLA, piLB, ampLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
+        Biquad ampLP, cab0, cab1, cab2, cab3, cab4, cab5, cab6;
+        DrainCharge dA, dB;   // the pair's drains: C_MILLER and the gate-drain junctions
         double vfb = 0, vfbPrev = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0;   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
-        bool lpA = false, lpB = false;   // the drains' Miller poles, where the oversampled rate reaches them
         double drop1 = 0;   // the phase inverter's gate 1: the last solve's drop across its source (where the next solve starts)
         double mPrev = 0, gaPrev = hwc::PW_BIAS, gbPrev = hwc::PW_BIAS;   // the last sample's gate 1 and power-character gates (ADAA)
     } ch[2];
@@ -563,8 +564,9 @@ private:
           L.sa = -shiftSlope([&](double u) { return S.pi.ta(u, v0, Vj); }, a, b);
           L.sb = -shiftSlope([&](double u) { return S.pi.tb(u, v0, Vj); }, a, b); }
         double oa = L.oa, ob = L.ob, sa = L.sa, sb = L.sb;
-        if (c.lpA) { oa = c.piLA.b0 * oa + c.piLA.z1; sa *= c.piLA.b0; }
-        if (c.lpB) { ob = c.piLB.b0 * ob + c.piLB.z1; sb *= c.piLB.b0; }
+        { double qa, qb; quiescent(qa, qb); const double j0 = S.pi.qj(Vj);   // the drains' capacitance (gate 1 at m, gate 2 at the loop's prediction)
+          c.dA.prepare(j0 + m, qa); c.dB.prepare(j0 + v0, qb); }
+        oa = c.dA.b0 * oa + c.dA.z1; sa *= c.dA.b0; ob = c.dB.b0 * ob + c.dB.z1; sb *= c.dB.b0;
         c.ga.prepare(pw, Vemu); c.gb.prepare(pw, Vemu);   // the gates' junction charges linearized for this sample
         auto side = [&](const CoupledGate& g, double prev, double o, double so, double& gt, double& vd, double& sd) {
             const double vth = g.peekVth(o); gt = CoupledGate::clampGate(pw, vth, g.rth(), Vemu);
@@ -596,7 +598,7 @@ private:
         using namespace hwc;
         const double dv = L.v - L.v0;
         double oa = L.oa + L.sa * dv, ob = L.ob + L.sb * dv; c.mPrev = m;
-        { HW_PROF(PI); if (c.lpA) oa = c.piLA.process(oa); if (c.lpB) ob = c.piLB.process(ob); }
+        { HW_PROF(PI); oa = c.dA.commit(oa); ob = c.dB.commit(ob); }
         HW_PROF(PW);
         const double ga = c.ga.tick(oa, pw, Vemu), gb = c.gb.tick(ob, pw, Vemu);
         if (&c == &ch[0]) { HW_TAP(4, oa); HW_TAP(5, ga); }
@@ -818,11 +820,7 @@ private:
         fbAmt = std::pow(taper(p.feedback / 10, TAPER_FB), FB_LAW);   // the 100k Feedback pot (a 16% law, x^2.6), a divider from node F
         const double pr = taper(p.presence / 10, TAPER_PRES), rpres = presLaw(1 - pr);
         for (auto& c : ch) {
-            // the drains' stray/Miller capacitance: a pole far above audio; modelled only where the oversampled rate reaches it
-            { const double fa = 1 / (2 * kPi * PI_RDA * C_MILLER), fb = 1 / (2 * kPi * PI_RDB * C_MILLER);
-              c.lpA = fa < 0.4 * FSI; c.lpB = fb < 0.4 * FSI;
-              if (c.lpA) c.piLA.lp1(fa, FSI); else c.piLA.set(1, 0, 0, 0, 0);
-              if (c.lpB) c.piLB.lp1(fb, FSI); else c.piLB.set(1, 0, 0, 0, 0); }
+            // (the drains' stray/Miller capacitance and gate-drain junctions: Channel::dA, dB, a DrainCharge each)
             c.ampLP.lp1(AMP_BW, FSI);
             for (auto* n : {&c.spk, &c.spkSat}) {
                 n->clear(); n->rs = n == &c.spk ? RO : R_SAT;
