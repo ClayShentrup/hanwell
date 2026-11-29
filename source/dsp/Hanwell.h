@@ -281,7 +281,6 @@ public:
         // gain: about 47 pF, a pole near 32 kHz, as the netlist's J201 has it), trapezoidal
         { const double gs = (RIN1 + RIN2) / (RIN1 * RIN2); v1r = 1 / gs; }   // V1's gate: the pad's Thevenin; its own capacitance is its junction charge (v1q)
         v1q.fs = FSI; bindCharges();
-        v2a = stages().v2a; pw = stages().pw; v2a.clampR = pw.clampR = -1;
         kb1 = R_BUFIN / (R_BUFIN + v1.rout); kb2 = R_BUFIN / (R_BUFIN + stages().cold.rout);
         // each power section's input with the loop in: the return's 22k -> 220n -> gate 1 (the leak and capacitance the
         // gate presents, as on the Master with the loop out)
@@ -309,14 +308,14 @@ public:
         aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; v1q.q.vs = v1.vsq; v1q.reset(0); strI = strQ = 0;
         volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(pw.vdd); c.gb.reset(pw.vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.g2 = 0; c.g1q.q.rail = PI_VDD; c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
+            c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.g2 = 0; c.g1q.q.rail = PI_VDD; c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
             for (auto* b : {&c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
         }
         // the supply at rest
         Bp = Bn = Bop = Bon = VNL - RSRC * IQ; Dp = Dn = 0; Vj = PI_VDD; Vemu = PI_VDD;
         { const auto& S = stages(); for (int it = 0; it < 200; ++it) {   // settle the JFET rails at their quiescent load
             const double ipi = 2 * ((Vj - S.pi.qa(Vj)) / PI_RDA + (Vj - S.pi.qb(Vj)) / PI_RDB);
-            double vd, vs; pw.at(PW_BIAS, Vemu, vd, vs); const double ipw = 4 * (Vemu - vd) / PW_RD;
+            double vd, vs; pwS().at(PW_BIAS, Vemu, vd, vs); const double ipw = 4 * (Vemu - vd) / PW_RD;
             Vemu = Vj - EMU_DIV_R * ipw; Vj = Bp - RFEED * (ipi + ipw); } }
     }
     // before prepare() there is nothing to rebuild: the parameters are only stored, and prepare() applies them
@@ -440,7 +439,11 @@ private:
     Params p; bool prepared = false;
     double fs = 48000, FSI = 384000;
     OSUp aaup; OSDown fxDn;
-    CSBypassed v1; Clamp jub; CSStage v2a, pw;   // per-instance copies: each holds its own gate-clamp table (the cold clipper's is shared)
+    CSBypassed v1; Clamp jub;
+    // V2a and the power-character stage: the shared stages (their gates' clamps are solved exactly since 1.3, so no engine
+    // needs its own clamp table, and no engine's copy, snapshot or shadow carries their tables)
+    static const CSStage& v2aS() { return stages().v2a; }
+    static const CSStage& pwS() { return stages().pw; }
     double coldU = 0, coldUClip = 0;   // ln of the cold clipper's gate-network port resistance (the Gain pot; with Clip up, the hold buffer's CLIP_ROUT)
     DiffPair::Bound stackBound, pinBound;   // where the phase inverter's gate 1 surely draws nothing, behind the Master (loop out) or the return   // the currents node J (Clip) and node Y (V2a's gate) drew at the last sample
     Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn, gn;   // kn: the Clip strings' node; gn: the Clip stage's hold buffer into the cold clipper's gate
@@ -502,10 +505,10 @@ private:
         const double v0 = jy.portOpen(0, a2), r = jy.Z[0][0];
         // the gate's junction charge (v2aq) and conduction, solved against the network's Thevenin
         v2aq.prepare(); double vt, rt, g;
-        v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2a, vt, rt, PRE_VDD);
-        for (int it = 0; it < 8 && !v2aq.near(g); ++it) { v2aq.linearize(g); v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2a, vt, rt, PRE_VDD); }
+        v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2aS(), vt, rt, PRE_VDD);
+        for (int it = 0; it < 8 && !v2aq.near(g); ++it) { v2aq.linearize(g); v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2aS(), vt, rt, PRE_VDD); }
         v2aq.commit(g); double I = (v0 - g) / r;
-        vd4 = v2a.drain(jy.commit(a2, &I), PRE_VDD); }
+        vd4 = v2aS().drain(jy.commit(a2, &I), PRE_VDD); }
         // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
         // with the loop in, into the send buffer
         HW_PROF(STACK);
@@ -568,12 +571,12 @@ private:
         { double qa, qb; quiescent(qa, qb); const double j0 = S.pi.qj(Vj);   // the drains' capacitance (gate 1 at m, gate 2 at the loop's prediction)
           c.dA.prepare(j0 + m, qa); c.dB.prepare(j0 + v0, qb); }
         oa = c.dA.b0 * oa + c.dA.z1; sa *= c.dA.b0; ob = c.dB.b0 * ob + c.dB.z1; sb *= c.dB.b0;
-        c.ga.prepare(pw, Vemu); c.gb.prepare(pw, Vemu);   // the gates' junction charges linearized for this sample
+        c.ga.prepare(pwS(), Vemu); c.gb.prepare(pwS(), Vemu);   // the gates' junction charges linearized for this sample
         auto side = [&](const CoupledGate& g, double prev, double o, double so, double& gt, double& vd, double& sd) {
-            const double vth = g.peekVth(o); gt = CoupledGate::clampGate(pw, vth, g.rth(), Vemu);
-            const double sg = gt == vth ? g.kv : (CoupledGate::clampGate(pw, vth + 1e-5, g.rth(), Vemu) - gt) * 1e5 * g.kv;   // d gate / d o
-            vd = pw.drainMean(prev, gt, Vemu);
-            sd = endSlope([&](double x) { return pw.drain(x, Vemu); }, prev, gt, vd);   // d drain / d gate
+            const double vth = g.peekVth(o); gt = CoupledGate::clampGate(pwS(), vth, g.rth(), Vemu, g.low);
+            const double sg = gt == vth ? g.kv : (CoupledGate::clampGate(pwS(), vth + 1e-5, g.rth(), Vemu, g.low) - gt) * 1e5 * g.kv;   // d gate / d o
+            vd = pwS().drainMean(prev, gt, Vemu);
+            sd = endSlope([&](double x) { return pwS().drain(x, Vemu); }, prev, gt, vd);   // d drain / d gate
             return sd * sg * so;   // d drain / d v
         };
         const double dA = side(c.ga, c.gaPrev, oa, sa, L.ga, L.vda, L.sda), dB = side(c.gb, c.gbPrev, ob, sb, L.gb, L.vdb, L.sdb);
@@ -601,7 +604,7 @@ private:
         double oa = L.oa + L.sa * dv, ob = L.ob + L.sb * dv; c.mPrev = m;
         { HW_PROF(PI); oa = c.dA.commit(oa); ob = c.dB.commit(ob); }
         HW_PROF(PW);
-        const double ga = c.ga.tick(oa, pw, Vemu), gb = c.gb.tick(ob, pw, Vemu);
+        const double ga = c.ga.tick(oa, pwS(), Vemu), gb = c.gb.tick(ob, pwS(), Vemu);
         if (&c == &ch[0]) { HW_TAP(4, oa); HW_TAP(5, ga); }
         vda = L.vda + L.sda * (ga - L.ga); vdb = L.vdb + L.sdb * (gb - L.gb); c.gaPrev = ga; c.gbPrev = gb;
         if (&c == &ch[0]) HW_TAP(6, vda);
@@ -817,7 +820,7 @@ private:
             else { *sc = *pc; *sg = *pg; }
         }
         sagR = p.sag >= 0.05 ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0.0;   // the Sag pot on its law
-        pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
+        for (auto& c : ch) c.ga.low = c.gb.low = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
         fbAmt = std::pow(taper(p.feedback / 10, TAPER_FB), FB_LAW);   // the 100k Feedback pot (a 16% law, x^2.6), a divider from node F
         const double pr = taper(p.presence / 10, TAPER_PRES), rpres = presLaw(1 - pr);
         for (auto& c : ch) {

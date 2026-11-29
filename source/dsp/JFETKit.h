@@ -695,7 +695,7 @@ struct CoupledGate {
     static constexpr double CGS0 = rootstock::dsp::j201::Junctions::cgs0, CGD0 = rootstock::dsp::j201::Junctions::cgd0;
     double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, cg = 0, h = 0, vc = 0, ic = 0, greq = 0, fs = 0;
     double qa = 0, qb = 0, g1 = 0, g2 = 0, g3 = 0, q0 = 0;   // the charge at n-1, n-2; the gate at n-1..n-3; the charge at rest
-    double kv = 0, kb = 0, rt = 0, vgp = 0, qp = 0, ce = 0;   // this sample's Thevenin (vth = kv veq + kb, through rt) and the charge's linearization
+    double kv = 0, kb = 0, rt = 0, vgp = 0, qp = 0, ce = 0; bool low = false;   // low: Sag in (see clampGate)   // this sample's Thevenin (vth = kv veq + kb, through rt) and the charge's linearization
     void build(double fsi) { fs = fsi; h = 1 / (2 * c * fs); greq = 1 / (rsrc + h); }
     double rth() const { return rt; }
     // the gate's charge (in pC) over the gate voltage and the rail, the drain and source following as the stage's exact solve has
@@ -720,15 +720,17 @@ struct CoupledGate {
     }
     static constexpr double TOL_V = 1e-3;   // re-linearize the charge where the gate landed when it is further than this (Newton on q)
     inline double peekVth(double vsrc) const { return kv * (vsrc - vc - h * ic) + kb; }   // the open-circuit gate for this input, nothing committed
-    static inline double clampGate(const CSStage& st, double v, double r, double rail) {   // the junction's conduction, exact against (v, r)
-        const double on = st.lowOn ? std::min(st.vgOn, st.vgMin) : st.vgOn; if (v <= on) return v;
+    // the junction's conduction, exact against (v, r); low: the stage may be starved below its nominal rail (Sag in), so its
+    // onset reaches down to vgMin
+    static inline double clampGate(const CSStage& st, double v, double r, double rail, bool low = false) {
+        const double on = low ? std::min(st.vgOn, st.vgMin) : st.vgOn; if (v <= on) return v;
         // under 1 uV across r at v itself: the gate is v (a starved rail's onset region, mostly; one exp, not a Newton)
         if (J201::IS * std::exp(std::min((v - st.ts(v, rail)) / J201::VT, 80.0)) * r < 1e-6) return v;
         return st.gateSolve(v, r, rail, on - 1);
     }
     inline double tick(double vsrc, const CSStage& st, double rail) {   // after prepare()
-        const double veq = vsrc - vc - h * ic; double g = clampGate(st, kv * veq + kb, rt, rail);
-        for (int it = 0; it < 8 && std::abs(g - vgp) > TOL_V; ++it) { linearize(st, g, rail); g = clampGate(st, kv * veq + kb, rt, rail); }
+        const double veq = vsrc - vc - h * ic; double g = clampGate(st, kv * veq + kb, rt, rail, low);
+        for (int it = 0; it < 8 && std::abs(g - vgp) > TOL_V; ++it) { linearize(st, g, rail); g = clampGate(st, kv * veq + kb, rt, rail, low); }
         const double i = (veq - g) * greq;
         vc += h * (i + ic); ic = i;
         const double q = qp + ce * (g - vgp); qb = qa; qa = q; g3 = g2; g2 = g1; g1 = g;
