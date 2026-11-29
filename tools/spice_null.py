@@ -123,7 +123,7 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
                                 "RCLS clo clk 4.7k", "DCLU clk 0 LEDU", "DCLD 0 clk LEDD", f"BCLM x 0 V={sclamp(f'{m:.9g}*V(clk)')}"])
         else: clipin = "EBX x 0 fb 0 1"
         mas = c(vr.taperMaster(master / 10), 0.001, 1); rcut = 101e3 * np.exp(-np.log(101.0) * vr.law11(vr.CUTLAW, cut / 10))
-        gl = c(glass / 10, 0, 1); tau = ((1 + 3.21) ** gl - 1) / 3.21; rglass = c((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12
+        gl = c(glass / 10, 0, 1); tau = ((1 + 5.35) ** gl - 1) / 5.35   # (2026-11-29) Rindu's Glass law, as Rindu.h glassR now; Glass 10 unchanged; rglass = c((1470 + 100) / max(tau, 1e-6) - 100, 1470, 101470) if gl > 0.01 else 1e12
         gsag = 1 - (1 - c(sag / 10, 0, 1)) ** 2 if sag >= 0.05 else 0
         nU, nD = 0.12 / 0.025852, 0.13 / 0.025852; isU, isD = 1e-3 / np.exp(2.15 / 0.12), 1e-3 / np.exp(2.75 / 0.13)
         spkn = (70 + 8.0) / 8.0 / 70 * vr.KLM

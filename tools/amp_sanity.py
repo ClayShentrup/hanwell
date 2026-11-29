@@ -1258,9 +1258,9 @@ def t_quarters(amp, R, pool, quick, di):
         for c in cl_for[k]:
             if c not in allc: allc.append(c)
     cl = allc; jobs = [(ci, k, v) for k in ks for ci, c in enumerate(cl) if c in cl_for[k] for v in st]
-    # (2026-11-28, coordinator's ruling for Hanwell; Hanwell's vendored copy, passed on to the suite's owner) spec quarter_overlay
-    # {knob: {knob: value}}: that knob's quarters are judged with these settings laid over every context (Presence at the
-    # 2203-equivalent loop, Feedback 7: a presence control can only act on the feedback that is there)
+    # (2026-11-28, the coordinator's ruling for Hanwell, adopted from its vendored copy) spec quarter_overlay {knob: {knob: value}}:
+    # that knob's quarters are judged with these settings laid over every context (Hanwell: Presence at Feedback 7, the
+    # 2203-equivalent loop: a presence control can only act on the feedback that is there)
     ov = amp.s.get("quarter_overlay", {})
     def ctx_kn(ci, k): return dict(cl[ci][1], **ov.get(k, {}))
     def run(j):
@@ -1275,13 +1275,39 @@ def t_quarters(amp, R, pool, quick, di):
         PM = _perceptual(); alin = 10 ** (cc.get("linear_db", -40.0) / 20); ex_t = cc.get("exempt_pdl_db", -10.5)
         def pdl0(ci):
             kn = dict(ctx_kn(ci, cck), **{cck: 0}); return ci, PM.pdl_of(amp.render(clip, kn), amp.render(clip * alin, kn) / alin)
-        clean = {ci: p for ci, p in pool.map(pdl0, [ci for ci in range(len(cl)) if (ci, cck, st[0]) in res]) if p < ex_t}
+        allp = dict(pool.map(pdl0, [ci for ci in range(len(cl)) if (ci, cck, st[0]) in res])); clean = {ci: p for ci, p in allp.items() if p < ex_t}
+        # (2026-11-28, approved by the coordinator) in the other contexts a character Clip holds apparent distortion constant by
+        # design, so level-matched shape and THD are the wrong yardstick: each quarter is judged by clip_character's own
+        # measures, the difference R between the quarter's ends (audible under audible_r, 0.985) and at least min_descriptors
+        # cab-surviving texture descriptors past their JNDs (spread 1 dB, crest 0.5 dB, roughness 17 %, attack 1 dB, sharpness 10 %)
+        lvl = cc.get("level", 0.25); chd = held_chord(); aud = cc.get("audible_r", LIMITS["cc_audible_r"])
+        jnd = {"spread": cc.get("min_spread_db", LIMITS["cc_min_spread_db"]), "crest": cc.get("min_crest_db", LIMITS["cc_min_crest_db"]),
+               "rough": cc.get("min_rough_rel", LIMITS["cc_min_rough_rel"]), "attack": cc.get("min_attack_db", LIMITS["cc_min_attack_db"]),
+               "sharp": cc.get("min_sharp_rel", LIMITS["cc_min_sharp_rel"])}
+        PM._calibrate(); PM._calibrate_rough()
+        def tex(j):
+            ci, v = j; kn = dict(ctx_kn(ci, cck), **{cck: v}); y = amp.render(clip, kn); s_ = amp.render(sine(196, lvl), kn); c_ = amp.render(chd, kn)
+            return j, (y, dict(spread=PM.harmonic_spread_db(s_, 196), crest=PM.crest_db(y), rough=PM.roughness(y), attack=PM.note_attack_db(c_), sharp=PM.sharpness(y)))
+        tx = dict(pool.map(tex, [(ci, v) for ci in allp if ci not in clean for v in st]))
+        dR = dict(pool.map(lambda j: (j, PM.difference_R(tx[(j[0], st[j[1]])][0], tx[(j[0], st[j[1] + 1])][0])), [(ci, i) for ci in allp if ci not in clean for i in range(4)]))
     for ci, (cn, ck) in enumerate(cl):
         for k in ks:
             if (ci, k, st[0]) not in res: continue
             if k == cck and ci in clean:
                 R.check("quarters", f"{k} ({cn})", True, f"skipped: clean by clip_character's rule ({k} 0 pdl {clean[ci]:.1f} dB, under {ex_t:g}): a character Clip is subtle "
                         "at clean settings (Clay's spec); clip_character judges it"); continue
+            if k == cck and cc:
+                bad = []; desc = []
+                for i in range(4):
+                    d0, d1 = tx[(ci, st[i])][1], tx[(ci, st[i + 1])][1]
+                    dd = {"spread": d1["spread"] - d0["spread"], "crest": d1["crest"] - d0["crest"], "rough": d1["rough"] / max(d0["rough"], 1e-3) - 1,
+                          "attack": d1["attack"] - d0["attack"], "sharp": d1["sharp"] / max(d0["sharp"], 1e-9) - 1}
+                    moved = [n_ for n_ in dd if abs(dd[n_]) >= jnd[n_]]; r_ = dR[(ci, i)]
+                    desc.append(f"R {r_:.4f}, " + (", ".join(moved) if moved else "no descriptor past its JND"))
+                    if not (r_ < aud and len(moved) >= cc.get("min_descriptors", 1)): bad.append(f"{st[i]:g}-{st[i + 1]:g}")
+                R.check("quarters", f"{k} ({cn})", not bad, ("not a heard change of texture: " + ", ".join(bad) + "; " if bad else "")
+                        + f"by clip_character's measures (difference R audible under {aud}, a texture descriptor past its JND), by quarter: " + "; ".join(desc))
+                continue
             r = [res[(ci, k, v)] for v in st]; bad = []; desc = []; lvk = k in amp.s.get("level_knobs", amp.s.get("cliff_lu_exempt", []))
             for i in range(4):
                 s = float(np.max(np.abs(r[i + 1][0] - r[i][0]))); t = abs(r[i + 1][1] - r[i][1]); at = max(abs(r[i + 1][2][0] - r[i][2][0]), abs(r[i + 1][2][1] - r[i][2][1]))
@@ -2123,6 +2149,7 @@ DEEP_ONLY = set()   # checks only the deep tier runs (t_spice_null)
 SPICE_DI = "~/Documents/REAPER Media/studio-tools/web-recordings/the-puzzle-remains-lead.wav"
 
 SPICE_LIVE_DB = 30.0   # a band is judged only where the netlist's output is within this of its loudest band
+SPICE_PREROLL_S = 0.2   # silence before every signal, on both sides, not analysed (start-up transients)
 SPICE_TARGET_DB = {"clean": -30.0, "hot": -20.0}   # the agreement aimed at (the gate is max_band_db, tightened toward these)
 SPICE_TOP_HZ = 16000.0 # ... and up to this centre (16 kHz, whose band ends at 17.8 kHz): above it the engines' own anti-aliasing
                        # filters (Butter8 at 18-19 kHz, intentional, absent from a netlist) dominate the 20 kHz band's residual
@@ -2185,6 +2212,10 @@ def t_spice_null(amp, R, pool, quick):
     def run(j):
         si, (n, kn) = j; x = sigs[si][1]; full = {**amp.s.get("fixed", {}), **amp.s["base"], **kn}
         f5 = int(0.005 * fs); w5 = np.ones(len(x)); w5[:f5] = np.linspace(0, 1, f5); w5[-f5:] = np.linspace(1, 0, f5)   # the same fades spice_null gives its input
+        # (2026-11-29, Rindu's builder) SPICE_PREROLL_S of silence first, on both sides: each simulator starts from its own DC
+        # operating point, and a signal entering at t = 0 puts both start-up transients into the analysed window (Rindu
+        # Glass 10: -1 to -24 dB per band without it, -36 to -81 dB with it); the analysis starts after it
+        x = np.concatenate([np.zeros(int(SPICE_PREROLL_S * fs)), x * w5]); w5 = np.ones(len(x))
         try:
             ys = SN.render(sp["kind"], sp.get("repo", "."), full, x, fs, sp.get("dt_us", 1.3))
         except Exception as e:   # a netlist that does not generate or run is a FAIL, not a crash
@@ -2195,7 +2226,7 @@ def t_spice_null(amp, R, pool, quick):
         nm = f"{n}, {sigs[si][0]}"
         if ye is None: R.check("spice_null", nm, False, f"the netlist did not run: {ys}"); continue
         if not (np.all(np.isfinite(ys)) and np.all(np.isfinite(ye))): R.check("spice_null", nm, False, "NaN/Inf"); continue
-        skip = int(0.2 * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
+        skip = int(SPICE_PREROLL_S * fs); a, b = ys[skip:] - ys[skip:].mean(), ye[skip:] - ye[skip:].mean()
         L = 1 << int(np.ceil(np.log2(2 * len(a)))); A = np.fft.rfft(a, L); B = np.fft.rfft(b, L); w = np.fft.rfftfreq(L) * 2 * np.pi
         xc = np.fft.irfft(B * np.conj(A), L); lags = np.r_[0:65, -64:0]; k = lags[np.argmax(np.abs(xc[lags]))]
         best = None
