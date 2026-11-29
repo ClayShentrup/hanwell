@@ -743,7 +743,7 @@ private:
         volN.out = 3; if (jubOn) volN.ports(-1); else volN.ports(3); volN.build(FSI);
         coldU = std::log(volN.Z[0][0]);
         // the Clip stage: G and the hold from the Clip and Gain knobs (the ganged digital pot's law: clipGain; the hold is 1 / G)
-        { const double c = clampd(p.jubilee / 10, 0, 1); clipG = clipGain(c, gainA); clipGi = 1 / clipG;
+        { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA); clipGi = 1 / clipG;
           const double r = clipRout(gainA);
           if (r != clipR || force) {   // the hold's output resistor into the cold clipper's gate (the gate's own capacitance)
               clipR = r; gn.clear(); gn.rs = r; gn.C(0, -1, S.cinCold); gn.out = 0; gn.ports(0); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }
@@ -755,7 +755,7 @@ private:
         jy.out = 3; jy.ports(3); jy.build(FSI);
         v2a.buildClamp(jy.Z[0][0], 30);
         // tone stack, driven by the source follower (its output resistance ~1/gm)
-        const double t = clampd(p.treble / 10, 0.002, 0.998), b = clampd(bassLaw(p.bass / 10), 0.001, 0.999), mm = clampd(midLaw(p.middle / 10), 0.002, 0.998);   // the pots' laws (hardware/design.py)
+        const double t = clampd(taper(p.treble / 10, TAPER_TREB), 0.002, 0.998), b = clampd(bassLaw(taper(p.bass / 10, TAPER_BASS)), 0.001, 0.999), mm = clampd(midLaw(taper(p.middle / 10, TAPER_MID)), 0.002, 0.998);   // the pots' laws (hardware/design.py)
         stack.clear(); stack.rs = R_SSRC;
         stack.C(0, 1, C_TT);
         stack.R(1, 4, R_TREB * (1 - t) + 1);
@@ -783,8 +783,8 @@ private:
         }
         sagR = p.sag >= 0.05 ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0.0;   // the Sag pot on its law
         pw.lowOn = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
-        fbAmt = std::pow(clampd(p.feedback / 10, 0, 1), FB_LAW);   // the 100k Feedback pot (a 16% law, x^2.6), a divider from node F
-        const double pr = clampd(p.presence / 10, 0, 1), rpres = presLaw(1 - pr);
+        fbAmt = std::pow(taper(p.feedback / 10, TAPER_FB), FB_LAW);   // the 100k Feedback pot (a 16% law, x^2.6), a divider from node F
+        const double pr = taper(p.presence / 10, TAPER_PRES), rpres = presLaw(1 - pr);
         for (auto& c : ch) {
             // the drains' stray/Miller capacitance: a pole far above audio; modelled only where the oversampled rate reaches it
             { const double fa = 1 / (2 * kPi * PI_RDA * C_MILLER), fb = 1 / (2 * kPi * PI_RDB * C_MILLER);
@@ -819,6 +819,12 @@ private:
         const double y[5] = {0, BASS_Q1, BASS_Q2, BASS_Q3, 1};
         if (x <= 0.25) return BASS_Q1 * x / 0.25;
         const int i = std::min(3, (int)(x / 0.25)); return y[i] * std::pow(y[i + 1] / y[i], (x - 0.25 * i) / 0.25);
+    }
+    // 1.3's tapers (hardware/design.py TAPER_*): the knob position x (0..1) read through a piecewise-linear taper whose
+    // quarters land at t[0..2] (in tenths of the law's travel) before the circuit law
+    static double taper(double x, const double* t) {
+        const double k[5] = {0, t[0] / 10, t[1] / 10, t[2] / 10, 1}; x = clampd(x, 0, 1); const int i = std::min(3, (int)(x * 4));
+        return k[i] + (k[i + 1] - k[i]) * (x * 4 - i);
     }
     static double midLaw(double x) { using namespace hwc; return (std::pow(MID_K, x) - 1) / (MID_K - 1); }
     // the Sag pot's law: the source resistance it sets, piecewise linear through SAG_Q1, SAG_Q2, SAG_Q3 ohms at the quarters and

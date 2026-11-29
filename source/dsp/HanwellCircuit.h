@@ -128,4 +128,10 @@ constexpr double C_STEP = 1e-08;
 constexpr double C_FB2 = 1e-06;
 constexpr double R_FB2LEAK = 1000000.0;
 constexpr double FB_LAW = 2.6;
+constexpr double TAPER_BASS[3] = {2.5, 5.0, 7.5};
+constexpr double TAPER_MID[3] = {2.5, 5.0, 7.5};
+constexpr double TAPER_TREB[3] = {2.5, 5.0, 7.5};
+constexpr double TAPER_PRES[3] = {2.5, 5.0, 7.5};
+constexpr double TAPER_FB[3] = {2.5, 5.0, 7.5};
+constexpr double TAPER_CLIP[3] = {2.5, 5.0, 7.5};
 }

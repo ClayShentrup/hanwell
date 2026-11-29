@@ -16,6 +16,8 @@ def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear
     i = min(3, int(x / 0.25)); return y[i] * (y[i + 1] / y[i]) ** ((x - 0.25 * i) / 0.25)
 def sag_law(x):   # as Hanwell.h: piecewise linear through SAG_Q1..Q3 at the quarters, SAG_REFF at 10
     y = [0, D["SAG_Q1"], D["SAG_Q2"], D["SAG_Q3"], D["SAG_REFF"]]; i = min(3, int(x / 0.25)); return y[i] + (y[i + 1] - y[i]) * (x - 0.25 * i) / 0.25
+def taper(x, t):   # as Hanwell.h taper(): 1.3's tapers, piecewise linear through t (tenths of the law's travel) at the quarters
+    k = [0, t[0] / 10, t[1] / 10, t[2] / 10, 1]; x = clamp(x, 0, 1); i = min(3, int(x * 4)); return k[i] + (k[i + 1] - k[i]) * (x * 4 - i)
 def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
 def clip_law(c, gA):
     """as Hanwell.h clipGain / clipRout: the drive's gain G (the hold is 1 / G) and the hold's output resistor, from the Clip and
@@ -31,11 +33,11 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     loop: None (loop out: the Master drives the phase inverter; the second power section is the first one's twin) or the
     DSP's gains (gL, gR) from the send to each return. The second power section's nodes carry the suffix _2."""
     gA = clamp(taperA(k.get("gain", 4) / 10), 0.001, 0.999)
-    t = clamp(k.get("treble", 6) / 10, 0.002, 0.998); b = clamp(bass_law(k.get("bass", 5) / 10), 0.001, 0.999); m = clamp(mid_law(k.get("middle", 5) / 10), 0.002, 0.998)
+    t = clamp(taper(k.get("treble", 6) / 10, D["TAPER_TREB"]), 0.002, 0.998); b = clamp(bass_law(taper(k.get("bass", 5) / 10, D["TAPER_BASS"])), 0.001, 0.999); m = clamp(mid_law(taper(k.get("middle", 5) / 10, D["TAPER_MID"])), 0.002, 0.998)
     mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
-    fa = clamp(k.get("feedback", 5) / 10, 0, 1) ** D["FB_LAW"]   # the Feedback pot: a 20% law (x^2.3)
-    pr = clamp(k.get("presence", 5) / 10, 0, 1); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
-    jub = k.get("jubilee", 0); cG, rout = clip_law(clamp(jub / 10, 0, 1), gA)
+    fa = taper(k.get("feedback", 5) / 10, D["TAPER_FB"]) ** D["FB_LAW"]   # the Feedback pot: its taper, then x^FB_LAW
+    pr = taper(k.get("presence", 5) / 10, D["TAPER_PRES"]); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
+    jub = k.get("jubilee", 0); cG, rout = clip_law(taper(jub / 10, D["TAPER_CLIP"]), gA)
     rclip = D["CLIP_RG"] * cG   # the two-gang digital pot (100k): the drive's feedback and the hold's input
     reff = sag_law(clamp(k.get("sag", 2) / 10, 0, 1)) if k.get("sag", 2) >= 0.05 else 0.0   # the Sag pot on its law
     nch = 2 if two_channels else 1
