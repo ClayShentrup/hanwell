@@ -23,16 +23,18 @@ def _custom(xs, ys):   # as Rootstock CustomTaper: monotone cubic Hermite throug
         h = xs[i + 1] - xs[i]; u = (v - xs[i]) / h; u2 = u * u; u3 = u2 * u
         return (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h * m[i + 1]
     return f
-def taperG(x):   # as Hanwell.h potG: the Gain pot's custom law through GAIN_LAW at the quarters
-    return _custom([0, 0.25, 0.5, 0.75, 1], [0, *D["GAIN_LAW"], 1])(clamp(x, 0, 1))
+def taperG(x):   # as Hanwell.h potG: the Gain pot's law, monotone cubic through GAIN_LAW at GAIN_LAW_X
+    return _custom([0, *D["GAIN_LAW_X"]], [0, *D["GAIN_LAW"]])(clamp(x, 0, 1))
+def taperM(x):   # as Hanwell.h potM: the Master pot's law, monotone cubic through MASTER_LAW at MASTER_LAW_X
+    return _custom([0, *D["MASTER_LAW_X"]], [0, *D["MASTER_LAW"]])(clamp(x, 0, 1))
 def taperA(x): return (81.0 ** clamp(x, 0, 1) - 1) / 80   # as Hanwell.h potA: the Gain and Master pots' smooth audio taper (Rootstock AudioTaper(0.5, 0.1))
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear to the first, geometric after
     y = [0, D["BASS_Q1"], D["BASS_Q2"], D["BASS_Q3"], 1]
     if x <= 0.25: return y[1] * x / 0.25
     i = min(3, int(x / 0.25)); return y[i] * (y[i + 1] / y[i]) ** ((x - 0.25 * i) / 0.25)
-def sag_law(x):   # as Hanwell.h: piecewise linear through SAG_Q1..Q3 at the quarters, SAG_REFF at 10
-    y = [0, D["SAG_Q1"], D["SAG_Q2"], D["SAG_Q3"], D["SAG_REFF"]]; i = min(3, int(x / 0.25)); return y[i] + (y[i + 1] - y[i]) * (x - 0.25 * i) / 0.25
+def sag_law(x):   # as Hanwell.h: monotone cubic through SAG_Q1..Q3 at the quarters, SAG_REFF at 10
+    return _custom([0, 0.25, 0.5, 0.75, 1], [0, D["SAG_Q1"], D["SAG_Q2"], D["SAG_Q3"], D["SAG_REFF"]])(x)
 def taper(x, t):   # as Hanwell.h taper(): 1.3's tapers, piecewise linear through t (tenths of the law's travel) at the quarters
     k = [0, t[0] / 10, t[1] / 10, t[2] / 10, 1]; x = clamp(x, 0, 1); i = min(3, int(x * 4)); return k[i] + (k[i + 1] - k[i]) * (x * 4 - i)
 def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
@@ -43,14 +45,14 @@ def clip_law(c, gA, gain=None):
     """as Hanwell.h clipGain / clipRout: the drive's gain G (the hold is 1 / G) and the hold's output resistor, from the Clip and
     Gain knobs (the controller's law; gain: the Gain knob 0-1, for the knee's per-Gain law)"""
     knee = D["CLIP_VKNEE"] * 10 ** (knots5(D["CLIP_KNEE_DB"], gain if gain is not None else 0.4) / 20)
-    u = c ** D["CLIP_LAW"]; thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(knee))
+    u = _custom([0, 0.25, 0.5, 0.75, 1], [0, *D["CLIP_LAW"], 1])(c); thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(knee))
     G = clamp(D["CLIP_VLED"] / thr, D["CLIP_GMIN"], D["R_CLIP"] / D["CLIP_RG"])
     ru, rl = D["R_GSRC"] + D["R_GAIN"] * (1 - gA) + 1, D["R_GAIN"] * gA + 1
     return G, max(D["CLIP_ROUT_MIN"], ru * rl / (ru + rl))
 
 def clip_post(c, gain):
     """as Hanwell.h clipPost: the Clip controller's third gang, the post-distortion makeup at the follower's divider"""
-    return 10 ** (knots5(D["CLIP_POST"], gain) * c ** D["CLIP_MK_POW"] / 20)
+    return 10 ** (knots5(D["CLIP_POST"], gain) * c ** knots5(D["CLIP_POST_POW"], gain) / 20)
 
 def clip_makeup(c, gain):
     """as Hanwell.h clipMakeup: the level hold's makeup M (its gain is M / G), from the Clip law's travel c and the Gain knob (0-1)"""
@@ -66,8 +68,8 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
     DSP's gains (gL, gR) from the send to each return. The second power section's nodes carry the suffix _2."""
     gA = clamp(taperG(k.get("gain", 4) / 10), 0.001, 0.999)
     t = clamp(taper(k.get("treble", 6) / 10, D["TAPER_TREB"]), 0.002, 0.998); b = clamp(bass_law(taper(k.get("bass", 5) / 10, D["TAPER_BASS"])), 0.001, 0.999); m = clamp(mid_law(taper(k.get("middle", 5) / 10, D["TAPER_MID"])), 0.002, 0.998)
-    mA = clamp(taperA(k.get("master", 5) / 10), 0.0005, 0.9995)
-    fa = taper(k.get("feedback", 5) / 10, D["TAPER_FB"]) ** D["FB_LAW"]   # the Feedback pot: its taper, then x^FB_LAW
+    mA = clamp(taperM(k.get("master", 5) / 10), 0.0005, 0.9995)
+    fa = _custom([0, 0.25, 0.5, 0.75, 1], [0, *D["FB_LAW"], 1])(clamp(k.get("feedback", 5) / 10, 0, 1))   # the Feedback pot: monotone cubic through FB_LAW
     pr = taper(k.get("presence", 5) / 10, D["TAPER_PRES"]); rpres = D["R_PRESPOT"] * (D["PRES_K"] ** (1 - pr) - 1) / (D["PRES_K"] - 1) + D["R_PRESMIN"]   # 50k reverse-log
     jub = k.get("jubilee", 0); cG, rout = clip_law(taper(jub / 10, D["TAPER_CLIP"]), gA, k.get("gain", 4) / 10)
     rclip = D["CLIP_RG"] * cG   # the two-gang digital pot (100k): the drive's feedback and the hold's input
@@ -130,7 +132,10 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 LEDRED")
             a(f"DD1_{n} 0 kk LEDRED")
         a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat('V(kk)')}")
-        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a("CCHN chn 0 2p"); a(f"BBU4 clc 0 V={sat('V(cloar)')}"); a(f"RCO clc wg {rout}")
+        a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a("CCHN chn 0 2p"); a(f"BBU4 clc 0 V={sat('V(cloar)')}")
+        # the hold's output network: a replica of the Gain network's source impedance (the pot's lower part, in parallel with C_V1,
+        # 16k || 15n, 3.83k and the pot's upper part), so the gate's conduction charges a C_V1 as it does at Clip 0
+        a(f"RCOL clc wg {D['R_GAIN'] * gA + 1}"); a(f"CCOU clc co1 {D['C_V1']}"); a(f"RCOS co1 co2 {D['R_GSER']}"); a(f"CCOS co1 co2 {D['C_GSER']}"); a(f"RCOU co2 wg {D['R_GSRC'] + D['R_GAIN'] * (1 - gA) + 1}")
         cg = "wg"
     else: cg = "w"
     a(f"XJ2 d2 {cg} s2 J201MX"); a(f"RD2 vpre d2 {D['COLD_RD']}"); a(f"RS2 s2 sx2 {D['COLD_RS1']}"); a(f"RS2B sx2 0 {D['COLD_RS'] - D['COLD_RS1']}"); a(f"CS2 sx2 0 {D['COLD_CS']}")

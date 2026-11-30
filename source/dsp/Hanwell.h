@@ -113,11 +113,27 @@ struct OSDown {
     }
 };
 
-// the Gain and Master pots' law: a smooth audio taper, (81^x - 1) / 80, 10% at half travel (Rootstock AudioTaper(0.5, 0.1));
-// 1.2's two-segment taperA was linear (20%/unit) in its lower half, so its first steps were steep
-inline double potA(double x) { static const rs::AudioTaper t(0.5, 0.1); return t(x); }
-inline double potG(double x) {   // the Gain pot: its custom law, monotone cubic through GAIN_LAW at the quarters
-    static const rs::CustomTaper<5> t({0, 0.25, 0.5, 0.75, 1}, {0, hwc::GAIN_LAW[0], hwc::GAIN_LAW[1], hwc::GAIN_LAW[2], 1}); return t(x);
+// the pots' laws (hardware/design.py): Master and Gain on their own monotone cubic (C1) laws, as the controller sets their digital
+// pots (1.2's two-segment taper was linear in its lower half, its first steps steep; 1.3's first smooth audio taper put the power
+// section's whole onset in Master 9 -> 10)
+inline double potM(double x) {   // the Master pot: its law, monotone cubic (C1) through MASTER_LAW at MASTER_LAW_X (hardware/design.py)
+    constexpr int N = (int)(sizeof(hwc::MASTER_LAW) / sizeof(double)) + 1;
+    static const rs::CustomTaper<N> t = [] {
+        double xs[N], ys[N]; xs[0] = ys[0] = 0;
+        for (int i = 1; i < N; ++i) { xs[i] = hwc::MASTER_LAW_X[i - 1]; ys[i] = hwc::MASTER_LAW[i - 1]; }
+        return rs::CustomTaper<N>(xs, ys); }();
+    return t(x);
+}
+inline double potF(double x) {   // the Feedback pot: monotone cubic (C1) through FB_LAW at the quarters (hardware/design.py)
+    static const rs::CustomTaper<5> t({0, 0.25, 0.5, 0.75, 1}, {0, hwc::FB_LAW[0], hwc::FB_LAW[1], hwc::FB_LAW[2], 1}); return t(x);
+}
+inline double potG(double x) {   // the Gain pot: its law, monotone cubic (C1) through GAIN_LAW at GAIN_LAW_X (hardware/design.py)
+    constexpr int N = (int)(sizeof(hwc::GAIN_LAW) / sizeof(double)) + 1;
+    static const rs::CustomTaper<N> t = [] {
+        double xs[N], ys[N]; xs[0] = ys[0] = 0;
+        for (int i = 1; i < N; ++i) { xs[i] = hwc::GAIN_LAW_X[i - 1]; ys[i] = hwc::GAIN_LAW[i - 1]; }
+        return rs::CustomTaper<N>(xs, ys); }();
+    return t(x);
 }
 
 // a diode string to ground behind a Thevenin source (the Clip strings): the string voltage x solves
@@ -230,7 +246,7 @@ struct Hall {
 
 
 struct Params {
-    double gain = 6, bass = 7.7, middle = 8.3, treble = 6, presence = 5.5, feedback = 4.8, sag = 0.7, jubilee = 0, master = 5;
+    double gain = 6, bass = 7.7, middle = 8.3, treble = 7.5, presence = 4.6, feedback = 4.7, sag = 0.5, jubilee = 0, master = 4.3;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
@@ -457,7 +473,7 @@ private:
     double coldVx = 0, coldIg = 0, kCold = 0;   // the cold clipper's bypass cap (its voltage), its gate's conduction, dt / COLD_CS
     double coldU = 0, coldUClip = 0;   // ln of the cold clipper's gate-network port resistance (the Gain pot; with Clip up, the hold buffer's CLIP_ROUT)
     DiffPair::Bound stackBound, pinBound;   // where the phase inverter's gate 1 surely draws nothing, behind the Master (loop out) or the return   // the currents node J (Clip) and node Y (V2a's gate) drew at the last sample
-    Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn, gn;   // kn: the Clip strings' node; gn: the Clip stage's hold buffer into the cold clipper's gate
+    Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn; Network<4> gn;   // kn: the Clip strings' node; gn: the Clip stage's hold buffer into the cold clipper's gate
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
         OSUp up; OSDown dn; CoupledGate ga, gb; Network<4> spk, spkSat; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
         GateCharge<PairQ> g1q;   // the phase inverter's gate-1 junction charge
@@ -679,14 +695,15 @@ private:
     }
     // the Clip law (the head's controller sets the two-gang digital pot from the Clip and Gain knobs): the LEDs' clipping level
     // referred to the gate, CLIP_VLED / G, moves from CLIP_VPK x gainA (the most the Gain pot's wiper can carry: no clipping
-    // at all) at Clip 0 to CLIP_VKNEE at Clip 10, evenly in dB along u = c^CLIP_LAW; G within the pot's range, CLIP_GMIN ..
+    // at all) at Clip 0 to CLIP_VKNEE at Clip 10, evenly in dB along u, a monotone cubic through CLIP_LAW at the quarters; G within the pot's range, CLIP_GMIN ..
     // R_CLIP / CLIP_RG. CLIP_VKNEE sits a little above where the cold clipper starts to squash, so at Clip 10 the LEDs' hard
     // edge does about what the JFET's soft squash did at Clip 0, and the JFET stages after them work less
     static double knots5(const double* t, double x) { x = clampd(x, 0, 1) * 4; const int i = std::min(3, (int)x); return t[i] + (t[i + 1] - t[i]) * (x - i); }
     static double clipGain(double c, double gA, double gain) {
         using namespace hwc;
         const double knee = CLIP_VKNEE * std::pow(10.0, knots5(CLIP_KNEE_DB, gain) / 20);   // the knee's per-Gain law (CLIP_KNEE_DB)
-        const double u = std::pow(c, CLIP_LAW), thr = std::exp((1 - u) * std::log(CLIP_VPK * gA) + u * std::log(knee));
+        static const rs::CustomTaper<5> uLaw({0, 0.25, 0.5, 0.75, 1}, {0, CLIP_LAW[0], CLIP_LAW[1], CLIP_LAW[2], 1});
+        const double u = uLaw(c), thr = std::exp((1 - u) * std::log(CLIP_VPK * gA) + u * std::log(knee));
         return clampd(CLIP_VLED / thr, CLIP_GMIN, R_CLIP / CLIP_RG);
     }
     // the hold's output resistor: a third digital pot the controller sets to the Gain network's own source resistance at the
@@ -790,16 +807,20 @@ private:
         volN.C(2, 4, C_BRIGHT); volN.R(4, 3, std::exp(std::log(R_BRSW_OFF) + (std::log(R_BRSW_ON) - std::log(R_BRSW_OFF)) * brU));   // Bright: the cap is always there, a vactrol in series (it fades over 100 ms: no click)
         volN.R(3, -1, R_GAIN * gainA + 1);
         volN.C(3, -1, S.cinCold + C_GADD);   // with Clip up, C_CLIPPAD (the gate's size) takes the gate's place at the wiper: the same load;
-        // the gate itself then sits behind the hold's output resistor with only its own capacitance (gn), as in the netlist
+        // the gate itself then sits behind the hold's output network (gn), as in the netlist
         jubOn = p.jubilee >= 0.05;   // the Clip pot's switch: closed at 0 (the wiper is the gate: a port), open above
         volN.out = 3; if (jubOn) volN.ports(-1); else volN.ports(3); volN.build(FSI);
         coldU = std::log(volN.Z[0][0]);
         // the Clip stage: G and the hold from the Clip and Gain knobs (the ganged digital pot's law: clipGain; the hold is 1 / G)
         { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA, p.gain / 10); clipGi = clipMakeup(c, p.gain / 10) / clipG;
-          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::pow(c, CLIP_MK_POW) / 20) : 1.0;
+          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::pow(c, knots5(CLIP_POST_POW, p.gain / 10)) / 20) : 1.0;
           const double r = clipRout(gainA);
-          if (r != clipR || force) {   // the hold's output resistor into the cold clipper's gate (the gate's own capacitance)
-              clipR = r; gn.clear(); gn.rs = r; gn.C(0, -1, S.cinCold); gn.out = 0; gn.ports(0); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }
+          if (r != clipR || force) {   // the hold's output network into the cold clipper's gate: the Gain network's own source impedance
+              // (hardware/design.py CLIP_ROUT: the pot's lower part in parallel with C_V1, 16k || 15n, 3.83k and its upper part, a
+              // replica on the controller's digital pots), so the gate's conduction charges a C_V1 with Clip up as it does at Clip 0
+              clipR = r; const double rl = R_GAIN * gainA + 1, ru = R_GSRC + R_GAIN * (1 - gainA) + 1;
+              gn.clear(); gn.rs = 1; gn.R(0, 1, rl); gn.C(0, 2, C_V1); gn.R(2, 3, R_GSER); gn.C(2, 3, C_GSER); gn.R(3, 1, ru); gn.C(1, -1, S.cinCold);
+              gn.out = 1; gn.ports(1); gn.build(FSI); coldUClip = std::log(gn.Z[0][0]); } }
         // the cold clipper's buffer -> 14.3k -> 100n -> 10k -> node J (1n to ground) -> 100k || 2.2n -> node Y (23.7k, 120p to
         // ground), V2a's gate (its junction a port, its capacitance there)
         jy.clear(); jy.rs = R_JSRC;
@@ -817,7 +838,7 @@ private:
         stack.C(3, 5, C_TM);
         stack.R(2, 5, R_BASS * b + 1);
         stack.R(5, -1, R_MID * mm + R_MIDMIN);
-        masA = clampd(potA(p.master / 10), 0.0005, 0.9995);
+        masA = clampd(potM(p.master / 10), 0.0005, 0.9995);
         stack.R(4, 6, R_MASTER * (1 - masA) + 1);   // 6 = Master wiper
         stack.R(6, -1, R_MASTER * masA + 1);
         stack.C(6, 7, C_PIIN);
@@ -835,7 +856,7 @@ private:
         }
         sagR = p.sag >= 0.05 ? sagLaw(clampd(p.sag / 10, 0, 1)) : 0.0;   // the Sag pot on its law
         for (auto& c : ch) c.ga.low = c.gb.low = sagR > 0;   // with the pass devices in, the power-character stage can be starved well below its nominal rail   // the 10k linear Sag pot sets the sense gain; at 0 its switch closes the bypass relay
-        fbAmt = std::pow(taper(p.feedback / 10, TAPER_FB), FB_LAW);   // the 100k Feedback pot (a 16% law, x^2.6), a divider from node F
+        fbAmt = potF(p.feedback / 10);   // the 100k Feedback pot (its law: FB_LAW), a divider from node F
         const double pr = taper(p.presence / 10, TAPER_PRES), rpres = presLaw(1 - pr);
         for (auto& c : ch) {
             // (the drains' stray/Miller capacitance and gate-drain junctions: Channel::dA, dB, a DrainCharge each)
@@ -875,9 +896,9 @@ private:
         return k[i] + (k[i + 1] - k[i]) * (x * 4 - i);
     }
     static double midLaw(double x) { using namespace hwc; return (std::pow(MID_K, x) - 1) / (MID_K - 1); }
-    // the Sag pot's law: the source resistance it sets, piecewise linear through SAG_Q1, SAG_Q2, SAG_Q3 ohms at the quarters and
-    // SAG_REFF at 10 (the supply breaks up the playing over a band of resistance, so the law spends the travel there)
-    static double sagLaw(double x) { using namespace hwc; const double y[5] = {0, SAG_Q1, SAG_Q2, SAG_Q3, SAG_REFF}; const int i = std::min(3, (int)(x / 0.25)); return y[i] + (y[i + 1] - y[i]) * (x - 0.25 * i) / 0.25; }
+    // the Sag pot's law: the source resistance it sets, a monotone cubic (C1) through SAG_Q1, SAG_Q2, SAG_Q3 ohms at the quarters
+    // and SAG_REFF at 10 (the brown-out spread evenly over the travel: hardware/design.py)
+    static double sagLaw(double x) { using namespace hwc; static const rs::CustomTaper<5> t({0, 0.25, 0.5, 0.75, 1}, {0, SAG_Q1, SAG_Q2, SAG_Q3, SAG_REFF}); return t(x); }
     static double presLaw(double x) { using namespace hwc; return R_PRESPOT * (std::pow(PRES_K, x) - 1) / (PRES_K - 1) + R_PRESMIN; }   // the 50k reverse-log Presence pot
     template <int N> static double* capState(Network<N>& n, int a, int b) {
         for (int k = 0; k < n.K; ++k) { const auto& e = n.el[(size_t)n.ri[k]]; if (e.type == 1 && e.a == a && e.b == b) return &n.st[k]; }

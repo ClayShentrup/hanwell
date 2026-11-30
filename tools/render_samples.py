@@ -5,11 +5,42 @@ the repo).
 
 permutations.txt lines are  name|key=value ...  with an optional third field  |group=NAME. Samples in a group share one gain, the
 one that puts the group's first sample at -18 LUFS, so a knob that changes level (Sag) is heard doing it. Each grouped sample's
-intended offset from -18 is written to docs/samples/levels.json, which tools/check_samples.py reads."""
-import numpy as np, soundfile as sf, pyloudnorm as pl, subprocess, os, json
+intended offset from -18 is written to docs/samples/levels.json, which tools/check_samples.py reads.
+
+Every name starts with what the setting measurably is, and the script refuses to run if a name disagrees (as Rindu's): distortion of
+a 196 Hz tone at medium picking level (0.1) with the cab and effects off: under 5% is Clean, 5-15% Edge of breakup, 15-30% Crunch,
+over 30% Heavy crunch. `render_samples.py --check-labels` runs only that check (no DI needed; CI runs it)."""
+import numpy as np, soundfile as sf, subprocess, os, json, sys, tempfile
 from scipy.ndimage import minimum_filter1d
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W = f"{R}/work"
 CLI = next(p for p in (f"{R}/tools/hanwell_cli", f"{R}/build/hanwell_cli") if os.path.exists(p))
+T = tempfile.mkdtemp(); AMP_ONLY = ["cab=0", "echo=0", "reverb=0"]
+
+def medium_thd(knobs, f=196.0, a=0.1):
+    t = np.arange(2 * 48000) / 48000
+    sf.write(f"{T}/s.wav", (a * np.sin(2 * np.pi * f * t) * np.minimum(1, t / 0.02)).astype(np.float32), 48000, subtype="FLOAT")
+    subprocess.run([CLI, f"{T}/s.wav", f"{T}/s_out.wav"] + knobs.split() + AMP_ONLY, check=True)
+    y, _ = sf.read(f"{T}/s_out.wav"); y = y[28800:76800, 0]; y = y - y.mean()
+    Y = np.abs(np.fft.rfft(y * np.blackman(len(y)))) ** 2; fr = np.fft.rfftfreq(len(y), 1 / 48000)
+    H = [Y[np.abs(fr - k * f) < 5].sum() for k in range(1, 60)]; return 100 * np.sqrt(sum(H[1:]) / H[0])
+
+def character(knobs):
+    d = medium_thd(knobs)
+    return ("clean" if d < 5 else "edge of breakup" if d < 15 else "crunch" if d < 30 else "heavy crunch"), d
+
+def check_labels():
+    bad = 0
+    for l in open(f"{R}/docs/samples/permutations.txt"):
+        if not l.strip(): continue
+        name, knobs = l.rstrip("\n").split("|")[:2]; c, d = character(knobs)
+        head = name[3:].split(" - ")[0].lower()
+        ok = head.startswith(c) and not (c == "crunch" and head.startswith("heavy crunch"))
+        bad += not ok; print(f"{'PASS' if ok else 'FAIL'}  {name[:60]}: measures {c} ({d:.1f}% at medium picking)")
+    return bad
+
+if "--check-labels" in sys.argv: sys.exit(check_labels())
+if check_labels(): sys.exit("a sample's name disagrees with what it measures; rename it first")
+import pyloudnorm as pl
 
 def limit(y, sr, ceil_db=-1.5, look=0.003, rel=0.05):   # lookahead peak limiter: gain = min over the window of ceiling/|x|, smoothed
     ceil = 10 ** (ceil_db / 20); a = np.abs(y).max(1); need = np.minimum(1, ceil / np.maximum(a, 1e-12))

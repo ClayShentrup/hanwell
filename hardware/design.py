@@ -29,7 +29,7 @@ D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=
 #     so that the rail is the reservoir's voltage less a droop voltage D; at Sag 0 a relay (closed by a switch on the pot)
 #     shorts the pass devices, so the supply is exactly the plain reservoir;
 #   D: the rail's load current, sensed across SAG_RSENSE and amplified so it reads R ohms (R set by the Sag pot, a 10k
-#     digital pot whose law spends the travel over the band where the supply breaks the playing up: piecewise linear through
+#     digital pot whose law spends the travel over the band where the supply breaks the playing up: a monotone cubic through
 #     SAG_Q1 / Q2 / Q3 ohms at the quarters and SAG_REFF at 10), through an RC of SAG_TAU: D follows R x I with the
 #     reservoir's time constant, falling and recovering alike (an emulated R x C), limited to SAG_DMAX by the servo's range;
 #     the pass devices drop at least their on-resistance SAG_RON times the current;
@@ -45,7 +45,14 @@ D.update(VNL=34.5, RSRC=0.4, CRES=10e-3, IQ=0.06, PRE_VDD=30.0, RFEED=470.0, CJ=
 # The servo's range (SAG_DMAX) is 12 V (it was 16): at Gain 10 / Master 10 / Sag 10 a hard chord's droop, recovering as the
 # chord died while the output was still clipped, swelled the level 1.35 dB (the suite allows 1.0); capped at 12 V it is 0.86, while
 # at Gain 4 / Master 8 the brown-out keeps 4.1 dB at Sag 10 and every quarter still moves (the last by 4.8 dB of THD).
-D.update(SAG_RSENSE=0.1, SAG_Q1=4.9, SAG_Q2=8.0, SAG_Q3=10.7, SAG_REFF=13.3, SAG_TAU=0.02, SAG_DMAX=12.0, SAG_RON=0.044)
+# (1.3's power staging, 2026-11-29) re-derived where Sag works now, Gain 6 / Master 10 / Feedback 1.88 (the follower's divider keeps
+# the power section linear through Master 8): there the 12 V servo range clamped the droop from about 12 ohm, so the law's last
+# quarter (10.7 -> 13.3 ohm) was dead and the first two moved under 1 LU. On an identity sweep (0-40 ohm, the range 24 V) the
+# brown-out runs smoothly with R (0.4 / 1.5 / 3.4 / 5.2 LU at 4 / 8 / 12 / 16 ohm); the law (a monotone cubic through the quarters,
+# C1) puts 1.2 LU in each quarter: 7.2 / 10.0 / 12.5 / 15.1 ohm, with the servo's range 16 V so it never clamps there. Steady level
+# -5.1 dB at Sag 10 (the range check allows 6.5), soft-pick THD -21.0 / -18.5 / -15.5 dB at Sag 0 / 5 / 10, the held-chord tail
+# slower; the pump check (Gain 2-10, Master 3-10, Feedback 0 / 10, Clip 0 / 10) adds at most 0.41 dB of rise (limit 1.0)
+D.update(SAG_RSENSE=0.1, SAG_Q1=7.2, SAG_Q2=10.0, SAG_Q3=12.5, SAG_REFF=15.1, SAG_TAU=0.02, SAG_DMAX=16.0, SAG_RON=0.044)
 # input: guitar -> 820k into 120k (the J201 takes 1/8 of the valve grid's swing; 940k input impedance)
 D.update(RIN1=820e3, RIN2=120e3)
 # V1: J201, Rd 39k, Rs 1.2k bypassed by 1.5 uF (the valve stage's 87 Hz partial bypass)
@@ -91,9 +98,14 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 #     harmonics, a lopsided edge;
 #     a unity buffer reads their node;
 #   level hold: an inverting stage with gang B (the same value as gang A) in and CLIP_RG as its feedback: exactly -1 / G, so
-#     below the strings' knee the stage is unity at every setting; then CLIP_ROUT into the cold clipper's gate, a third
-#     digital pot the controller sets to the Gain network's own source resistance at the wiper, so the gate sees the same
-#     source with the stage in or out (switching it in at Clip 0+ changes nothing).
+#     below the strings' knee the stage is unity at every setting; then the hold's output network into the cold clipper's
+#     gate: a replica of the Gain network's source impedance at the wiper (two digital pots the controller sets to the Gain
+#     pot's lower part, and to its upper part plus 3.83k, the second in series with a 220 nF and 16k || 15 nF, as C_V1 and its
+#     network), so the gate sees the same source with the stage in or out, at DC and audio alike. (1.3, the coordinator's
+#     ruling 2026-11-29) Until then it was one resistor (CLIP_ROUT, the source resistance alone): the gate's conduction on a
+#     hard pick charged C_V1 at Clip 0 (the 2203's blocking) but nothing with Clip up, so Clip 0 -> 0.1 changed the lead
+#     sound's shape 0.7 dB (with C_V1 10 uF, no blocking in either state, 0.5); a coupling cap at the gate after the switch
+#     (22 nF / 1M, or 100k-220k leaks) instead made the blocking far stronger than the 2203's (Gain 10 onset ducks 5-8 dB).
 #   The strings clip at CLIP_VLED / G referred to the gate (CLIP_VLED: the two sides' geometric mean): at Clip 0+ above
 #     anything the wiper can carry (CLIP_VPK = the buffers' swing, times the Gain pot's ratio), at Clip 10 at CLIP_VKNEE, a
 #     little above where the cold clipper and V2a start to squash, moving evenly in dB along Clip^CLIP_LAW. Turning Clip up
@@ -105,8 +117,13 @@ NV = 0.025865   # kT/q at 27 C
 LED_N, LED_IS, D_N, D_IS = 3.63, 93.1e-12, 1.80803, 7.02767e-9   # hardware/spice/diodes.lib
 up_nvt = 2 * LED_N * NV; up_v = up_nvt * math.log(1e-3 / LED_IS)   # one string at 1 mA: two red LEDs
 dn_nvt = LED_N * NV; dn_v = dn_nvt * math.log(1e-3 / LED_IS)          # one red LED
-D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.15, CLIP_LAW=0.35, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
+D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.15, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
          N_STRINGS=NSTR, JUB_UP_V=up_v - up_nvt * math.log(NSTR), JUB_UP_NVT=up_nvt, JUB_DN_V=dn_v - dn_nvt * math.log(NSTR), JUB_DN_NVT=dn_nvt)
+# the clip level's travel u along the Clip knob (0 -> 1, the threshold moving evenly in dB from CLIP_VPK x gainA to the knee): a
+# monotone cubic (C1) through CLIP_LAW at the quarters. (1.3, 2026-11-29) 1.3's u = c^0.35 put these same quarter values but had an
+# infinite slope at 0: Clip 0.1 already moved the threshold a fifth of the way (3.3 V at the gate at Gain 7.5), so switching the stage
+# in clipped hard picks (switch-in shape 0.7 dB, limit 0.5); the cubic starts at 2.5 (0.616 / 0.25) and keeps the quarters
+D.update(CLIP_LAW=tuple(round(q ** 0.35, 4) for q in (0.25, 0.5, 0.75)))
 D.update(CLIP_VLED=math.sqrt(D["JUB_UP_V"] * D["JUB_DN_V"]))
 # the LEDs' stored charge (diodes.lib TT = 4.32 us: the diffusion charge TT x I, so a conducting string also carries
 # TT dI/dt, which rounds its edges and gives a little reverse recovery); their 2.97 pF junctions (about 22 pF across node K
@@ -124,12 +141,21 @@ D.update(LED_TT=4.32e-6)
 # (Rnonlin) rates Clip 10 equal to Clip 0 when pdl(Clip 10) - pdl(Clip 0) = delta, delta set by that anchor (-0.17 dB on the puzzle
 # phrase, -0.14 on the suite's DI); solved at each Gain, X is 0 / -1.1 / -3.1 / -5.7 dB at the Gain quarters 0-7.5, and -9 at 10
 # continuing that trend (the metric, like the ear, cannot resolve it in saturation). 1.3's earlier makeup was 0 / 0 / 0.9 / 3.2 / 4.6
-D.update(CLIP_MK=(0.0, -1.1, -2.2, -2.5, -4.4), CLIP_MK_POW=3.0)
+# (1.3's Gain law, 2026-11-29) the knots re-placed at equal drive: each new Gain quarter takes the calibrated value at the old knob
+# with the same wiper ratio (new 2.5 / 5 / 7.5 / 10 = old 2.18 / 4.52 / 7.98 / 9.61; the anchor, Gain 6, is the same wiper on both),
+# so the hold is the same at the same drive. Before: (0, -1.1, -2.2, -2.5, -4.4)
+D.update(CLIP_MK=(0.0, -0.96, -1.99, -2.86, -4.1), CLIP_MK_POW=3.0)
 # the Clip controller's third gang: a post-distortion makeup at the follower's divider (its lower leg a digital-pot section), so the
 # lowered hold's loudness is made up after every distorting preamp stage: CLIP_POST dB at the Gain quarters, piecewise linear,
 # times c^CLIP_MK_POW (the same law), fitted so Clip 10 is as loud as Clip 0 on Clay's four real DIs (puzzle lead, Red Rocks riff,
 # Shape rhythm, Shape chorus lead; 20 s each, Master 4): the mean within 0.01 LU at the Gain quarters, each DI within 0.46 LU
-D.update(CLIP_POST=(0.0, 0.92, 1.47, 1.62, 2.3))
+# (1.3's Gain law, 2026-11-29; the coordinator's ruling: the mean held at EVERY Clip step) refitted on the four DIs at Master 3.45
+# and 7 with the post makeup off (h5/cpost.py): the loudness Clip loses is about 0.4 LU by Clip 7.5 at every Gain and then falls
+# off steeply to 0.4 / 1.4 / 2.3 LU at Gain 1 / 5 / 10 by Clip 10, so c^3 (the hold's own law) over-made it up mid-travel (Gain 9
+# +0.46 LU at Clip 7.5). The makeup is CLIP_POST dB x c^CLIP_POST_POW, both piecewise linear over the Gain quarters (the same
+# controller law): the mean four-DI change from Clip 0 is then within 0.06 LU of zero at every Clip step 2.5-10 and Gain 1-10.
+# Before: (0, 0.92, 1.47, 1.62, 2.3) x c^3
+D.update(CLIP_POST=(0.0, 0.85, 1.4, 1.81, 2.31), CLIP_POST_POW=(2.6, 2.8, 3.95, 4.7, 6.5))
 # the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
 # controller law; 0 everywhere = CLIP_VKNEE at every Gain)
 D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
@@ -137,11 +163,29 @@ D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
 # buffer): about 7.6 dB more into the Gain pot, which with GAIN_LAW puts Gain 10 just past the Recto waypoint (about 12 % at -36 dBFS
 # against its 9.3 %) from the preamp alone
 D.update(BUF1_GAIN=2.4)
-# the Gain pot's own law (a custom-law 100k, monotone cubic through its quarters: GAIN_LAW of its resistance at 1/4, 1/2 and 3/4
-# rotation), so the brief's waypoints land on their numbers with the power section out of the picture (Master 4, THD at -36 dBFS:
-# Gain 1 clean, 3 edge, 5-6 Plexi / Astoria, 8 BE-100 HG, 9-10 Recto): steep at the bottom (Gain 1 stays clean on hard picking,
-# 3 is the edge), then about 1-2 dB of drive a step from 5 up. An exponential (audio) law could not do both
-D.update(GAIN_LAW=(0.11, 0.39, 0.48))
+# the Gain pot's law: a 100k digital pot (as the tone pots: the head's controller reads the knob and sets the wiper), on a monotone
+# cubic law (C1, Rootstock CustomTaper) through GAIN_LAW, its wiper's ratio at the knob positions GAIN_LAW_X, so the brief's
+# waypoints land on their numbers with the power section out of the picture (Master 4, THD at -36 / -18 dBFS: Gain 0-1 clean,
+# 3 edge, 5-6 Plexi / Astoria, 8 BE-100 HG, 9-10 Recto) and the drive per knob unit changes gradually along the travel.
+# (1.3, the coordinator's ruling 2026-11-29: re-derived from the plug-in measured along the wiper, on an identity-law build) The
+# drive in dB re the full wiper is -28.3 / -23.5 / -18.7 / -13.9 / -9.1 / -7.55 / -6.0 / -4.5 / -2.3 / -0.8 at Gain 1-10: 4.8 dB a
+# unit up to the Plexi (Gain 1 clean on hard picks needs -28 dB: 1.45 % at -18 dBFS), 1.5 dB a unit across 5-8 (the cold
+# clipper's knee: 1.2 % at -36 dBFS at -9 dB, 6.2 % at -4.5, so the brief's Plexi-to-BE-100 span is only about 5 dB of drive),
+# then 2.2 and 1.5. The largest unit is 2.2x the median (the cliffs rule allows 2.5x); 5-7.5 is 3.8 dB of drive (medium-pick
+# THD +2.2 dB). The law tops out at -0.8 dB (the pot's top code): the last 1.5 dB of drive into the cold clipper blooms its low
+# end (60 Hz up 1.2 dB from -1.5 to 0 dB: its bypass cap charging on hard clipping), which put 2.4 dB of shape into Gain 9 -> 10.
+# 1.3's first law (11 / 39 / 48 % at the quarters) did 6.7 dB from 1 to 2 and 0.5 dB from 6 to 7 (5-7.5 dead)
+# the Master pot's law (a 100k digital pot, as Gain): a monotone cubic (C1) through MASTER_LAW at the knob positions MASTER_LAW_X.
+# (1.3, 2026-11-29) 1.2-1.3's smooth audio taper (81^x - 1) / 80 moved 3.9 dB a unit everywhere, and on 1.3's power staging the power
+# section's onset (its shape moves about 0.8 dB per dB of drive in the last 2 dB, 0.5 in the 2 before) all fell in Master 9 -> 10
+# (2.5 dB of shape in one unit at Gain 7.5, the cliffs rule's floor 1.5). The law spends the top of the travel on that onset:
+# -40.0 / -33.1 / -27.0 / -21.5 / -16.5 / -11.9 / -7.8 / -4.1 / -1.6 / 0 dB at Master 1-10 (7 -> 4 dB a unit up to 7, then 3.7, 2.5,
+# 1.6): Master 10 is the same full wiper (the cranked-Plexi waypoint unchanged), the power section starts working about a unit
+# earlier, and the old numbers are 0.3-0.9 of a unit higher (old 4 / 5 / 8 / 9 = new 3.4 / 4.2 / 7.1 / 8.4)
+D.update(MASTER_LAW_X=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
+         MASTER_LAW=tuple(round(10 ** (d / 20), 6) for d in (-47.0, -40.0, -33.1, -27.0, -21.5, -16.5, -11.9, -7.8, -4.1, -1.6, 0.0)))
+D.update(GAIN_LAW_X=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
+         GAIN_LAW=tuple(round(10 ** (d / 20), 5) for d in (-30.7, -28.3, -23.5, -18.7, -13.9, -9.1, -7.55, -6.0, -4.5, -2.3, -0.8)))
 # V2a: J201, Rd 100k, Rs 3.9k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower.
 # (1.3, the coordinator's ruling 2026-11-29: V2a's knee) 1.2's Rs 2.2k (gain about 45, the valve stage's) saturated hard on the
 # softest pick from Gain 5 (its gate conduction clamping against the interstage's 100k), so at the brief's low-level THD the
@@ -206,7 +250,7 @@ D.update(SPK_RE=6.4, SPK_LE=0.35e-3, SPK_FS=75.0, SPK_QMS=4.0, SPK_QES=0.6)
 D.update(R_ZOB=10.0, C_ZOB=470e-9)
 # negative feedback: speaker -> 62k -> node F (7.32k to ground, so with the Feedback pot across it F sees 6.8k; Presence =
 # 100n + the 50k reverse-log pot + 68R to ground; a step network, 820R + 10n to ground, holds the loop's gain down far above
-# audio) -> 100k Feedback pot as a divider (a 16% law, 0.16 at the middle: x^2.6, so each quarter of its travel moves the sound about as much as the last) -> its wiper -> 1u -> the phase inverter's gate 2
+# audio) -> 100k Feedback pot as a divider (its law: FB_LAW below) -> its wiper -> 1u -> the phase inverter's gate 2
 # (1M leak). The valve network's 4.7M Feedback pot is replaced by the divider: F is the speaker times the presence shape, the
 # pot sets how much of it returns.
 # The presence network is a 2203's / 1959's (a 4k7 shunt with 0.1u + 5k to ground) scaled to node F. What a presence control
@@ -215,13 +259,27 @@ D.update(R_ZOB=10.0, C_ZOB=470e-9)
 # moves the spectrum's shape about 6 dB at Feedback 10 and 3 dB at Feedback 5. The presence pot is a reverse-log 50k
 # (Presence 10 its short end) with a 400:1 law, R = 50k (400^x - 1) / 399 at x = 1 - presence/10, so each quarter of its
 # travel shunts the feedback about as much more as the last (a 10% audio taper did half of its work in the last quarter).
-D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=400.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6, FB_LAW=2.6)
+D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=50e3, R_PRESMIN=68.0, PRES_K=400.0, R_STEP=820.0, C_STEP=10e-9, C_FB2=1e-6, R_FB2LEAK=1e6)
 # 1.3's tapers: each knob's pot law is its circuit law (above) read through a taper, piecewise linear in the knob's travel
 # through these three points at its quarters (0-10 units of the law's own travel): set from fine sweeps of the plug-in
 # at every context, so that every quarter of every knob is heard (the digital pots take any law). Identity: 2.5, 5, 7.5.
-# Presence 2.5 / 4.5 / 5.5 (2026-11-29, the lead's ruling): the stock network's most even spread over the six contexts that also
-# passes the tone check at base; a larger C_PRES would spread it further only by turning Presence into a broadband feedback cut.
-D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(3.0, 5.25, 7.25), TAPER_TREB=(2.5, 5.0, 7.5), TAPER_PRES=(2.5, 4.5, 5.5), TAPER_FB=(4.0, 5.5, 7.0), TAPER_CLIP=(2.5, 5.0, 7.5))
+# Treble 1.5 / 3.5 / 6.0 (2026-11-29; was the identity): at lead, Master 9.5 its top quarter moved the shape 0.75 of the 1 dB floor;
+# these knots put every quarters context at least 1.37x its floor (the base tone check 1.90 / 1.85 / 1.75 / 2.30 dB, 29 % at most).
+# Middle 2.75 / 5.0 / 7.25 (2026-11-29; was 3.0 / 5.25 / 7.25), interpolated from an identity sweep at the re-derived contexts:
+# Middle's shape (4.6 dB) splits 1.21 / 1.15 / 1.12 / 1.15 dB at base (5-7.5 was 1.0, under the 1.0 dB floor), each quarters context alike
+# Presence 3.0 / 5.0 / 7.0 (2026-11-29, the coordinator's ruling; was 2.5 / 4.5 / 5.5): on 1.3's gain map the old knots put 83 % of
+# the tone check's shape in the top quarter (base, Feedback 10); these spread it 1.8 / 2.3 / 2.5 / 3.5 dB (52 %), keep the six
+# quarters contexts at least 1.9x their floors and the small-signal range 3.0 dB down / 6.7 up from Presence 5. (The stock 2203
+# network, a 22k linear pot across the 4k7 tail with 0.1u from its wiper, impedance-scaled to node F, bunches 94-112 %.)
+D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(2.75, 5.0, 7.25), TAPER_TREB=(1.5, 3.5, 6.0), TAPER_PRES=(3.0, 5.0, 7.0), TAPER_CLIP=(2.5, 5.0, 7.5))
+# the Feedback pot's law (a 100k digital pot, as the tone pots): its wiper's ratio a monotone cubic (C1, Rootstock CustomTaper) through
+# FB_LAW at the knob's quarters. (1.3, 2026-11-29) Re-derived on an identity-law build from the cliffs and quarters measures at the
+# six contexts (clean, crunch, lead at Master 3-9.5, on the new Master law), whole and half steps: the loop's tone moves most in its
+# first few percent (the speaker's damping and the presence corner), its loudness evenly in dB of feedback, and with the power
+# section working (clean, Master 9.5) its THD falls fastest at 15-30 %, so the law starts slow and ends near linear. The worst case is
+# 1.48x the limits (lead at Master 9.5: the largest unit's shape 1.5 dB against 2.5x a 1.3 dB median). It replaces 1.3's
+# piecewise taper (4 / 5.5 / 7) into x^2.6, whose 1 -> 2 moved the shape 2.9 dB (2.8x its median) and whose 9 -> 10 moved 1.6 LU
+D.update(FB_LAW=(0.075, 0.225, 0.525))
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 

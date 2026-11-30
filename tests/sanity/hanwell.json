@@ -29,12 +29,12 @@
   "gain": 5,
   "clip": 0,
   "bass": 7.73,
-  "middle": 7.19,
-  "treble": 6,
-  "presence": 6.25,
-  "master": 4,
-  "sag": 2.38,
-  "feedback": 2.5
+  "middle": 7.22,
+  "treble": 7.5,
+  "presence": 5.0,
+  "master": 3.45,
+  "sag": 1.51,
+  "feedback": 2.88
  },
  "gain_knobs": [
   "gain",
@@ -71,7 +71,7 @@
     {
      "gain": 6,
      "master": 10,
-     "feedback": 1.88
+     "feedback": 1.65
     }
    ],
    "max_level_drop_db": 6.5,
@@ -110,57 +110,57 @@
   {
    "name": "clean M3",
    "knobs": {
-    "gain": 2,
+    "gain": 1,
     "master": 3
    }
   },
   {
    "name": "clean M6.5",
    "knobs": {
-    "gain": 2,
+    "gain": 1,
     "master": 6.5
    }
   },
   {
    "name": "clean M9.5",
    "knobs": {
-    "gain": 2,
+    "gain": 1,
     "master": 9.5
    }
   },
   {
    "name": "crunch",
    "knobs": {
-    "gain": 5,
+    "gain": 5.5,
     "master": 4
    }
   },
   {
    "name": "lead",
    "knobs": {
-    "gain": 8,
+    "gain": 7.5,
     "master": 5
    }
   },
   {
    "name": "lead M9.5",
    "knobs": {
-    "gain": 8,
+    "gain": 7.5,
     "master": 9.5
    }
   }
  ],
  "tone_contexts": [
   {
-   "gain": 2,
+   "gain": 1,
    "master": 3
   },
   {
-   "gain": 8,
+   "gain": 7.5,
    "master": 8
   },
   {
-   "gain": 5,
+   "gain": 5.5,
    "master": 8
   }
  ],
@@ -240,15 +240,15 @@
   "Full gain"
  ],
  "default_knobs": {
-  "gain": 4,
+  "gain": 6,
   "clip": 0,
-  "bass": 7.73,
-  "middle": 8.27,
-  "treble": 6,
-  "presence": 6.25,
-  "master": 5,
-  "sag": 0.72,
-  "feedback": 4.17,
+  "bass": 7.7,
+  "middle": 8.3,
+  "treble": 7.5,
+  "presence": 4.6,
+  "master": 4.3,
+  "sag": 0.5,
+  "feedback": 4.7,
   "echo": 0,
   "reverb": 0
  },
@@ -259,65 +259,65 @@
   {
    "knobs": {
     "gain": 2,
-    "master": 2
+    "master": 1.69
    },
-   "name": "gain 2, master 2"
+   "name": "gain 2, master 1.69"
   },
   {
    "knobs": {
     "gain": 2,
-    "master": 3.5
+    "master": 3.03
    },
-   "name": "gain 2, master 3.5"
+   "name": "gain 2, master 3.03"
   },
   {
    "knobs": {
     "gain": 2,
-    "master": 5
+    "master": 4.29
    },
-   "name": "gain 2, master 5"
+   "name": "gain 2, master 4.29"
   },
   {
    "knobs": {
     "gain": 4,
-    "master": 2
+    "master": 1.69
    },
-   "name": "gain 4, master 2"
+   "name": "gain 4, master 1.69"
   },
   {
    "knobs": {
     "gain": 4,
-    "master": 3.5
+    "master": 3.03
    },
-   "name": "gain 4, master 3.5"
+   "name": "gain 4, master 3.03"
   },
   {
    "knobs": {
     "gain": 4,
-    "master": 5
+    "master": 4.29
    },
-   "name": "gain 4, master 5"
+   "name": "gain 4, master 4.29"
   },
   {
    "knobs": {
     "gain": 6,
-    "master": 2
+    "master": 1.69
    },
-   "name": "gain 6, master 2"
+   "name": "gain 6, master 1.69"
   },
   {
    "knobs": {
     "gain": 6,
-    "master": 3.5
+    "master": 3.03
    },
-   "name": "gain 6, master 3.5"
+   "name": "gain 6, master 3.03"
   },
   {
    "knobs": {
     "gain": 6,
-    "master": 5
+    "master": 4.29
    },
-   "name": "gain 6, master 5"
+   "name": "gain 6, master 4.29"
   }
  ],
  "knee_contexts": [
@@ -327,16 +327,16 @@
   {
    "knobs": {
     "gain": 4,
-    "master": 5,
-    "middle": 5.94,
-    "sag": 1.8,
-    "feedback": 4.17
+    "master": 4.29,
+    "middle": 6.11,
+    "sag": 1.14,
+    "feedback": 4.23
    }
   },
   {
    "knobs": {
     "gain": 6,
-    "master": 5
+    "master": 4.29
    }
   }
  ],
@@ -397,52 +397,52 @@
   "gain_knob": "gain",
   "contexts": [
    {
-    "name": "gain 3, master 4",
+    "name": "gain 3, master 3.45",
     "knobs": {
      "gain": 3,
-     "master": 4
+     "master": 3.45
     }
    },
    {
-    "name": "gain 6, master 4",
+    "name": "gain 6, master 3.45",
     "knobs": {
      "gain": 6,
-     "master": 4
+     "master": 3.45
     }
    },
    {
-    "name": "gain 9, master 4",
+    "name": "gain 9, master 3.45",
     "knobs": {
      "gain": 9,
-     "master": 4
+     "master": 3.45
     }
    },
    {
-    "name": "gain 6, master 8",
+    "name": "gain 6, master 7",
     "knobs": {
      "gain": 6,
-     "master": 8
+     "master": 7.0
     }
    },
    {
-    "name": "gain 9, master 8",
+    "name": "gain 9, master 7",
     "knobs": {
      "gain": 9,
-     "master": 8
+     "master": 7.0
     }
    },
    {
-    "name": "gain 4, master 9.5",
+    "name": "gain 4, master 8.84",
     "knobs": {
      "gain": 4,
-     "master": 9.5
+     "master": 8.84
     }
    },
    {
-    "name": "gain 8, master 9.5",
+    "name": "gain 8, master 8.84",
     "knobs": {
      "gain": 8,
-     "master": 9.5
+     "master": 8.84
     }
    }
   ],
@@ -460,11 +460,12 @@
    "reason": "2026-11-29 (coordinator's ruling, for the suite agent): Clip's loudness hold is judged on Clay's four real DIs (the alias_music set): the mean Clip 10 - Clip 0 change within 0.3 LU at every gain and each DI within 1 LU. The synthetic DI measures plucks, not playing: Clip reshapes the sustain envelope and integrated loudness depends on the material (with the calibrated hold, Clip 10 - Clip 0 at gain 10 was +0.39 LU on the synthetic DI and -2.12 on the puzzle phrase), so for Clip's loudness rule only it is a WARN; it stays a FAIL source everywhere else"
   },
   "clip_calib": {
-   "metric": "clip_character's apparent distortion pdl (perceptual.pdl_of: Rnonlin of the output against its linear-level copy), cab on, Master 4",
+   "metric": "clip_character's apparent distortion pdl (perceptual.pdl_of: Rnonlin of the output against its linear-level copy), cab on, Master 3.45 on 1.3's Master law (the old law's Master 4, the same wiper)",
    "anchor": {
     "gain": 6,
     "hold_db": -4,
-    "source": "Clay's blind A/B, 2026-11-29: at gain 6 Clip 10 with 4 dB less hold matched Clip 0's distortion (loudness-matched files, the puzzle lead DI); at gain 9 every hold sounded alike"
+    "source": "Clay's blind A/B, 2026-11-29: at gain 6 Clip 10 with 4 dB less hold matched Clip 0's distortion (loudness-matched files, the puzzle lead DI); at gain 9 every hold sounded alike",
+    "master": 3.45
    },
    "delta_db": {
     "puzzle": -0.17,
@@ -505,19 +506,12 @@
  "tone_min_db": {
   "middle": {
    "base": 4.3,
-   "gain 2, master 3": 4.3,
-   "gain 8, master 8": 1.8,
-   "gain 5, master 8": 3.4
+   "gain 1, master 3": 4.3,
+   "gain 7.5, master 8": 1.8,
+   "gain 5.5, master 8": 3.4
   },
   "treble": {
-   "gain 8, master 8": 3.6
-  },
-  "presence": {
-   "gain 8, master 8": 3.4,
-   "gain 5, master 8": 4.3
-  },
-  "bass": {
-   "gain 8, master 8": 3.9
+   "gain 7.5, master 8": 3.6
   }
  },
  "tone_dead_share": {
@@ -537,15 +531,15 @@
    {
     "name": "crunch",
     "knobs": {
-     "gain": 5,
-     "master": 4
+     "gain": 5.5,
+     "master": 3.45
     }
    },
    {
     "name": "lead",
     "knobs": {
-     "gain": 8,
-     "master": 5
+     "gain": 7.5,
+     "master": 4.29
     }
    }
   ],
@@ -554,7 +548,7 @@
  },
  "quarter_overlay": {
   "presence": {
-   "feedback": 7.5
+   "feedback": 6.58
   }
  },
  "quarter_overlay_notes": "2026-11-28 coordinator ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)",
@@ -571,49 +565,33 @@
  "_level_knobs_note": "2026-11-29 (coordinator's ruling, as Rindu 2.2): Sag joins the level knobs: its brown-out (the steady level falling while you play hard) counts as a quarter's effect in the quarters check, on condition that the range check's supply rule still passes over the full travel on its level-matched effects. Hanwell 1.3's Sag law puts about 1.2 LU of brown-out in each quarter at Gain 4 / Master 8 / Feedback 3 (4.9 / 8.0 / 10.7 / 13.3 ohm at the quarters, about 4.7 dB at 10), subtle in the lower half and dramatic at the top, where the drooping rail meets the swing and the playing breaks up (Clay's original 'subtle at the bottom, dramatic at the top')",
  "_knob_numbers_note": "2026-11-29: 1.3's tapers (Bass, Middle, Presence, Feedback) and Sag law renumber those knobs; every knob number in this spec (base, default_knobs, knee and range contexts, the overlay) is translated so it keeps its sound (the same physical setting as before), as the presets and defaults are",
  "quarter_floors": {
-  "bass": {
+  "presence": {
+   "clean M3": {
+    "shape_db": 0.95
+   },
+   "clean M6.5": {
+    "shape_db": 0.93
+   },
+   "clean M9.5": {
+    "shape_db": 0.72
+   },
+   "crunch": {
+    "shape_db": 0.94
+   },
    "lead": {
-    "shape_db": 0.86
+    "shape_db": 0.94
    },
    "lead M9.5": {
-    "shape_db": 0.89
-   }
-  },
-  "middle": {
-   "lead": {
-    "shape_db": 0.74
-   },
-   "lead M9.5": {
-    "shape_db": 0.56
+    "shape_db": 0.61
    }
   },
   "treble": {
-   "lead": {
-    "shape_db": 0.6
-   }
-  },
-  "presence": {
-   "clean M3": {
-    "shape_db": 0.77
-   },
-   "clean M6.5": {
-    "shape_db": 0.6
-   },
-   "clean M9.5": {
-    "shape_db": 0.52
-   },
-   "crunch": {
-    "shape_db": 0.58
-   },
-   "lead": {
-    "shape_db": 0.49
-   },
    "lead M9.5": {
-    "shape_db": 0.2
+    "shape_db": 0.86
    }
   }
  },
- "quarter_floors_note": "2026-11-29 (the lead's ruling, Clay's principle, as the UH-20): per-quarter shape floors at the lead contexts from the reference circuit: the stock 2203 stack's pots (Bass a 10% audio taper, Middle and Treble linear; a build of this engine with those laws and no 1.3 tapers) ahead of the same saturating stages, the engine being the netlist's simulation (spice_null). There its quarters sum to 4.31 / 4.44 dB (Bass, lead / lead M9.5), 3.68 / 2.81 (Middle), 3.02 / 5.05 (Treble); each floor is 80% of an even split of that, kept only where it is under the suite's 1 dB. The feel comes from 1.3's tapers (design.py TAPER_*)",
+ "quarter_floors_note": "2026-11-29 (re-derived at the re-derived contexts, the same recipe: 80% of an even split of the reference circuit's quarter sum, kept only under the suite's 1 dB). Bass / Middle / Treble on the stock-taper stack (Bass a 10% audio law, Middle and Treble linear, no 1.3 tapers): every lead-context even split is now over 1 dB (Bass 1.71 / 1.52, Middle 1.28 / 1.24 at lead / lead M9.5, Treble 1.24 at lead) except Treble at lead M9.5 (its quarters 1.57 / 1.20 / 0.89 / 0.66, sum 4.32: 0.86), so the old floors (Bass 0.86 / 0.89, Middle 0.74 / 0.56, Treble lead 0.6) are dropped and Treble lead M9.5 gets 0.86. Presence on the stock 2203 network (a 22k linear pot across the 4k7 tail, 0.1 uF from its wiper, impedance-scaled to node F) with the quarter_overlay Feedback: quarters 0.11 / 0.23 / 0.55 / 3.85 dB at clean M3 (sum 4.75) etc., floors 0.95 / 0.93 / 0.72 / 0.94 / 0.94 / 0.61 at clean M3 / M6.5 / M9.5 / crunch / lead / lead M9.5 (were 0.77 / 0.6 / 0.52 / 0.58 / 0.49 / 0.2)",
  "quarter_floors_presence_note": "2026-11-29 (the lead's ruling, option 2, replacing the linear-pot even split): Presence keeps the stock 2203 network (100 nF + the 50k reverse-log pot + 68R on node F); a larger C_PRES (150-680 nF) or R_PRESMIN (330R-1.5k) was tried and rejected: from 470 nF up the taper rules pass but Presence turns into a broadband feedback cut (its 0 -> 10 change above 2 kHz goes negative at the lead contexts) and falls under the stock-derived high-gain tone totals, and no R_PRESMIN passed everything. Its floors are what the stock network can do with the best taper: TAPER_PRES 2.5 / 4.5 / 5.5, chosen as the one that spreads the travel most evenly at every context (the weakest quarter over an even split of that context's own sum, maximised) while passing the tone check at base; from 21-step sweeps on the identity-taper build at the Feedback overlay. Its quarters (shape dB): clean M3 1.20/2.01/0.96/3.18, M6.5 0.75/1.74/0.95/1.61, M9.5 0.76/1.27/0.64/1.01, crunch 0.98/1.62/0.72/1.43, lead 0.85/1.29/0.61/0.70, lead M9.5 0.58/0.83/0.31/0.25; each floor is 80% of that context's weakest quarter (the reference's own limit, with a margin). A presence control on a saturated power section has little left to do (lead M9.5), as on a 2203 at full Master.",
  "_mirror_note": "2026-11-29 (QA owner): mirrored from the Hanwell repo's tests/sanity/hanwell.json at beaf366 (knob numbers re-translated for the new laws, Sag in level_knobs, stock-derived quarter_floors, quarter_overlay), with the master's cli_32x, loop_knobs, spice_null limit and notes kept",
  "small_signal_presence_note": "2026-11-29 (the lead's ruling, option 2): Presence's each-way figure from knob 5 is what the stock network gives on its best taper (TAPER_PRES 2.5 / 4.5 / 5.5): 1.84 dB down and 7.7 up (4 kHz re 150 Hz, Feedback 10); the limit is 80% of the weaker, 1.45 dB. It was 1.9 from the linear pot, whose middle sits higher on the network's travel",
@@ -627,10 +605,10 @@
  "gain_map": {
   "points": [
    {
-    "name": "clean (gain 0, master 4)",
+    "name": "clean (gain 0, master 3.45)",
     "knobs": {
      "gain": 0,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -644,10 +622,10 @@
     "reference": "AC30 clean, waypoint ac30 (TONEX UK30): 0.2 / 1.1 %, at most"
    },
    {
-    "name": "clean (gain 1, master 4)",
+    "name": "clean (gain 1, master 3.45)",
     "knobs": {
      "gain": 1,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -661,10 +639,10 @@
     "reference": "AC30 clean, waypoint ac30 (TONEX UK30): 0.2 / 1.1 %, at most"
    },
    {
-    "name": "edge (gain 3, master 4)",
+    "name": "edge (gain 3, master 3.45)",
     "knobs": {
      "gain": 3,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -678,10 +656,10 @@
     "reference": "edge of breakup: between the AC30 (0.2 / 1.1 %) and the Plexi (1.4 / 17.4 %) waypoints (brief)"
    },
    {
-    "name": "Plexi / Astoria (gain 5, master 4)",
+    "name": "Plexi / Astoria (gain 5, master 3.45)",
     "knobs": {
      "gain": 5,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -695,10 +673,10 @@
     "reference": "waypoints plexi (DR PLEXI 1.4 / 17.4 %), astra3ts (1.5 / 24.0 %), astra5 (Hi 5, 2.1 / 37.9 %)"
    },
    {
-    "name": "Plexi / Astoria (gain 6, master 4)",
+    "name": "Plexi / Astoria (gain 6, master 3.45)",
     "knobs": {
      "gain": 6,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -712,10 +690,10 @@
     "reference": "waypoints plexi (DR PLEXI 1.4 / 17.4 %), astra3ts (1.5 / 24.0 %), astra5 (Hi 5, 2.1 / 37.9 %)"
    },
    {
-    "name": "BE-100 HG (gain 8, master 4)",
+    "name": "BE-100 HG (gain 8, master 3.45)",
     "knobs": {
      "gain": 8,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -729,10 +707,10 @@
     "reference": "waypoint be100hg (TONEX HG FRIED): 5.0 % at -36 dBFS; at -18 at least its 10.2 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29)"
    },
    {
-    "name": "Recto HG DUAL (gain 9, master 4)",
+    "name": "Recto HG DUAL (gain 9, master 3.45)",
     "knobs": {
      "gain": 9,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -746,10 +724,10 @@
     "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29); brief: Soundgarden territory at the top"
    },
    {
-    "name": "Recto HG DUAL (gain 10, master 4)",
+    "name": "Recto HG DUAL (gain 10, master 3.45)",
     "knobs": {
      "gain": 10,
-     "master": 4,
+     "master": 3.45,
      "clip": 0
     },
     "thd36": [
@@ -763,91 +741,91 @@
     "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29); brief: Soundgarden territory at the top"
    },
    {
-    "name": "clean (gain 0, master 8)",
+    "name": "clean (gain 0, master 7)",
     "knobs": {
      "gain": 0,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "clean (gain 0, master 4)",
+    "of": "clean (gain 0, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "clean (gain 1, master 8)",
+    "name": "clean (gain 1, master 7)",
     "knobs": {
      "gain": 1,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "clean (gain 1, master 4)",
+    "of": "clean (gain 1, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "edge (gain 3, master 8)",
+    "name": "edge (gain 3, master 7)",
     "knobs": {
      "gain": 3,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "edge (gain 3, master 4)",
+    "of": "edge (gain 3, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "Plexi / Astoria (gain 5, master 8)",
+    "name": "Plexi / Astoria (gain 5, master 7)",
     "knobs": {
      "gain": 5,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "Plexi / Astoria (gain 5, master 4)",
+    "of": "Plexi / Astoria (gain 5, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "Plexi / Astoria (gain 6, master 8)",
+    "name": "Plexi / Astoria (gain 6, master 7)",
     "knobs": {
      "gain": 6,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "Plexi / Astoria (gain 6, master 4)",
+    "of": "Plexi / Astoria (gain 6, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "BE-100 HG (gain 8, master 8)",
+    "name": "BE-100 HG (gain 8, master 7)",
     "knobs": {
      "gain": 8,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "BE-100 HG (gain 8, master 4)",
+    "of": "BE-100 HG (gain 8, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "Recto HG DUAL (gain 9, master 8)",
+    "name": "Recto HG DUAL (gain 9, master 7)",
     "knobs": {
      "gain": 9,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "Recto HG DUAL (gain 9, master 4)",
+    "of": "Recto HG DUAL (gain 9, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    },
    {
-    "name": "Recto HG DUAL (gain 10, master 8)",
+    "name": "Recto HG DUAL (gain 10, master 7)",
     "knobs": {
      "gain": 10,
-     "master": 8,
+     "master": 7.0,
      "clip": 0
     },
     "mode": "at_least",
-    "of": "Recto HG DUAL (gain 10, master 4)",
+    "of": "Recto HG DUAL (gain 10, master 3.45)",
     "reference": "at least the Master 4 figure (Master drives the power section; approved 2026-11-29)"
    }
   ],
@@ -869,10 +847,10 @@
    ],
    "contexts": [
     {
-     "master": 4
+     "master": 3.45
     },
     {
-     "master": 8
+     "master": 7.0
     }
    ],
    "max_dip_db": 0.5
@@ -966,12 +944,12 @@
   "_note": "as Hanwell's --probe and capture-fit scripts measure its TONEX waypoint renders. The targets are the waypoint renders measured the same way (H2-H5, exact bins at 220 Hz, 0.4-1.4 s into each step) through Hanwell's own cab (its 7 sections applied to the harmonics): ac30 0.2 / 1.1 %, plexi 1.4 / 17.4, astra3ts 1.5 / 24.0, astra5 2.1 / 37.9, be100hg 5.0 / 10.2, recto 9.3 / 9.5 at -36 / -18 dBFS (the raw renders: 0.3 / 1.4, 1.6 / 20.3, 1.7 / 25.7, 2.3 / 40.5, 5.6 / 11.4, 10.5 / 11.4; 1.2's figures 5.6 / 14 and 12 / 20 were H2-H15 on Hann-window peaks)"
  },
  "dynamics_min": {
-  "gain 4, master 2": 3.5,
-  "gain 4, master 3.5": 3.5,
-  "gain 4, master 5": 3.5,
-  "gain 6, master 2": 0.9,
-  "gain 6, master 3.5": 0.9,
-  "gain 6, master 5": 0.9
+  "gain 4, master 1.69": 3.5,
+  "gain 4, master 3.03": 3.5,
+  "gain 4, master 4.29": 3.5,
+  "gain 6, master 1.69": 0.9,
+  "gain 6, master 3.03": 0.9,
+  "gain 6, master 4.29": 0.9
  },
  "dynamics_min_note": "2026-11-29 (coordinator's ruling): Gain <= 3 (clean through edge) keeps the general 6 dB rule (losing dynamics there was the 1.3 brick-wall bug's signature). From the crunch gains up, floors from the brief's TONEX waypoint renders (~/hanwell/work/refs) in this check's own measure: the fundamental's rise from 0.03 to 0.18 FS in (-30.5 to -14.9 dBFS), interpolated on each render's stepped sines (220 Hz, 6 dB steps; the cab is linear, so the fundamental's rise is the amp's): plexi 2.07 dB, astra3ts 4.11, astra5 2.79, be100hg 0.11, recto 0.45 (ac30 15.98). Gain 6 (coordinator's ruling C): interpolated between Plexi at gain 5 (2.07) and BE-100 HG at gain 8 (0.11), 2.07 - (0.11 - 2.07) x -1/3 = 1.42, less a 0.5 dB margin = 0.9. Gain 4 (between edge at 3 and Plexi at 5): halfway from the 6 dB rule to 2.07 = 4.0, less 0.5 = 3.5. Every Master in the contexts (2-5) gets its gain's floor (the waypoints were captured at their own Master; BE-100 HG and Recto at gain 8-10 would floor at 0, and no context sits there)",
  "alive_context_sag_note": "2026-11-29: Sag's context moved from Master 8 to 10 with its range context (1.3's power section is nearly linear through Master 8, so the supply only sags at Master 9-10): Sag 0 vs 10 moves the base's third octaves 2.6 dB at Master 10, 0.8 at 9, 0.1 at 8",
@@ -1003,7 +981,7 @@
   "bright": {
    "knob": "gain",
    "di": "tests/reference/signals/puzzle_lead_cut.flac",
-   "master": 4,
+   "master": 3.45,
    "tol_lu": 1.0,
    "points": [
     [
@@ -1051,7 +1029,7 @@
      0.0
     ]
    ],
-   "reference": "the stock 2203 bright network (500 pF across a 1M volume pot, Mojotone's 2203/2204 figure; 5 nF across Hanwell's 100k Gain pot, no series R) in Hanwell's own netlist and engine (a build with C_BRIGHT 5 nF, R_BRSW_ON 1 ohm): its loudness step Bright on vs off, BS.1770, the puzzle-lead cut, Master 4, other knobs at the defaults. Hanwell's Bright (3.3 nF + the lit vactrol's 1k) steps +8.2 / 5.8 / 3.8 / 2.9 / 2.1 / 1.0 / 0.6 / 0.5 / 0.4 / 0.3 / 0.0 LU at the same gains",
+   "reference": "the stock 2203 bright network (500 pF across a 1M volume pot, Mojotone's 2203/2204 figure; 5 nF across Hanwell's 100k Gain pot, no series R) in Hanwell's own netlist and engine (a build with C_BRIGHT 5 nF, R_BRSW_ON 1 ohm): its loudness step Bright on vs off, BS.1770, the puzzle-lead cut, Master 4 on the old Master law (3.45 now, the same wiper), other knobs at the defaults. Hanwell's Bright (3.3 nF + the lit vactrol's 1k) steps +8.2 / 5.8 / 3.8 / 2.9 / 2.1 / 1.0 / 0.6 / 0.5 / 0.4 / 0.3 / 0.0 LU at the same gains",
    "points_min": [
     [
      4,
@@ -1084,5 +1062,76 @@
    "points_min_reference": "the stock 2203 bright network (5 nF across Hanwell's Gain pot, the same build as points) at small signal (-70 dBFS sines, cab off): its treble lift Bright on - off at 3 / 8 kHz at Gain 4 / 5 / 8; Hanwell's Bright (a) on 238d343 lifts 7.7/9.2, 5.9/7.0, 3.6/4.4 dB (the floor keeps a weaker Bright from passing unnoticed)"
   }
  },
- "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)"
+ "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)",
+ "_contexts_note": "2026-11-29 (coordinator's ruling: contexts written for the old gain map are re-derived from the brief, named by sound): located on 1.3's Gain law from the brief's measured waypoints (suite measure, Master 4, Clip 0, half steps): clean = the highest gain still meeting the AC30 clean point (gain 1: 0.16 / 1.4 % at -36 / -18 dBFS; gain 1.5 is 2.2 % at -18); crunch = the Plexi waypoint (1.4 % at -36: gain 5.34, so 5.5 at 1.53 %); lead = the BE-100 HG waypoint (5.0 %: gain 7.51, so 7.5 at 4.97 %). Before: clean gain 2, crunch 5, lead 8 (the 1.2 map's numbers). tone_contexts follow (clean / lead / crunch at Master 3 / 8 / 8)",
+ "_master_law_note": "2026-11-29 (1.3's Master law, the coordinator's ruling): every Master value tied to a measurement moved to the same wiper on the new law (old audio taper (81^x - 1) / 80 -> MASTER_LAW): base: master 4 -> 3.45; dynamics_contexts gain 2, master 2: master 2 -> 1.69; dynamics_contexts gain 2, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 2, master 5: master 5 -> 4.29; dynamics_contexts gain 4, master 2: master 2 -> 1.69; dynamics_contexts gain 4, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 4, master 5: master 5 -> 4.29; dynamics_contexts gain 6, master 2: master 2 -> 1.69; dynamics_contexts gain 6, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 6, master 5: master 5 -> 4.29; knee_contexts[1]: master 5 -> 4.29; knee_contexts[2]: master 5 -> 4.29; clip_character gain 3, master 4: master 4 -> 3.45; clip_character gain 6, master 4: master 4 -> 3.45; clip_character gain 9, master 4: master 4 -> 3.45; clip_character gain 6, master 8: master 8 -> 7; clip_character gain 9, master 8: master 8 -> 7; clip_character gain 4, master 9.5: master 9.5 -> 8.84; clip_character gain 8, master 9.5: master 9.5 -> 8.84; gain_map clean (gain 0, master 4): master 4 -> 3.45; gain_map clean (gain 1, master 4): master 4 -> 3.45; gain_map edge (gain 3, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 5, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 6, master 4): master 4 -> 3.45; gain_map BE-100 HG (gain 8, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 9, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 10, master 4): master 4 -> 3.45; gain_map clean (gain 0, master 8): master 8 -> 7; gain_map clean (gain 1, master 8): master 8 -> 7; gain_map edge (gain 3, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 5, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 6, master 8): master 8 -> 7; gain_map BE-100 HG (gain 8, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 9, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 10, master 8): master 8 -> 7; gain_map monotone: master 4 -> 3.45; gain_map monotone: master 8 -> 7; level_switches_reference bright: master 4 -> 3.45; spice_null crunch: master 4 -> 3.45; spice_null lead: master 5 -> 4.29. The quarters / cliffs / tone contexts keep their Master numbers (low / mid / high Master by name)",
+ "_knob_laws_note": "2026-11-29 (1.3's Presence, Middle, Feedback, Sag and Master laws): the measured contexts renumbered to the same physical setting: base middle 7.19 -> 7.22; base presence 6.25 -> 5; base sag 2.38 -> 1.51; base feedback 2.5 -> 2.88; range sag context feedback 1.88 -> 1.65; knee_contexts[1] middle 5.94 -> 6.11; knee_contexts[1] sag 1.8 -> 1.14; knee_contexts[1] feedback 4.17 -> 4.23; quarter_overlay presence feedback 7.5 -> 6.58; default_knobs = the plug-in's defaults (gain 6, bass 7.7, middle 8.3, treble 6, presence 4.6, master 4.3, sag 0.5, feedback 4.7; it held 1.2-era numbers, gain 4); Treble (TAPER_TREB 1.5 / 3.5 / 6): base and default_knobs treble 6 -> 7.5",
+ "onset_duck": {
+  "grid": {
+   "sag": [
+    0,
+    5,
+    10
+   ],
+   "master": [
+    2,
+    6,
+    10
+   ]
+  },
+  "reference": {
+   "renders": {
+    "ac30": "tests/reference/onset/ref_ac30.flac",
+    "plexi": "tests/reference/onset/ref_plexi.flac",
+    "astra5": "tests/reference/onset/ref_astra5.flac",
+    "be100hg": "tests/reference/onset/ref_be100hg.flac",
+    "recto": "tests/reference/onset/ref_recto.flac",
+    "jcm800_ten": "tests/reference/onset/ref_jcm800_ten.flac"
+   },
+   "renders_low": {
+    "ac30": "tests/reference/onset/ref_ac30_low.flac",
+    "plexi": "tests/reference/onset/ref_plexi_low.flac",
+    "astra5": "tests/reference/onset/ref_astra5_low.flac",
+    "be100hg": "tests/reference/onset/ref_be100hg_low.flac",
+    "recto": "tests/reference/onset/ref_recto_low.flac",
+    "jcm800_ten": "tests/reference/onset/ref_jcm800_ten_low.flac"
+   },
+   "along": {
+    "knob": "gain",
+    "anchors": [
+     [
+      1,
+      [
+       "ac30"
+      ]
+     ],
+     [
+      5.25,
+      [
+       "plexi",
+       "astra5"
+      ]
+     ],
+     [
+      8,
+      [
+       "be100hg"
+      ]
+     ],
+     [
+      9.75,
+      [
+       "recto"
+      ]
+     ]
+    ],
+    "diagnostic": [
+     "jcm800_ten"
+    ]
+   },
+   "margin_db": 1.0,
+   "_note": "2026-11-29 (the coordinator's ruling): the TONEX captures rendered in REAPER on the suite's own onset stimulus (amp_sanity --write-onset-stimulus) and its -40 dB twin, the chains of work/refs/fx_<tag>.txt (same calibration as work/refs), mono 24-bit FLAC; anchored along Gain at their brief waypoints (AC30 clean 1, Plexi / Astoria 5-5.5 (the larger), BE-100 HG 8, Recto 9.5-10), interpolated per onset; limit max(2, reference + 1). Measured on the same Red Rocks picks that fail the plain 2 dB, every high-gain capture ducks too: plexi 3.1, astra5 2.3, jcm800_ten 2.4, be100hg 2.7, recto 2.0 dB (-40 dB twins; input-referenced 3.5-4.8)"
+  }
+ },
+ "tone_min_db_contexts_note": "2026-11-29: at the re-derived tone contexts the stock stack's totals are over the suite's 5 dB for Bass (8.2-8.7) and Presence (5.3-5.6, the stock 2203 network), so their floors are dropped; Middle and Treble re-measured on this engine's own stack (the total does not depend on the tapers) at the new contexts"
 }
