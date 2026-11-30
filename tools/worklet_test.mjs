@@ -57,8 +57,10 @@ async function run(name, load, setCost, script) {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: slowest change reached the engine after ${isFinite(worst) ? worst.toFixed(1) + ' ms' : 'never'} (limit 100), output moved ${moved.toFixed(1)} dB (must move)`);
 }
 
-const gainUp = [[500, 'gain', 10]];
-const drag = Array.from({ length: 30 }, (_, k) => [500 + 10 * k, 'gain', +(4 + 0.2 * (k + 1)).toFixed(1)]);   // a 300 ms knob drag, 4 -> 10
+// (1.3) the knob moved is Master: on 1.3's gain map the defaults (Gain 6) already saturate this 0.1 sine, so Gain 6 -> 10 moves
+// its level only 0.2 dB and could not show whether a change arrived; Master moves it about 10 dB
+const gainUp = [[500, 'master', 8]];
+const drag = Array.from({ length: 30 }, (_, k) => [500 + 10 * k, 'master', +(2 + 0.2 * (k + 1)).toFixed(1)]);   // a 300 ms knob drag, 2 -> 8
 for (const c of [false, true]) {
   coarse = c;
   for (const load of [0.3, 0.7, 0.95])

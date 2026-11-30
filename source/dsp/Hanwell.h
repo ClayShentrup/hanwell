@@ -813,7 +813,7 @@ private:
         coldU = std::log(volN.Z[0][0]);
         // the Clip stage: G and the hold from the Clip and Gain knobs (the ganged digital pot's law: clipGain; the hold is 1 / G)
         { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA, p.gain / 10); clipGi = clipMakeup(c, p.gain / 10) / clipG;
-          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::pow(c, knots5(CLIP_POST_POW, p.gain / 10)) / 20) : 1.0;
+          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::exp(knots5(CLIP_POST_POW, p.gain / 10) * std::log(std::max(c, 1e-9))) / 20) : 1.0;   // c^POW as exp(POW ln c): libm's pow differs in its last bits between platforms (the browser build's strict parity)
           const double r = clipRout(gainA);
           if (r != clipR || force) {   // the hold's output network into the cold clipper's gate: the Gain network's own source impedance
               // (hardware/design.py CLIP_ROUT: the pot's lower part in parallel with C_V1, 16k || 15n, 3.83k and its upper part, a

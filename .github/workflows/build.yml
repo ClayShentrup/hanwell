@@ -92,7 +92,7 @@ jobs:
           c++ -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli_nofma
           ffmpeg -loglevel error -y -i docs/play/recordings/the-puzzle-remains-lead.opus -t 30 -c:a pcm_f32le parity_in.wav
           node tools/web_parity.mjs --cli build/hanwell_cli --wasm docs/play/hanwell.wasm --in parity_in.wav
-          node tools/web_parity.mjs --cli build/hanwell_cli_nofma --wasm docs/play/hanwell.wasm --in parity_in.wav --limit -135
+          node tools/web_parity.mjs --cli build/hanwell_cli_nofma --wasm docs/play/hanwell.wasm --in parity_in.wav --limit -135 --floor
       - name: Browser player's audio thread (knob changes reach the engine within 100 ms, even on a busy device)
         if: runner.os == 'macOS'
         run: node tools/worklet_test.mjs --wasm docs/play/hanwell.wasm
@@ -104,7 +104,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           OUT=fresh.wasm tools/build_web.sh
-          node tools/web_parity.mjs --cli build/hanwell_cli_nofma --wasm fresh.wasm --in parity_in.wav --limit -135
+          node tools/web_parity.mjs --cli build/hanwell_cli_nofma --wasm fresh.wasm --in parity_in.wav --limit -135 --floor
           if cmp -s fresh.wasm docs/play/hanwell.wasm; then echo "fresh build is byte-identical to docs/play/hanwell.wasm"; else echo "fresh build differs in bytes from docs/play/hanwell.wasm (another compiler build); both pass parity"; fi
       - name: Package (macOS installer)
         if: runner.os == 'macOS'

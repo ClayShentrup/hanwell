@@ -1,12 +1,68 @@
 {
   "about": "Settings tools/web_parity.mjs renders through the WebAssembly engine and the native CLI; knobs not named are at the plug-in's defaults.",
   "settings": [
-    { "name": "default", "knobs": {} },
-    { "name": "gain 10", "knobs": { "gain": 10 } },
-    { "name": "clip 10", "knobs": { "clip": 10 } },
-    { "name": "master 10, sag 10", "knobs": { "master": 10, "sag": 10 } },
-    { "name": "Red Rocks", "knobs": { "gain": 6, "clip": 6, "bass": 5, "middle": 7, "treble": 6, "presence": 5, "master": 4, "sag": 3, "feedback": 4 } },
-    { "name": "everything up (echo, reverb, bright)", "knobs": { "gain": 10, "clip": 10, "master": 10, "sag": 10, "feedback": 10, "presence": 10, "bright": 1, "echo": 10, "time": 1000, "reverb": 10 } },
-    { "name": "low input calibration, output -6 dB", "knobs": { "gain": 7, "involts": 0.6, "output": -6, "echo": 3, "time": 380 } }
-  ]
+    {
+      "name": "default",
+      "knobs": {}
+    },
+    {
+      "name": "gain 10",
+      "knobs": {
+        "gain": 10
+      }
+    },
+    {
+      "name": "clip 10",
+      "knobs": {
+        "clip": 10
+      }
+    },
+    {
+      "name": "master 10, sag 10",
+      "knobs": {
+        "master": 10,
+        "sag": 10
+      }
+    },
+    {
+      "name": "Red Rocks",
+      "knobs": {
+        "gain": 6,
+        "clip": 6,
+        "bass": 5,
+        "middle": 7,
+        "treble": 6,
+        "presence": 5,
+        "master": 4,
+        "sag": 3,
+        "feedback": 4
+      }
+    },
+    {
+      "name": "everything up (echo, reverb, bright)",
+      "knobs": {
+        "gain": 10,
+        "clip": 10,
+        "master": 10,
+        "sag": 10,
+        "feedback": 10,
+        "presence": 10,
+        "bright": 1,
+        "echo": 10,
+        "time": 1000,
+        "reverb": 10
+      }
+    },
+    {
+      "name": "low input calibration, output -6 dB",
+      "knobs": {
+        "gain": 7,
+        "involts": 0.6,
+        "output": -6,
+        "echo": 3,
+        "time": 380
+      }
+    }
+  ],
+  "strict_rule": "2026-11-29 (the coordinator's ruling): the strict no-FMA check (web_parity --limit -135 --floor) holds every setting to max(-135 dB, the native engine's own 1 ppm input-sensitivity floor + 6 dB). Measured on the 30 s CI recording: floors -112.7 (default), -113.2 (gain 10), -119.6 (clip 10), -116.6 (master 10, sag 10), -116.8 (Red Rocks), -104.3 (everything up), -111.3 dB (low input); wasm vs no-FMA native -148.6 / -149.3 / -150.0 / -140.1 / -146.4 / -131.7 / -148.3 dB. At 'everything up' the circuit is chaotic (with Sag 0 its floor is -77.1 dB; 75ef5fd's -87.5): last-bit differences between the builds grow as its own 1 ppm input change does, so a fixed -135 judged the circuit, not the build"
 }

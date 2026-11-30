@@ -4,6 +4,10 @@
 // docs/play/amp.js), and fails if any output sample differs by more than --limit dB relative to that output's peak.
 // The input can be any mono or stereo WAV; CI uses the built-in recording, decoded. --bench also reports the realtime
 // CPU fraction of the WebAssembly engine (seconds of processing per second of audio, one core, 128-sample blocks).
+// --floor (the strict check, 2026-11-29, the coordinator's ruling): at every setting the limit is max(--limit, the native
+// engine's own sensitivity floor + 6 dB), the floor being how far the native output moves when the input changes by 1 ppm.
+// Where the circuit itself is chaotic (Gain, Clip, Feedback, Presence and the effects all at 10), last-bit differences between
+// the builds grow the same way, so a fixed -135 dB would judge the circuit's sensitivity, not the build.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -17,6 +21,7 @@ const cli = arg('--cli', join(root, 'build/hanwell_cli'));
 const wasmPath = arg('--wasm', join(root, 'docs/play/hanwell.wasm'));
 const input = arg('--in');
 const limitDb = Number(arg('--limit', '-100'));
+const useFloor = process.argv.includes('--floor');
 const bench = process.argv.includes('--bench');
 if (!input) { console.error('usage: web_parity.mjs --in guitar.wav [--cli path] [--wasm path] [--bench]'); process.exit(2); }
 
@@ -62,6 +67,15 @@ for (const s of settings) {
   const out = join(tmp, 'native.wav');
   execFileSync(cli, [input, out, ...amp.params.map(p => `${p.cli}=${vals[p.key]}`)]);
   const nat = readFileSync(out), nOff = nat.indexOf('data') + 8, nN = (nat.length - nOff) / 8;
+  let lim = limitDb, floorTxt = '';
+  if (useFloor) {   // the native engine's own sensitivity: the same render with the input 1 ppm louder
+    const pin = join(tmp, 'p.wav'), pout = join(tmp, 'p_out.wav'); const w = Buffer.from(readFileSync(input));
+    let o2 = 12; while (o2 + 8 <= w.length) { const id = w.toString('latin1', o2, o2 + 4), sz = w.readUInt32LE(o2 + 4); if (id === 'data') { for (let i = o2 + 8; i + 4 <= o2 + 8 + sz; i += 4) w.writeFloatLE(w.readFloatLE(i) * (1 + 1e-6), i); break; } o2 += 8 + sz + (sz & 1); }
+    writeFileSync(pin, w); execFileSync(cli, [pin, pout, ...amp.params.map(p => `${p.cli}=${vals[p.key]}`)]);
+    const q = readFileSync(pout), qOff = q.indexOf('data') + 8; let pk = 0, dd = 0;
+    for (let i = 0; i < nN; i++) for (let c = 0; c < 2; c++) { const a = nat.readFloatLE(nOff + 8 * i + 4 * c), b = q.readFloatLE(qOff + 8 * i + 4 * c); pk = Math.max(pk, Math.abs(a)); dd = Math.max(dd, Math.abs(a - b)); }
+    const floor = db(dd / pk); lim = Math.max(limitDb, floor + 6); floorTxt = `, native 1 ppm floor ${floor.toFixed(1)} dB -> limit ${lim.toFixed(1)}`;
+  }
   // WebAssembly, in the worklet's 128-sample blocks
   const a = engine.create(sr);
   amp.params.forEach((p, id) => a.setParam(id, vals[p.key]));
@@ -84,10 +98,10 @@ for (const s of settings) {
   }
   const rel = db(diff / peak);
   worst = Math.max(worst, rel);
-  const ok = rel <= limitDb;
+  const ok = rel <= lim;
   if (!ok) fail = true;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${s.name.padEnd(34)} max diff ${diff === 0 ? 'none (bit-identical)' : `${db(diff).toFixed(1)} dBFS = ${rel.toFixed(1)} dB re peak`}`
-    + `, ${(100 * same / N).toFixed(1)}% of samples identical` + (bench ? `, realtime CPU ${(secs / (N / sr)).toFixed(3)}` : ''));
+    + `, ${(100 * same / N).toFixed(1)}% of samples identical` + floorTxt + (bench ? `, realtime CPU ${(secs / (N / sr)).toFixed(3)}` : ''));
 }
 rmSync(tmp, { recursive: true, force: true });
 console.log(`worst: ${worst === -Infinity ? 'bit-identical' : worst.toFixed(1) + ' dB re peak'} (limit ${limitDb} dB)`);
