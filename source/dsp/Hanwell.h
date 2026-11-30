@@ -905,7 +905,7 @@ private:
         return nullptr;
     }
 
-    double kOut = 0.031180;   // the defaults play the puzzle lead DI at -21.3 LUFS, as 1.2.0's did (1.3: x2.64 for the power section's 10 dB less drive, x1.35 for the rest of 1.3, then x2.26 for the gain map's follower divider and V2a at the new defaults)
+    double kOut = 0.014711;   // (1.3, the coordinator's ruling 2026-11-29) full power held at +5.5 dBFS: the worst output peak over the corners (Gain / Master / Sag / Clip / Bright / Presence / Feedback / tone extremes), 300 fuzz settings and every rate was +12.03 dBFS (Gain 10, Master 10, Sag 0, Feedback 0, tone 10, a chord at 0.25), so kOut came down 6.53 dB from 0.031180 (which had kept 1.2.0's -21.3 LUFS at the defaults while full power ran about 7 dB over 1.2's)
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {140.6013, 2.0000, 686.5056, 7.5798, 4.0000, 567.7448, 12.1356, 0.3000, 5010.5535, -9.1969, 5.0000, 800.0000, -11.2974, 0.7098, 3120.5197, 1.4142, 5553.0855, 2.5000};

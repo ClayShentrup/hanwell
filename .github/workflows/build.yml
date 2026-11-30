@@ -80,8 +80,9 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           command -v ffmpeg >/dev/null || brew install ffmpeg
-          python3 -m pip install --quiet --break-system-packages numpy scipy pyloudnorm
+          python3 -m pip install --quiet --break-system-packages numpy scipy pyloudnorm soundfile
           python3 tools/check_samples.py docs
+          python3 tools/render_samples.py --check-labels
       - name: Browser engine (the committed WebAssembly matches the source and the native renderer)
         if: runner.os == 'macOS'
         run: |
