@@ -34,7 +34,7 @@
   "presence": 5.0,
   "master": 3.45,
   "sag": 1.51,
-  "feedback": 2.88
+  "feedback": 4.09
  },
  "gain_knobs": [
   "gain",
@@ -71,7 +71,7 @@
     {
      "gain": 6,
      "master": 10,
-     "feedback": 1.65
+     "feedback": 2.72
     }
    ],
    "max_level_drop_db": 6.5,
@@ -248,7 +248,7 @@
   "presence": 4.6,
   "master": 4.3,
   "sag": 0.5,
-  "feedback": 4.7,
+  "feedback": 5.6,
   "echo": 0,
   "reverb": 0
  },
@@ -330,7 +330,7 @@
     "master": 4.29,
     "middle": 6.11,
     "sag": 1.14,
-    "feedback": 4.23
+    "feedback": 5.18
    }
   },
   {
@@ -501,17 +501,16 @@
    "seconds": 20,
    "mean_tol_lu": 0.3,
    "each_tol_lu": 1.0
-  }
+  },
+  "clean_thd_max": 1.55,
+  "clean_thd_max_note": "2026-11-29 (the coordinator's ruling): a context is clean for Clip when Clip 0's THD at the -18 dBFS step (the brief's own measure: stepped_thd, 220 Hz, gain_map_measure) is at most the AC30 clean waypoint's 1.1 % widened by the gain map's 3 dB tolerance: 1.1 x 10^(3/20) = 1.55 %. Clip holds the apparent distortion and changes how it is made, so where the amp is clean there is nothing to re-make (Gain 1 measures 1.4 %); pdl at -4.0 dB there was not reading audible distortion"
  },
  "tone_min_db": {
   "middle": {
    "base": 4.3,
    "gain 1, master 3": 4.3,
-   "gain 7.5, master 8": 1.8,
-   "gain 5.5, master 8": 3.4
-  },
-  "treble": {
-   "gain 7.5, master 8": 3.6
+   "gain 7.5, master 8": 4.3,
+   "gain 5.5, master 8": 4.3
   }
  },
  "tone_dead_share": {
@@ -548,7 +547,7 @@
  },
  "quarter_overlay": {
   "presence": {
-   "feedback": 6.58
+   "feedback": 7.16
   }
  },
  "quarter_overlay_notes": "2026-11-28 coordinator ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)",
@@ -1065,7 +1064,7 @@
  "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)",
  "_contexts_note": "2026-11-29 (coordinator's ruling: contexts written for the old gain map are re-derived from the brief, named by sound): located on 1.3's Gain law from the brief's measured waypoints (suite measure, Master 4, Clip 0, half steps): clean = the highest gain still meeting the AC30 clean point (gain 1: 0.16 / 1.4 % at -36 / -18 dBFS; gain 1.5 is 2.2 % at -18); crunch = the Plexi waypoint (1.4 % at -36: gain 5.34, so 5.5 at 1.53 %); lead = the BE-100 HG waypoint (5.0 %: gain 7.51, so 7.5 at 4.97 %). Before: clean gain 2, crunch 5, lead 8 (the 1.2 map's numbers). tone_contexts follow (clean / lead / crunch at Master 3 / 8 / 8)",
  "_master_law_note": "2026-11-29 (1.3's Master law, the coordinator's ruling): every Master value tied to a measurement moved to the same wiper on the new law (old audio taper (81^x - 1) / 80 -> MASTER_LAW): base: master 4 -> 3.45; dynamics_contexts gain 2, master 2: master 2 -> 1.69; dynamics_contexts gain 2, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 2, master 5: master 5 -> 4.29; dynamics_contexts gain 4, master 2: master 2 -> 1.69; dynamics_contexts gain 4, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 4, master 5: master 5 -> 4.29; dynamics_contexts gain 6, master 2: master 2 -> 1.69; dynamics_contexts gain 6, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 6, master 5: master 5 -> 4.29; knee_contexts[1]: master 5 -> 4.29; knee_contexts[2]: master 5 -> 4.29; clip_character gain 3, master 4: master 4 -> 3.45; clip_character gain 6, master 4: master 4 -> 3.45; clip_character gain 9, master 4: master 4 -> 3.45; clip_character gain 6, master 8: master 8 -> 7; clip_character gain 9, master 8: master 8 -> 7; clip_character gain 4, master 9.5: master 9.5 -> 8.84; clip_character gain 8, master 9.5: master 9.5 -> 8.84; gain_map clean (gain 0, master 4): master 4 -> 3.45; gain_map clean (gain 1, master 4): master 4 -> 3.45; gain_map edge (gain 3, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 5, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 6, master 4): master 4 -> 3.45; gain_map BE-100 HG (gain 8, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 9, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 10, master 4): master 4 -> 3.45; gain_map clean (gain 0, master 8): master 8 -> 7; gain_map clean (gain 1, master 8): master 8 -> 7; gain_map edge (gain 3, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 5, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 6, master 8): master 8 -> 7; gain_map BE-100 HG (gain 8, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 9, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 10, master 8): master 8 -> 7; gain_map monotone: master 4 -> 3.45; gain_map monotone: master 8 -> 7; level_switches_reference bright: master 4 -> 3.45; spice_null crunch: master 4 -> 3.45; spice_null lead: master 5 -> 4.29. The quarters / cliffs / tone contexts keep their Master numbers (low / mid / high Master by name)",
- "_knob_laws_note": "2026-11-29 (1.3's Presence, Middle, Feedback, Sag and Master laws): the measured contexts renumbered to the same physical setting: base middle 7.19 -> 7.22; base presence 6.25 -> 5; base sag 2.38 -> 1.51; base feedback 2.5 -> 2.88; range sag context feedback 1.88 -> 1.65; knee_contexts[1] middle 5.94 -> 6.11; knee_contexts[1] sag 1.8 -> 1.14; knee_contexts[1] feedback 4.17 -> 4.23; quarter_overlay presence feedback 7.5 -> 6.58; default_knobs = the plug-in's defaults (gain 6, bass 7.7, middle 8.3, treble 6, presence 4.6, master 4.3, sag 0.5, feedback 4.7; it held 1.2-era numbers, gain 4); Treble (TAPER_TREB 1.5 / 3.5 / 6): base and default_knobs treble 6 -> 7.5",
+ "_knob_laws_note": "2026-11-29 (1.3's Presence, Middle, Feedback, Sag and Master laws): the measured contexts renumbered to the same physical setting: base middle 7.19 -> 7.22; base presence 6.25 -> 5; base sag 2.38 -> 1.51; base feedback 2.5 -> 4.09; range sag context feedback 1.88 -> 2.72; knee_contexts[1] middle 5.94 -> 6.11; knee_contexts[1] sag 1.8 -> 1.14; knee_contexts[1] feedback 4.17 -> 5.18; quarter_overlay presence feedback 7.5 -> 7.16; default_knobs = the plug-in's defaults (gain 6, bass 7.7, middle 8.3, treble 6, presence 4.6, master 4.3, sag 0.5, feedback 5.6; it held 1.2-era numbers, gain 4); Treble (TAPER_TREB 1.5 / 3.5 / 6): base and default_knobs treble 6 -> 7.5",
  "onset_duck": {
   "grid": {
    "sag": [
@@ -1133,5 +1132,5 @@
    "_note": "2026-11-29 (the coordinator's ruling): the TONEX captures rendered in REAPER on the suite's own onset stimulus (amp_sanity --write-onset-stimulus) and its -40 dB twin, the chains of work/refs/fx_<tag>.txt (same calibration as work/refs), mono 24-bit FLAC; anchored along Gain at their brief waypoints (AC30 clean 1, Plexi / Astoria 5-5.5 (the larger), BE-100 HG 8, Recto 9.5-10), interpolated per onset; limit max(2, reference + 1). Measured on the same Red Rocks picks that fail the plain 2 dB, every high-gain capture ducks too: plexi 3.1, astra5 2.3, jcm800_ten 2.4, be100hg 2.7, recto 2.0 dB (-40 dB twins; input-referenced 3.5-4.8)"
   }
  },
- "tone_min_db_contexts_note": "2026-11-29: at the re-derived tone contexts the stock stack's totals are over the suite's 5 dB for Bass (8.2-8.7) and Presence (5.3-5.6, the stock 2203 network), so their floors are dropped; Middle and Treble re-measured on this engine's own stack (the total does not depend on the tapers) at the new contexts"
+ "tone_min_db_contexts_note": "2026-11-29: re-derived at the re-derived tone contexts (the recipe: the stack's own 0-to-10 total, taper-independent, less ~7%). Bass (10.6-11.0 dB here; stock 8.2-8.7), Treble (6.8-7.8) and Presence (6.6-6.8; the stock 2203 network 5.3-5.6) are over the suite's 5 dB, so their floors are DROPPED and the generic 5 dB applies (stricter; Treble's was 3.6 at gain 8 / master 8). Middle measures 4.6 dB at all four contexts (the stock 2203 stack's middle can't reach 5), so its floor is 4.3 at each (was 1.8 at gain 8 / master 8 and 3.4 at gain 5 / master 8: stricter)"
 }

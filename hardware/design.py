@@ -276,10 +276,11 @@ D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(2.75, 5.0, 7.25), TAPER_TREB=(1.
 # FB_LAW at the knob's quarters. (1.3, 2026-11-29) Re-derived on an identity-law build from the cliffs and quarters measures at the
 # six contexts (clean, crunch, lead at Master 3-9.5, on the new Master law), whole and half steps: the loop's tone moves most in its
 # first few percent (the speaker's damping and the presence corner), its loudness evenly in dB of feedback, and with the power
-# section working (clean, Master 9.5) its THD falls fastest at 15-30 %, so the law starts slow and ends near linear. The worst case is
-# 1.48x the limits (lead at Master 9.5: the largest unit's shape 1.5 dB against 2.5x a 1.3 dB median). It replaces 1.3's
+# section working (clean, Master 9.5) its THD falls fastest at 15-30 %, so the law starts slow and ends near linear; and the tone
+# check (base) wants every quarter at least 15 % of the shape's 13 dB move, which the first pick (7.5 / 22.5 / 52.5 %) missed in its
+# top quarter (1.6 dB of 13.1). These knots hold all three: worst 1.06x (the tone share), the cliffs 1.4x. It replaces 1.3's
 # piecewise taper (4 / 5.5 / 7) into x^2.6, whose 1 -> 2 moved the shape 2.9 dB (2.8x its median) and whose 9 -> 10 moved 1.6 LU
-D.update(FB_LAW=(0.075, 0.225, 0.525))
+D.update(FB_LAW=(0.0375, 0.15, 0.45))
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 
