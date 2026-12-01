@@ -23,8 +23,8 @@ namespace hw {
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 6}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.7f}, {"master", 4.3f}, {"sag", 0.5f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 1}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.7f}, {"master", 3.9f}, {"sag", 0.7f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Hanwell", {{"gain", 6}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.6f}, {"master", 4.3f}, {"sag", 0.5f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 1}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.6f}, {"master", 3.9f}, {"sag", 0.7f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
         {"Edge of breakup", {{"gain", 3}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.7f}, {"treble", 7.5f}, {"presence", 6.0f}, {"master", 4.1f}, {"sag", 0.9f}, {"feedback", 3.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
         {"Crunch", {{"gain", 5.5f}, {"jubilee", 0}, {"bass", 7.5f}, {"middle", 8.3f}, {"treble", 8.1f}, {"presence", 6.0f}, {"master", 4.3f}, {"sag", 0.7f}, {"feedback", 5.6f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
         {"Singing lead", {{"gain", 7}, {"jubilee", 6}, {"bass", 7.7f}, {"middle", 9.2f}, {"treble", 7.5f}, {"presence", 6.0f}, {"master", 5.1f}, {"sag", 0.7f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},

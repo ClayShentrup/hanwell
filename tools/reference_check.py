@@ -54,7 +54,7 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
 # the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
-DEFAULTS = {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.7, "feedback": 5.6, "sag": 0.5, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
+DEFAULTS = {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "feedback": 5.6, "sag": 0.5, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
 HAND_SETTINGS = {
     "default": {},
     "clean": {"gain": 2, "master": 4, "bright": 1},
@@ -70,8 +70,8 @@ HAND_SETTINGS = {
     "sag 5, master 8": {"gain": 6, "master": 8, "sag": 5, "feedback": 3},
     "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     # the presets (source/Presets.h, written by tools/sync_knobs.py)
-    "preset Hanwell": {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.7, "master": 4.3, "sag": 0.5, "feedback": 5.6, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Clean, blooming": {"gain": 1, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.7, "master": 3.9, "sag": 0.7, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
+    "preset Hanwell": {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "master": 4.3, "sag": 0.5, "feedback": 5.6, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Clean, blooming": {"gain": 1, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "master": 3.9, "sag": 0.7, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
     "preset Edge of breakup": {"gain": 3, "clip": 0, "bass": 7.7, "middle": 8.7, "treble": 7.5, "presence": 6, "master": 4.1, "sag": 0.9, "feedback": 3.4, "bright": 0, "echo": 0, "reverb": 2},
     "preset Crunch": {"gain": 5.5, "clip": 0, "bass": 7.5, "middle": 8.3, "treble": 8.1, "presence": 6, "master": 4.3, "sag": 0.7, "feedback": 5.6, "bright": 1, "echo": 0, "reverb": 1},
     "preset Singing lead": {"gain": 7, "clip": 6, "bass": 7.7, "middle": 9.2, "treble": 7.5, "presence": 6, "master": 5.1, "sag": 0.7, "feedback": 5.6, "bright": 0, "echo": 3, "time": 380, "reverb": 3},

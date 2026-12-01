@@ -144,7 +144,7 @@ constexpr double R_FB2LEAK = 1000000.0;
 constexpr double TAPER_BASS[3] = {1.0, 2.5, 4.5};
 constexpr double TAPER_MID[3] = {2.75, 5.0, 7.25};
 constexpr double TAPER_TREB[3] = {1.5, 3.5, 6.0};
-constexpr double TAPER_PRES[3] = {2.5, 5.0, 6.75};
+constexpr double TAPER_PRES[3] = {3.0, 5.0, 6.75};
 constexpr double TAPER_CLIP[3] = {2.5, 5.0, 7.5};
 constexpr double FB_LAW[3] = {0.0375, 0.15, 0.45};
 }

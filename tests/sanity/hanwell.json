@@ -245,7 +245,7 @@
   "bass": 7.7,
   "middle": 8.3,
   "treble": 7.5,
-  "presence": 4.7,
+  "presence": 4.6,
   "master": 4.3,
   "sag": 0.5,
   "feedback": 5.6,
@@ -570,22 +570,22 @@
  "quarter_floors": {
   "presence": {
    "clean M3": {
-    "shape_db": 0.95
+    "shape_db": 0.918
    },
    "clean M6.5": {
-    "shape_db": 0.93
+    "shape_db": 0.894
    },
    "clean M9.5": {
-    "shape_db": 0.72
+    "shape_db": 0.634
    },
    "crunch": {
-    "shape_db": 0.94
+    "shape_db": 0.915
    },
    "lead": {
-    "shape_db": 0.94
+    "shape_db": 0.908
    },
    "lead M9.5": {
-    "shape_db": 0.61
+    "shape_db": 0.564
    }
   },
   "treble": {
@@ -1171,5 +1171,7 @@
    }
   }
  ],
- "touch_contexts_note": "2026-11-30 (the coordinator's ruling): Clip 10 must not make soft playing dirtier than hard. Touch rows at Clip 10 at lead, lead Master 9.5, Gain 9 / Master 5 and Gain 10 / Master 10, each with the suite's general 3 dB clean-up floor (touch_db). Before the per-Gain knee (CLIP_KNEE_DB 0 / 0 / 0 / 3 / 9) they read 2.6 / 2.5 / 0.1 / -1.2 dB"
+ "touch_contexts_note": "2026-11-30 (the coordinator's ruling): Clip 10 must not make soft playing dirtier than hard. Touch rows at Clip 10 at lead, lead Master 9.5, Gain 9 / Master 5 and Gain 10 / Master 10, each with the suite's general 3 dB clean-up floor (touch_db). Before the per-Gain knee (CLIP_KNEE_DB 0 / 0 / 0 / 3 / 9) they read 2.6 / 2.5 / 0.1 / -1.2 dB",
+ "quarter_floors_presence_masked_note": "2026-12-01 (the coordinator's ruling (a)): Presence's floors re-derived on the suite's masking-aware shape_of (2026-11-30), same recipe (80 % of an even split of the stock 2203 Presence network's quarter sum: a 41.6k linear pot, 53 nF, shunt 8.88k, at the Feedback overlay, on the current engine, h6/var/pstock): stock quarters clean M3 0.096 / 0.179 / 0.468 / 3.845 dB (sum 4.588) etc. Floors 0.918 / 0.894 / 0.634 / 0.915 / 0.908 / 0.564 at clean M3 / M6.5 / M9.5 / crunch / lead / lead M9.5 (were 0.95 / 0.93 / 0.72 / 0.94 / 0.94 / 0.61 on the unmasked shape)",
+ "_presence_taper_note": "2026-12-01 (the coordinator's ruling (b)): TAPER_PRES 2.5 / 5.0 / 6.75 -> 3.0 / 5.0 / 6.75 (the first quarter failed the re-derived floors on the masked shape_of); default_knobs presence 4.7 -> 4.6 (the same physical setting); base stays 5.0 (the law's midpoint is unchanged)"
 }

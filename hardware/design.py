@@ -318,7 +318,12 @@ D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=5
 # the tone check's shape in the top quarter (base, Feedback 10); these spread it 1.8 / 2.3 / 2.5 / 3.5 dB (52 %), keep the six
 # quarters contexts at least 1.9x their floors and the small-signal range 3.0 dB down / 6.7 up from Presence 5. (The stock 2203
 # network, a 22k linear pot across the 4k7 tail with 0.1u from its wiper, impedance-scaled to node F, bunches 94-112 %.)
-D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(2.75, 5.0, 7.25), TAPER_TREB=(1.5, 3.5, 6.0), TAPER_PRES=(2.5, 5.0, 6.75), TAPER_CLIP=(2.5, 5.0, 7.5))
+# Presence 3.0 / 5.0 / 6.75 (2026-12-01, the coordinator's ruling (b)): on the suite's masking-aware shape_of the first quarter of 2.5 / 5 / 6.75
+# read 0.7 dB against the stock 2203 network's re-derived floors (0.92 / 0.89 / 0.63 / 0.92 / 0.91 / 0.56, h6/pstock_q.json); picked from an
+# identity sweep on the masked shape (h6/ps_m.npz): every quarters context passes its floor (first quarter 1.0 dB), base tone
+# 1.8 / 2.3 / 2.2 / 3.9 dB (57 %), lead Master 9.5's top quarter 0.6 (floor 0.56), small signal 12.4 / 14.3 / 22.2 dB at 0 / 5 / 10.
+# Before: 2.5 / 5.0 / 6.75
+D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(2.75, 5.0, 7.25), TAPER_TREB=(1.5, 3.5, 6.0), TAPER_PRES=(3.0, 5.0, 6.75), TAPER_CLIP=(2.5, 5.0, 7.5))
 # the Feedback pot's law (a 100k digital pot, as the tone pots): its wiper's ratio a monotone cubic (C1, Rootstock CustomTaper) through
 # FB_LAW at the knob's quarters. (1.3, 2026-11-29) Re-derived on an identity-law build from the cliffs and quarters measures at the
 # six contexts (clean, crunch, lead at Master 3-9.5, on the new Master law), whole and half steps: the loop's tone moves most in its

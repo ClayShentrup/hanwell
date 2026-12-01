@@ -32,7 +32,7 @@ export const amp = {
       help: "Middle: the tone stack's 2.5k mid control on a 10:1 log law. Pull it back for a scooped rhythm; push it for a voice that cuts." },
     { key: 'treble', cli: 'treble', label: 'treble', min: 0, max: 10, step: 0.1, def: 7.5, fmt: one,
       help: "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other." },
-    { key: 'presence', cli: 'presence', label: 'presence', min: 0, max: 10, step: 0.1, def: 4.7, fmt: one,
+    { key: 'presence', cli: 'presence', label: 'presence', min: 0, max: 10, step: 0.1, def: 4.6, fmt: one,
       help: 'Presence: 100 nF and a 50k reverse-log pot shunt treble out of the speaker feedback, so the top end opens up, as on a 2203. It acts through the feedback: strongest with Feedback high, nothing to act on at 0.' },
     { key: 'master', cli: 'master', label: 'master', min: 0, max: 10, step: 0.1, def: 4.3, fmt: one,
       help: 'Master: a 100k pot on its own smooth law after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Up to about 7 it is mostly volume (the power section stays clean); from about 7.5 to 10 the power section compresses and Sag comes in.' },
@@ -60,8 +60,8 @@ export const amp = {
   ],
   // the plug-in's presets (source/PluginProcessor.cpp); knobs a preset doesn't name stay where they are
   presets: [
-    { name: 'Hanwell', values: { gain: 6, clip: 0, bass: 7.7, middle: 8.3, treble: 7.5, presence: 4.7, master: 4.3, sag: 0.5, feedback: 5.6, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Clean, blooming', values: { gain: 1, clip: 0, bass: 7.7, middle: 8.3, treble: 7.5, presence: 4.7, master: 3.9, sag: 0.7, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
+    { name: 'Hanwell', values: { gain: 6, clip: 0, bass: 7.7, middle: 8.3, treble: 7.5, presence: 4.6, master: 4.3, sag: 0.5, feedback: 5.6, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Clean, blooming', values: { gain: 1, clip: 0, bass: 7.7, middle: 8.3, treble: 7.5, presence: 4.6, master: 3.9, sag: 0.7, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
     { name: 'Edge of breakup', values: { gain: 3, clip: 0, bass: 7.7, middle: 8.7, treble: 7.5, presence: 6, master: 4.1, sag: 0.9, feedback: 3.4, bright: 0, echo: 0, reverb: 2 } },
     { name: 'Crunch', values: { gain: 5.5, clip: 0, bass: 7.5, middle: 8.3, treble: 8.1, presence: 6, master: 4.3, sag: 0.7, feedback: 5.6, bright: 1, echo: 0, reverb: 1 } },
     { name: 'Singing lead', values: { gain: 7, clip: 6, bass: 7.7, middle: 9.2, treble: 7.5, presence: 6, master: 5.1, sag: 0.7, feedback: 5.6, bright: 0, echo: 3, time: 380, reverb: 3 } },
