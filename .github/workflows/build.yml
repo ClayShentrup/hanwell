@@ -50,12 +50,12 @@ jobs:
           Get-ChildItem pvlogs -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 40 }
           Write-Host "pluginval exit code $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
-      - name: Sanity suite (blocking, touch, aliasing, stability, knobs, rates, channels, pumping, random settings, clicks, effects at max, mono, presets, tone)
+      - name: Sanity suite, CI smoke tier (stability, NaN recovery, fuzz, rates, automation, clicks, switches, presets, mono, speaker DC; the quick / full / deep tiers are local release gates)
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target hanwell_cli hanwell_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
-          python3 tools/amp_sanity.py tests/sanity/hanwell.json --quick --cli build/hanwell_cli --json sanity.json
+          python3 tools/amp_sanity.py tests/sanity/hanwell.json --cli build/hanwell_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine's renders; touch and sweep)
         if: runner.os == 'macOS'
         run: |
