@@ -418,6 +418,20 @@ int main(int argc, char** argv) {
         }
     }
 
+    // (1.3) the latency the plug-in reports (setLatencySamples) is the dry path's converter delay: within 1 sample of the
+    // upsampler + downsampler's group delay measured at 1 kHz (phase slope between 900 and 1100 Hz), at every host rate
+    std::printf("latency\n");
+    for (double fs : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        Engine e; e.prepare(fs);
+        OSUp u; OSDown d; u.prepare(e.OS); d.prepare(e.OS); const int N = 1 << 14; std::vector<double> h((size_t)N); double b[kMaxOS];
+        for (int n = 0; n < N; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); h[(size_t)n] = d.process(b); }
+        auto ph = [&](double f) { std::complex<double> z = 0; for (int n = 0; n < N; ++n) z += h[(size_t)n] * std::polar(1.0, -2 * kPi * f / fs * n); return std::arg(z); };
+        double dp = ph(1100) - ph(900); while (dp > kPi) dp -= 2 * kPi; while (dp < -kPi) dp += 2 * kPi;
+        const double gd = -dp / (2 * kPi * 200 / fs);
+        char nm[96]; std::snprintf(nm, sizeof nm, "reported latency at %.1f kHz (%d) vs group delay %.2f", fs / 1000, e.latencySamples(), gd);
+        check(std::abs(e.latencySamples() - gd) <= 1.0, nm, "%.2f samples off (limit %.0f)", std::abs(e.latencySamples() - gd), 1);
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

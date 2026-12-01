@@ -47,6 +47,7 @@ hw::Params HanwellProcessor::readParams() const {
 void HanwellProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine.setParams(readParams());
     engine.prepare(sampleRate);
+    setLatencySamples(engine.latencySamples());   // (1.3) the converters' delay, so a host keeps Hanwell aligned with a dry or parallel track
     mono.assign((size_t)juce::jmax(1, samplesPerBlock), 0.f); outR.assign(mono.size(), 0.f);
     meterCoef = 1.0 - std::exp(-1.0 / (0.3 * sampleRate));
 }

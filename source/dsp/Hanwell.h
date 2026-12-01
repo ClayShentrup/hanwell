@@ -300,6 +300,13 @@ public:
         kCold = 1 / (FSI * COLD_CS);
         { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
         aaup.prepare(OS); fxDn.prepare(OS);
+        // (1.3) the latency the plug-in reports: the converters' group delay at DC (sum n h[n] / sum h[n] of the input
+        // upsampler and the output downsampler, the dry path), in host samples: 5.6 at 44.1 / 48 kHz (8x), 5.1 at 88.2 / 96 kHz
+        // (4x), 3.7 at 176.4 / 192 kHz (2x). With Echo or Reverb up the effects loop's converter pair adds about as much again;
+        // a host's delay compensation follows the dry path, which every setting shares
+        { OSUp u; OSDown d; u.prepare(OS); d.prepare(OS); double num = 0, den = 0, b[kMaxOS];
+          for (int n = 0; n < 4096; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); const double h = d.process(b); num += n * h; den += h; }
+          latency = den != 0 ? num / den : 0.0; }
         for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
         v2aq.fs = FSI;
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.rload = R_BUFIN; v1.build(FSI);
@@ -391,6 +398,8 @@ public:
     double railVolts() const { return Bop; }
     double jfetRailVolts() const { return Vj; }
     int echoCap() const { return (int)(1.0 * fs); }
+    double latencyExact() const { return latency; }   // the dry path's converter delay at DC, host samples (prepare)
+    int latencySamples() const { return (int)std::lround(latency); }
 
 private:
     static constexpr double kGlide = 0.03; static constexpr int kGlideStep = 16;
@@ -424,6 +433,7 @@ private:
         update(q, false);
     }
     int OS = HW_OS;   // the oversampling factor at this sample rate (prepare)
+    double latency = 0;   // the converters' group delay at DC, host samples (prepare)
 
     // the preamp, OS samples at the oversampled rate: the Master's wiper (loop out: the phase inverter's gate 1; loop in: the send)
     inline void preamp(double x, double* m) {
