@@ -561,7 +561,8 @@
    }
   ],
   "_max_band_db_note": "2026-11-29 (Hanwell builder, 3c959e6 engine against its 32x build, the pre-rolled harness): worst judged band -23.4 dB (16 kHz, lead, multitone); base/crunch multitone -30.9 (10 kHz), DI phrase -37.9..-38.1; every band meets the suite's targets. Limit = worst + 3 dB, tightened from the provisional -10. What closed the gap: the PI gate-1 leak at cutoff and table range (3427f68), the junction charges on every high-impedance gate and the PI drains (8f80f97, 05d9474, 750097b), and the PI tables' convergence (3c959e6)",
-  "max_band_db": -20.0
+  "max_band_db": -26.0,
+  "_max_band_db_circuit_note": "2026-12-01 (the lead's ruling, CHANGELOG 2026-12-01): spice_null now compares circuit to circuit (the engine at the 8x host rate with OS 1, fed the samples ngspice integrates; no converters on either side). Hanwell's worst judged band on the fixed engine (gate 1 exact, trapezoidal bypass caps): DI phrase base -39.5 / crunch -38.6 / lead -36.4, multitone -30.9 / -30.2 / -28.8 dB, all at 16 kHz. Limit = worst + 3 dB = -26. The old -17.4 at 16 kHz was the IIR half-band upsampler's edge-of-band phase, now a diagnostic."
  },
  "quarter_overlay": {
   "presence": {
