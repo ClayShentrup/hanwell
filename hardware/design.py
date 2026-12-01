@@ -92,10 +92,17 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 # the cold clipper's gate, where the signal already carries the Gain setting, so it works the same at every Gain. A switch on
 # the Clip pot (closed at 0) joins the wiper to the gate directly; turned up, the switch opens and the wiper drives:
 #   drive: a buffer, then an inverting OPA2134 stage, gain -G = -Rf / CLIP_RG, Rf gang A of a two-gang 100k digital pot set by
-#     the head's controller from the Clip and Gain knobs (G from CLIP_GMIN, an attenuator, to 30);
-#   the LEDs: CLIP_RS into five strings in parallel to ground, each two red LEDs in series one way and one red LED the other
-#     (the Jubilee's red LEDs on both sides; the asymmetry from the count, about 2.7 V against 1.4 V at 1 mA): even
-#     harmonics, a lopsided edge;
+#     the head's controller from the Clip and Gain knobs (G from CLIP_GMIN, an attenuator, to 10; a 1024-step pot, about 100 ohm a
+#     step. 1.3: CLIP_RG 3.3k -> 10k and CLIP_GMIN 0.1 -> 0.033 with the silicon side, whose 0.48 V must clip above the wiper's
+#     13.5 V at Clip 0+: G 0.0355 at Gain 10, which 3.3k could not reach)
+#   the strings: CLIP_RS into five strings in parallel to ground, each two red LEDs in series one way and one silicon diode
+#     (1N4007) the other: 3.04 V against 0.55 V at 1 mA in one string (2.74 / 0.48 V with five sharing 1 mA), so one side clips
+#     far earlier than the other: even harmonics, a lopsided edge. (1.3, the coordinator's ruling 2026-11-30) Until then the
+#     other side was one red LED (1.4 V, 2:1, the Jubilee's red LEDs on both sides): at the calibrated hold (pdl Clip 10 - 0
+#     at Gain 6 / Master 3.45, puzzle DI) the change of texture Clip 0 -> 10 was R 0.927 / 0.918 / 0.923 at crunch / lead /
+#     lead Master 9.5, too little to be heard in each quarter of the knob; with the silicon diode R 0.889 / 0.883 / 0.887 and
+#     pdl -0.17 dB, the calibration's own delta, with no change to the hold (3 / 4 LEDs to 1: R 0.91 / 0.90; a lower knee
+#     instead raised pdl +0.6 to +0.8 dB that no hold could bring back);
 #     a unity buffer reads their node;
 #   level hold: an inverting stage with gang B (the same value as gang A) in and CLIP_RG as its feedback: exactly -1 / G, so
 #     below the strings' knee the stage is unity at every setting; then the hold's output network into the cold clipper's
@@ -116,24 +123,38 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 NV = 0.025865   # kT/q at 27 C
 LED_N, LED_IS, D_N, D_IS = 3.63, 93.1e-12, 1.80803, 7.02767e-9   # hardware/spice/diodes.lib
 up_nvt = 2 * LED_N * NV; up_v = up_nvt * math.log(1e-3 / LED_IS)   # one string at 1 mA: two red LEDs
-dn_nvt = LED_N * NV; dn_v = dn_nvt * math.log(1e-3 / LED_IS)          # one red LED
-D.update(CLIP_RG=3.3e3, R_CLIP=100e3, CLIP_GMIN=0.1, CLIP_VPK=13.5, CLIP_VKNEE=0.15, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
+dn_nvt = D_N * NV; dn_v = dn_nvt * math.log(1e-3 / D_IS)              # one silicon diode (1N4007; 1.3: was one red LED)
+D.update(CLIP_RG=10e3, R_CLIP=100e3, CLIP_GMIN=0.033, CLIP_VPK=13.5, CLIP_VKNEE=0.253, CLIP_RS=4.7e3, CLIP_ROUT_MIN=100.0, C_CLIPPAD=10e-12,
          N_STRINGS=NSTR, JUB_UP_V=up_v - up_nvt * math.log(NSTR), JUB_UP_NVT=up_nvt, JUB_DN_V=dn_v - dn_nvt * math.log(NSTR), JUB_DN_NVT=dn_nvt)
 # the clip level's travel u along the Clip knob (0 -> 1, the threshold moving evenly in dB from CLIP_VPK x gainA to the knee): a
 # monotone cubic (C1) through CLIP_LAW at the quarters. (1.3, 2026-11-29) 1.3's u = c^0.35 put these same quarter values but had an
 # infinite slope at 0: Clip 0.1 already moved the threshold a fifth of the way (3.3 V at the gate at Gain 7.5), so switching the stage
 # in clipped hard picks (switch-in shape 0.7 dB, limit 0.5); the cubic starts at 2.5 (0.616 / 0.25) and keeps the quarters
-D.update(CLIP_LAW=tuple(round(q ** 0.35, 4) for q in (0.25, 0.5, 0.75)))
+# (1.3, the silicon side, 2026-11-30) re-picked from an identity-u sweep at crunch / lead / lead Master 9.5 (h5/knee/s2_id.json): the
+# texture changes only over u 0.55-0.85 (below, the strings sit above the playing; above, they clip everything); the knob's quarters
+# at u 0.6 / 0.7 / 0.8 split it most evenly (each quarter's difference R 0.974-0.987). Before: c^0.35 at the quarters (0.616 / 0.785 / 0.904)
+# (1.3, Clip judged by halves, the coordinator's ruling 2026-11-30) re-picked at knee 0.253 V with the hold and the post makeup along u,
+# from an identity-u sweep at 17 contexts (h6/us2.json: the quarters' crunch / lead / lead Master 9.5, clip_character's seven, Gain
+# 5.5-10 at Master 5 and 9.5): u(5) = 0.7475 puts every context's worse half at difference R <= 0.967 (2.2x the audibility margin
+# under 0.985; h6/lawfit2.py). No single or per-Gain law also moves a texture descriptor past its JND in each half everywhere (Gain 9's
+# first half reads R 0.85-0.91 with every descriptor under 1 JND; lead at Master 9.5 needs u(5) >= 0.875 for roughness, where its
+# second half's R is 0.987), so halves are judged by R and the descriptors over 0-10 (ruled). u(2.5) 0.6 sits below where the
+# strings meet the playing at every Gain; u(7.5) halfway from u(5) to 1.
+# Before: (0.6, 0.7, 0.8) on the knob's c for the threshold only (the hold and post along c)
+D.update(CLIP_LAW=(0.6, 0.7475, 0.874))
 D.update(CLIP_VLED=math.sqrt(D["JUB_UP_V"] * D["JUB_DN_V"]))
-# the LEDs' stored charge (diodes.lib TT = 4.32 us: the diffusion charge TT x I, so a conducting string also carries
+# the strings' stored charge (diodes.lib TT = 4.32 us for the LEDs, 0.1 us for the 1N4007: the diffusion charge TT x I, so a conducting string also carries
 # TT dI/dt, which rounds its edges and gives a little reverse recovery); their 2.97 pF junctions (about 22 pF across node K
 # behind 4.7k, a 1.5 MHz pole) are far above the oversampled band and left out
-D.update(LED_TT=4.32e-6)
+D.update(LED_TT=4.32e-6, DIO_TT=1e-7)   # (1.3) the silicon side: the 1N4007 model's TT, 0.1 us
 # The level hold's makeup (1.3, the coordinator's flag on the Clip files: Clip 10 at Gain 9 / Master 4 was 2.2 LU quieter on the
 # puzzle DI): the LEDs' clip level at Clip 10 is CLIP_VKNEE at the gate whatever the Gain, so the stages after them get less than
 # the cold clipper's own squash gave them and the amp gets quieter as Gain rises. The hold's gain is M / G instead of 1 / G, with
-# M = CLIP_MK(Gain) dB x c^CLIP_MK_POW: the same ganged digital pot, on the controller's measured law (dB at the Gain knob's
-# 0, 2.5, 5, 7.5, 10; c^3 follows where the loss sits along the travel), so Clip moves the kind of distortion, not the level.
+# M = CLIP_MK(Gain) dB x u^CLIP_MK_POW: the same ganged digital pot, on the controller's measured law (dB at the Gain knob's
+# 0, 2.5, 5, 7.5, 10; u^3 follows where the loss sits along the travel), so Clip moves the kind of distortion, not the level.
+# (1.3, 2026-11-30) along the threshold's travel u, not the knob's c: with the middle knot per Gain, c^3 left Clip 5 with 1/8 of the
+# hold whatever the threshold did, so the first half of the knob moved the texture too little at high Master (h6/m5.json); on u the
+# hold moves with the threshold it compensates (identical at Clip 10, u = c = 1, so the calibration stands)
 # Calibrated at Master 4 on the puzzle DI and the suite's synthetic DI (their mean at Clip 10 held to 0 LU); with it, Clip 0 -> 10
 # moves the loudness by -0.6 to +0.4 LU at Gain 3-9 on either (it was -2.3 LU at Gain 9), and at Master 8 by under 0.4.
 # (1.3, Clay's Clip calibration set, 2026-11-29: at Gain 6 Clip 10 matched Clip 0's distortion with 4 dB less hold, loudness-matched;
@@ -144,7 +165,15 @@ D.update(LED_TT=4.32e-6)
 # (1.3's Gain law, 2026-11-29) the knots re-placed at equal drive: each new Gain quarter takes the calibrated value at the old knob
 # with the same wiper ratio (new 2.5 / 5 / 7.5 / 10 = old 2.18 / 4.52 / 7.98 / 9.61; the anchor, Gain 6, is the same wiper on both),
 # so the hold is the same at the same drive. Before: (0, -1.1, -2.2, -2.5, -4.4)
-D.update(CLIP_MK=(0.0, -0.96, -1.99, -2.86, -4.1), CLIP_MK_POW=3.0)
+# (1.3, the silicon side's touch, the coordinator's ruling 2026-11-30) CLIP_VKNEE 0.15 -> 0.253 V: with the 1N4007 the strings' lower
+# side clipped at 0.063 V at the gate at Clip 10, under the cold clipper's own squash, so a soft touch was clipped as hard as a dig
+# (touch clean-up at base Clip 10 under 3 dB); at 0.253 V the silicon side clips at 0.106 V, where 1.2's lower (LED) side did, and the
+# touch clean-up is 6.1 dB. The hold moved +0.4 dB at every nonzero knot to keep pdl(Clip 10) - pdl(Clip 0) at the anchor near the
+# calibration's delta (-0.17 dB). Before: (0, -0.96, -1.99, -2.86, -4.1) at knee 0.15
+# (1.3, the per-Gain knee, the coordinator's ruling 2026-11-30) +0.09 dB more at every nonzero knot to bring the anchor back to the
+# calibration's delta with the knee's rise (pdl Clip 10 - 0 at Gain 6 / Master 3.45, puzzle DI: -0.182 -> -0.169 dB). Before: (0, -0.56,
+# -1.59, -2.46, -3.7)
+D.update(CLIP_MK=(0.0, -0.47, -1.5, -2.37, -3.61), CLIP_MK_POW=3.0)
 # the Clip controller's third gang: a post-distortion makeup at the follower's divider (its lower leg a digital-pot section), so the
 # lowered hold's loudness is made up after every distorting preamp stage: CLIP_POST dB at the Gain quarters, piecewise linear,
 # times c^CLIP_MK_POW (the same law), fitted so Clip 10 is as loud as Clip 0 on Clay's four real DIs (puzzle lead, Red Rocks riff,
@@ -155,10 +184,26 @@ D.update(CLIP_MK=(0.0, -0.96, -1.99, -2.86, -4.1), CLIP_MK_POW=3.0)
 # +0.46 LU at Clip 7.5). The makeup is CLIP_POST dB x c^CLIP_POST_POW, both piecewise linear over the Gain quarters (the same
 # controller law): the mean four-DI change from Clip 0 is then within 0.06 LU of zero at every Clip step 2.5-10 and Gain 1-10.
 # Before: (0, 0.92, 1.47, 1.62, 2.3) x c^3
-D.update(CLIP_POST=(0.0, 0.85, 1.4, 1.81, 2.31), CLIP_POST_POW=(2.6, 2.8, 3.95, 4.7, 6.5))
-# the LEDs' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), dB at the Gain knob's quarters (the same
-# controller law; 0 everywhere = CLIP_VKNEE at every Gain)
-D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 0.0, 0.0))
+# (1.3, the silicon side and its law, 2026-11-30) refitted the same way (h5/knee/cpost_s.json): Clip 10 now loses 0.95 LU at Gain 1 and
+# 1.35-1.7 LU from Gain 2.5 up, so the Gain-0 knot is no longer 0 (it sets Gain 1); the mean four-DI change from Clip 0 is within
+# 0.11 LU at every Clip step 2.5-10 and Gain 1-10. Before: (0, 0.85, 1.4, 1.81, 2.31) x c^(2.6, 2.8, 3.95, 4.7, 6.5)
+# (1.3, knee 0.253 V and the hold along u, 2026-11-30) the makeup is now CLIP_POST dB x u^CLIP_POST_POW along the law's travel u (as the
+# hold), so its fit holds whatever the law's knots: refitted on an identity-law build with the makeup off (h6/cpostu.py, four DIs, Master
+# 3.45 and 7, Gain 1-10, u 0.6-1; h6/postfitu.py, minimax): Clip 10 loses 0.42 LU at Gain 1 and 0.8-0.98 LU from Gain 2.5 up; the
+# predicted mean four-DI change from Clip 0 is within 0.05 LU at every u and Gain, each DI within 0.53 LU.
+# Before (knee 0.15, along c): (0.38, 1.53, 1.35, 1.44, 1.71) x c^(1.6, 2.4, 2.75, 3.35, 4.9)
+# (1.3, the per-Gain knee) refitted the same way with CLIP_KNEE_DB (0, 0, 0, 3, 9) (h6/cpu_c.json, Gain 1-10 incl. 6, 7, 8): Clip 10 now
+# loses 0.57-0.8 LU from Gain 7.5 up (was 0.83-0.93); predicted mean within 0.05 LU, each DI within 0.45 LU. Before: (0.2, 0.85, 0.95,
+# 0.95, 0.78) x u^(1.57, 3.98, 3.74, 4.59, 3.96)
+D.update(CLIP_POST=(0.21, 0.85, 0.95, 0.84, 0.53), CLIP_POST_POW=(1.99, 3.67, 3.91, 4.95, 4.38))
+# the strings' clip level at Clip 10 per Gain: CLIP_VKNEE x 10^(CLIP_KNEE_DB(Gain) / 20), a monotone cubic (C1) through dB at the
+# Gain knob's quarters (the same controller; 0 everywhere = CLIP_VKNEE at every Gain).
+# (1.3, the coordinator's ruling 2026-11-30: Clip 10 must not make soft playing dirtier than hard) with the knee fixed at the gate,
+# from about Gain 7.5 up soft picks already reached the silicon side, so hard and soft picks were both hard-clipped: touch clean-up
+# at Clip 10 (the suite's measure) lead 2.6, lead Master 9.5 2.5, Gain 9 0.1, Gain 10 Master 10 -1.2 dB (Clip 0: 6.0 / 6.8 / - / 4.9).
+# The knee now rises with the wiper's level from Gain 5: +3 dB at 7.5, +9 at 10; Clip 10 cleans up by 3.8 dB or more at every
+# Gain 5.5-10 and Master 3.45-10 measured (h6/touch4.py), 3.1 or more at Clip 7.5. Before: 0 at every Gain
+D.update(CLIP_KNEE_DB=(0.0, 0.0, 0.0, 3.0, 9.0))
 # V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (14k / 10k: x2.4; 1.1-1.2 had a unity
 # buffer): about 7.6 dB more into the Gain pot, which with GAIN_LAW puts Gain 10 just past the Recto waypoint (about 12 % at -36 dBFS
 # against its 9.3 %) from the preamp alone
@@ -267,11 +312,13 @@ D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=5
 # these knots put every quarters context at least 1.37x its floor (the base tone check 1.90 / 1.85 / 1.75 / 2.30 dB, 29 % at most).
 # Middle 2.75 / 5.0 / 7.25 (2026-11-29; was 3.0 / 5.25 / 7.25), interpolated from an identity sweep at the re-derived contexts:
 # Middle's shape (4.6 dB) splits 1.21 / 1.15 / 1.12 / 1.15 dB at base (5-7.5 was 1.0, under the 1.0 dB floor), each quarters context alike
-# Presence 3.0 / 5.0 / 7.0 (2026-11-29, the coordinator's ruling; was 2.5 / 4.5 / 5.5): on 1.3's gain map the old knots put 83 % of
+# Presence 2.5 / 5.0 / 6.75 (2026-11-29, re-picked on the new Master law, where lead at Master 9.5 is hotter: 3 / 5 / 7 left its top
+# quarter 0.6 dB against the stock network's 0.61 floor; now 0.64, base tone 1.3 / 2.8 / 2.2 / 3.9 dB = 57 %, small signal 2.9 down /
+# 6.8 up from 5). The first 1.3 re-pick, 3.0 / 5.0 / 7.0 (the coordinator's ruling; was 2.5 / 4.5 / 5.5): on 1.3's gain map the old knots put 83 % of
 # the tone check's shape in the top quarter (base, Feedback 10); these spread it 1.8 / 2.3 / 2.5 / 3.5 dB (52 %), keep the six
 # quarters contexts at least 1.9x their floors and the small-signal range 3.0 dB down / 6.7 up from Presence 5. (The stock 2203
 # network, a 22k linear pot across the 4k7 tail with 0.1u from its wiper, impedance-scaled to node F, bunches 94-112 %.)
-D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(2.75, 5.0, 7.25), TAPER_TREB=(1.5, 3.5, 6.0), TAPER_PRES=(3.0, 5.0, 7.0), TAPER_CLIP=(2.5, 5.0, 7.5))
+D.update(TAPER_BASS=(1.0, 2.5, 4.5), TAPER_MID=(2.75, 5.0, 7.25), TAPER_TREB=(1.5, 3.5, 6.0), TAPER_PRES=(2.5, 5.0, 6.75), TAPER_CLIP=(2.5, 5.0, 7.5))
 # the Feedback pot's law (a 100k digital pot, as the tone pots): its wiper's ratio a monotone cubic (C1, Rootstock CustomTaper) through
 # FB_LAW at the knob's quarters. (1.3, 2026-11-29) Re-derived on an identity-law build from the cliffs and quarters measures at the
 # six contexts (clean, crunch, lead at Master 3-9.5, on the new Master law), whole and half steps: the loop's tone moves most in its

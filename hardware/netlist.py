@@ -27,7 +27,6 @@ def taperG(x):   # as Hanwell.h potG: the Gain pot's law, monotone cubic through
     return _custom([0, *D["GAIN_LAW_X"]], [0, *D["GAIN_LAW"]])(clamp(x, 0, 1))
 def taperM(x):   # as Hanwell.h potM: the Master pot's law, monotone cubic through MASTER_LAW at MASTER_LAW_X
     return _custom([0, *D["MASTER_LAW_X"]], [0, *D["MASTER_LAW"]])(clamp(x, 0, 1))
-def taperA(x): return (81.0 ** clamp(x, 0, 1) - 1) / 80   # as Hanwell.h potA: the Gain and Master pots' smooth audio taper (Rootstock AudioTaper(0.5, 0.1))
 def clamp(x, lo, hi): return max(lo, min(hi, x))
 def bass_law(x):   # as Hanwell.h: through BASS_Q1/Q2/Q3 at the quarters, linear to the first, geometric after
     y = [0, D["BASS_Q1"], D["BASS_Q2"], D["BASS_Q3"], 1]
@@ -41,22 +40,26 @@ def mid_law(x): return (D["MID_K"] ** x - 1) / (D["MID_K"] - 1)
 def knots5(t, x):   # piecewise linear through t at x = 0, 0.25, 0.5, 0.75, 1 (as Hanwell.h knots5)
     x = clamp(x, 0, 1) * 4; i = min(3, int(x)); return t[i] + (t[i + 1] - t[i]) * (x - i)
 
+def clip_u(c):
+    """as Hanwell.h clipU: the law's travel u from the Clip law's c (the threshold, the hold and the post makeup follow it)"""
+    return _custom([0, 0.25, 0.5, 0.75, 1], [0, *D["CLIP_LAW"], 1])(c)
+
 def clip_law(c, gA, gain=None):
     """as Hanwell.h clipGain / clipRout: the drive's gain G (the hold is 1 / G) and the hold's output resistor, from the Clip and
     Gain knobs (the controller's law; gain: the Gain knob 0-1, for the knee's per-Gain law)"""
-    knee = D["CLIP_VKNEE"] * 10 ** (knots5(D["CLIP_KNEE_DB"], gain if gain is not None else 0.4) / 20)
-    u = _custom([0, 0.25, 0.5, 0.75, 1], [0, *D["CLIP_LAW"], 1])(c); thr = math.exp((1 - u) * math.log(D["CLIP_VPK"] * gA) + u * math.log(knee))
-    G = clamp(D["CLIP_VLED"] / thr, D["CLIP_GMIN"], D["R_CLIP"] / D["CLIP_RG"])
+    knee = D["CLIP_VKNEE"] * 10 ** (_custom([0, 0.25, 0.5, 0.75, 1], list(D["CLIP_KNEE_DB"]))(clamp(gain if gain is not None else 0.4, 0, 1)) / 20)   # (1.3) monotone cubic over Gain, as Hanwell.h
+    u = clip_u(c)
+    G = clamp(math.exp((1 - u) * math.log(D["JUB_DN_V"] / (D["CLIP_VPK"] * gA)) + u * math.log(D["CLIP_VLED"] / knee)), D["CLIP_GMIN"], D["R_CLIP"] / D["CLIP_RG"])
     ru, rl = D["R_GSRC"] + D["R_GAIN"] * (1 - gA) + 1, D["R_GAIN"] * gA + 1
     return G, max(D["CLIP_ROUT_MIN"], ru * rl / (ru + rl))
 
 def clip_post(c, gain):
     """as Hanwell.h clipPost: the Clip controller's third gang, the post-distortion makeup at the follower's divider"""
-    return 10 ** (knots5(D["CLIP_POST"], gain) * c ** knots5(D["CLIP_POST_POW"], gain) / 20)
+    return 10 ** (knots5(D["CLIP_POST"], gain) * clip_u(c) ** knots5(D["CLIP_POST_POW"], gain) / 20)   # (1.3) along u, as Hanwell.h
 
 def clip_makeup(c, gain):
     """as Hanwell.h clipMakeup: the level hold's makeup M (its gain is M / G), from the Clip law's travel c and the Gain knob (0-1)"""
-    return 10 ** (knots5(D["CLIP_MK"], gain) * c ** D["CLIP_MK_POW"] / 20)
+    return 10 ** (knots5(D["CLIP_MK"], gain) * clip_u(c) ** D["CLIP_MK_POW"] / 20)   # (1.3) along u, as Hanwell.h
 
 # the knobs cir() takes when a setting leaves them out (the verify scripts hand the plug-in the same, since its own defaults differ)
 DEFAULTS = dict(gain=4, bass=5, middle=5, treble=6, presence=5, feedback=5, sag=2, master=5, jubilee=0, bright=0)
@@ -130,7 +133,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None):
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
             a(f"DU1_{n} kk u1_{n} LEDRED"); a(f"DU2_{n} u1_{n} 0 LEDRED")
-            a(f"DD1_{n} 0 kk LEDRED")
+            a(f"DD1_{n} 0 kk D1N4007")   # (1.3) the silicon side (was a red LED)
         a(f"RKB kk 0 {D['R_BUFIN']}"); a(f"BBK kb 0 V={sat('V(kk)')}")
         a(f"RCF2 kb chn {rclip}"); a(f"RCG2 chn clc {rhold}"); a(f"EOH cloar 0 0 chn 1e5"); a("CCHN chn 0 2p"); a(f"BBU4 clc 0 V={sat('V(cloar)')}")
         # the hold's output network: a replica of the Gain network's source impedance (the pot's lower part, in parallel with C_V1,

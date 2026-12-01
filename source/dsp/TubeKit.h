@@ -14,7 +14,6 @@ constexpr double kPi = 3.14159265358979323846;
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 // a 10% log pot: 0.1 at the middle, as 1.2's two straight segments, but without their 9:1 kink there (a one-unit cliff
 // from 5 to 6 on every audio-taper knob): the upper half leaves the middle at the lower half's slope and bends up to 1
-inline double taperA(double x) { if (x <= 0.5) return 0.2 * x; const double u = x - 0.5; return 0.1 + 0.2 * u + 3.2 * u * u; }
 
 struct Biquad {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
@@ -32,6 +31,18 @@ struct Biquad {
     static double prewarp(double f, double fs) { const double w = 2 * kPi * f; return w / std::tan(w / (2 * fs)); }
     void hp2(double f, double Q, double fs) { const double w = 2 * kPi * f; secondOrder(0, 0, 1, w * w, w / Q, 1, prewarp(f, fs)); }
     void lp2(double f, double Q, double fs) { const double w = 2 * kPi * f; secondOrder(w * w, 0, 0, w * w, w / Q, 1, prewarp(f, fs)); }
+    // (1.3) a low-pass matched to the analog magnitude up to Nyquist (Vicanek, "Matched Second Order Digital Filters", 2016: the
+    // analog poles by the impulse-invariant map, the numerator set so |H| equals the analog at 0, at Nyquist and at f0's
+    // half-power point). At 384 kHz the bilinear lp2 (prewarped at f) reads 0.16 dB under the analog at 20 kHz per section,
+    // which put the cab 0.3 dB under the 32x engine there (the suite's convergence band)
+    void lp2m(double f, double Q, double fs) {
+        const double w0 = 2 * kPi * f / fs, zt = 1 / (2 * Q), e = std::exp(-zt * w0);
+        const double na1 = -2 * e * (zt <= 1 ? std::cos(std::sqrt(1 - zt * zt) * w0) : std::cosh(std::sqrt(zt * zt - 1) * w0)), na2 = e * e;
+        const double A0 = (1 + na1 + na2) * (1 + na1 + na2), A1 = (1 - na1 + na2) * (1 - na1 + na2), A2 = -4 * na2;
+        const double p1 = std::sin(w0 / 2) * std::sin(w0 / 2), p0 = 1 - p1, p2 = 4 * p0 * p1;
+        const double R1 = (A0 * p0 + A1 * p1 + A2 * p2) * Q * Q, B1 = (R1 - A0 * p0) / p1;
+        const double nb0 = 0.5 * (std::sqrt(A0) + std::sqrt(std::max(B1, 0.0))); set(nb0, std::sqrt(A0) - nb0, 0, na1, na2);
+    }
     void lp1(double f, double fs) { firstOrder(1, 0, 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
     void hp1(double f, double fs) { firstOrder(0, 1 / (2 * kPi * f), 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
     void peak(double f0, double gdb, double q, double fs) {
@@ -93,7 +104,7 @@ struct Network {
     // The state survives a rebuild (a pot moving), matched part by part, so turning a knob does not discharge the capacitors.
     struct El { int a, b, type; double val, g = 0, s = 0; };   // type 0 R, 1 C, 2 L; s: history current
     static constexpr int KMAX = 6;
-    std::vector<El> el, old;
+    std::vector<El> el, old; std::vector<char> used;
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
     double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
@@ -116,7 +127,7 @@ struct Network {
         };
         stamp(0, -1, 1 / rs);
         K = 0;
-        std::vector<bool> used(old.size(), false);
+        used.assign(old.size(), 0);   // (1.3) a member, reused: a rebuild runs on the audio thread (every 16 samples in a glide) and must not allocate
         for (size_t n = 0; n < el.size(); ++n) {
             auto& e = el[n];
             e.g = e.type == 0 ? 1 / e.val : (e.type == 1 ? 2 * e.val * fs : 1 / (2 * e.val * fs));

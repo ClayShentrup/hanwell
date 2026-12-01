@@ -13,7 +13,7 @@
 // blooming at Gain 1, Edge of breakup 3, Crunch 5.5, Singing lead 7, Full gain 9.5; Hanwell, the signature, a Page-style British
 // crunch at Gain 6 and Master 5
 // 1.3 (2026-11-29, the new Presence / Middle / Feedback / Sag / Master laws): every preset renumbered to the same physical setting
-// (Presence 5.5 / 7.6 -> 4.6 / 5.9, Feedback 2.2 / 4.8 / 6.5 -> 3.4 / 5.6 / 6.6, Sag 0.7 / 1.1 / 1.4 -> 0.5 / 0.7 / 0.9, Master 4.5 / 4.8 /
+// (Presence 5.5 / 7.6 -> 4.7 / 6.0, Feedback 2.2 / 4.8 / 6.5 -> 3.4 / 5.6 / 6.6, Sag 0.7 / 1.1 / 1.4 -> 0.5 / 0.7 / 0.9, Master 4.5 / 4.8 /
 // 5 / 5.9 -> 3.9 / 4.1 / 4.3 / 5.1, Middle 6.7 -> 6.8, Treble 6 / 7 -> 7.5 / 8.1); Gain keeps the brief's numbers (the presets were picked by name on the Gain map)
 #pragma once
 #include <utility>
@@ -23,12 +23,12 @@ namespace hw {
 struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> p = {
-        {"Hanwell", {{"gain", 6}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.6f}, {"master", 4.3f}, {"sag", 0.5f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Clean, blooming", {{"gain", 1}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.6f}, {"master", 3.9f}, {"sag", 0.7f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
-        {"Edge of breakup", {{"gain", 3}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.7f}, {"treble", 7.5f}, {"presence", 5.9f}, {"master", 4.1f}, {"sag", 0.9f}, {"feedback", 3.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
-        {"Crunch", {{"gain", 5.5f}, {"jubilee", 0}, {"bass", 7.5f}, {"middle", 8.3f}, {"treble", 8.1f}, {"presence", 5.9f}, {"master", 4.3f}, {"sag", 0.7f}, {"feedback", 5.6f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
-        {"Singing lead", {{"gain", 7}, {"jubilee", 6}, {"bass", 7.7f}, {"middle", 9.2f}, {"treble", 7.5f}, {"presence", 5.9f}, {"master", 5.1f}, {"sag", 0.7f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
-        {"Full gain", {{"gain", 9.5f}, {"jubilee", 0}, {"bass", 8.5f}, {"middle", 6.8f}, {"treble", 7.5f}, {"presence", 5.9f}, {"master", 4.3f}, {"sag", 0.5f}, {"feedback", 6.6f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
+        {"Hanwell", {{"gain", 6}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.7f}, {"master", 4.3f}, {"sag", 0.5f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Clean, blooming", {{"gain", 1}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.3f}, {"treble", 7.5f}, {"presence", 4.7f}, {"master", 3.9f}, {"sag", 0.7f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+        {"Edge of breakup", {{"gain", 3}, {"jubilee", 0}, {"bass", 7.7f}, {"middle", 8.7f}, {"treble", 7.5f}, {"presence", 6.0f}, {"master", 4.1f}, {"sag", 0.9f}, {"feedback", 3.4f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+        {"Crunch", {{"gain", 5.5f}, {"jubilee", 0}, {"bass", 7.5f}, {"middle", 8.3f}, {"treble", 8.1f}, {"presence", 6.0f}, {"master", 4.3f}, {"sag", 0.7f}, {"feedback", 5.6f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+        {"Singing lead", {{"gain", 7}, {"jubilee", 6}, {"bass", 7.7f}, {"middle", 9.2f}, {"treble", 7.5f}, {"presence", 6.0f}, {"master", 5.1f}, {"sag", 0.7f}, {"feedback", 5.6f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+        {"Full gain", {{"gain", 9.5f}, {"jubilee", 0}, {"bass", 8.5f}, {"middle", 6.8f}, {"treble", 7.5f}, {"presence", 6.0f}, {"master", 4.3f}, {"sag", 0.5f}, {"feedback", 6.6f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
     };
     return p;
 }

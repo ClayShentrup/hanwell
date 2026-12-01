@@ -204,8 +204,9 @@ int main(int argc, char** argv) {
         check(te < 2e-3, "cold clipper table against the J201 equations (gate to 13.4 V)", "%.2g V (limit %.0g)", te, 2e-3);
         double cle = 0;   // the Clip strings in closed form against a bracketed Newton solve of their equation behind node K
         {
-            Engine c; c.prepare(FS); const double rt = c.kn.Z[0][0] * (1 + c.kT);   // the strings solve behind (1 + kT) x the port (their stored charge, 1.3)
+            Engine c; c.prepare(FS);   // each side solves behind (1 + 2 TT / dt) x the port, its own TT (their stored charge, 1.3)
             for (double v0 = -15; v0 <= 15; v0 += 0.00137) {
+                const double rt = c.kn.Z[0][0] * (1 + (v0 >= 0 ? c.kT : c.kTD));
                 auto f = [&](double i) { const double av = std::abs(v0), x = av - rt * i, is = v0 >= 0 ? c.jub.isU : c.jub.isD, nvt = v0 >= 0 ? c.jub.nvtU : c.jub.nvtD;
                     return i - is * std::expm1(x / nvt); };   // falls... rises in i: the string current for which KVL holds
                 double lo = 0, hi = std::abs(v0) / rt;
@@ -222,12 +223,15 @@ int main(int argc, char** argv) {
         for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.0, 0.5, 2.5, 5.0, 7.5, 10.0}) {
             const double gA = std::clamp(hw::potG(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA, g / 10);
             if (G < hwc::CLIP_GMIN - 1e-12 || G > hwc::R_CLIP / hwc::CLIP_RG + 1e-9) rng = 1;
-            if (clip == 0.0) thr0 = std::min(thr0, hwc::CLIP_VLED / G / (hwc::BUF_SWING * gA));
-            if (g >= 6 && clip == 10.0) thr10 = std::max(thr10, hwc::CLIP_VLED / G);
+            if (clip == 0.0) thr0 = std::min(thr0, hwc::JUB_DN_V / G / (hwc::BUF_SWING * gA));   // the strings' lower side clips first
+            if (g >= 6 && clip == 10.0) {   // (1.3) the knee's per-Gain law: a monotone cubic through CLIP_KNEE_DB at the Gain quarters
+                static const rs::CustomTaper<5> kl({0, 0.25, 0.5, 0.75, 1}, {hwc::CLIP_KNEE_DB[0], hwc::CLIP_KNEE_DB[1], hwc::CLIP_KNEE_DB[2], hwc::CLIP_KNEE_DB[3], hwc::CLIP_KNEE_DB[4]});
+                thr10 = std::max(thr10, std::abs(hwc::CLIP_VLED / G / (hwc::CLIP_VKNEE * std::pow(10.0, kl(g / 10) / 20)) - 1));
+            }
         }
         check(rng == 0, "Clip drive: inside the digital pot's range", "%.0f", rng, 0);
-        check(thr0 >= 0.999, "Clip 0+: the LEDs clip above anything the Gain pot's wiper can carry", "%.3f of the wiper's swing (min 1)", thr0, 1);
-        check(thr10 <= hwc::CLIP_VKNEE * 1.0001, "Clip 10, Gain 6-10: the LEDs clip at CLIP_VKNEE", "%.3f V (max %.3f)", thr10, hwc::CLIP_VKNEE);
+        check(thr0 >= 0.999, "Clip 0+: the strings clip above anything the Gain pot's wiper can carry", "%.3f of the wiper's swing (min 1)", thr0, 1);
+        check(thr10 <= 1e-4, "Clip 10, Gain 6-10: the strings clip at the knee's per-Gain law (CLIP_VKNEE x CLIP_KNEE_DB(Gain))", "%.2g relative error (max %.0g)", thr10, 1e-4);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };

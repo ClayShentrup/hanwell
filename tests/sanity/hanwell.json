@@ -245,7 +245,7 @@
   "bass": 7.7,
   "middle": 8.3,
   "treble": 7.5,
-  "presence": 4.6,
+  "presence": 4.7,
   "master": 4.3,
   "sag": 0.5,
   "feedback": 5.6,
@@ -503,7 +503,11 @@
    "each_tol_lu": 1.0
   },
   "clean_thd_max": 1.55,
-  "clean_thd_max_note": "2026-11-29 (the coordinator's ruling): a context is clean for Clip when Clip 0's THD at the -18 dBFS step (the brief's own measure: stepped_thd, 220 Hz, gain_map_measure) is at most the AC30 clean waypoint's 1.1 % widened by the gain map's 3 dB tolerance: 1.1 x 10^(3/20) = 1.55 %. Clip holds the apparent distortion and changes how it is made, so where the amp is clean there is nothing to re-make (Gain 1 measures 1.4 %); pdl at -4.0 dB there was not reading audible distortion"
+  "clean_thd_max_note": "2026-11-29 (the coordinator's ruling): a context is clean for Clip when Clip 0's THD at the -18 dBFS step (the brief's own measure: stepped_thd, 220 Hz, gain_map_measure) is at most the AC30 clean waypoint's 1.1 % widened by the gain map's 3 dB tolerance: 1.1 x 10^(3/20) = 1.55 %. Clip holds the apparent distortion and changes how it is made, so where the amp is clean there is nothing to re-make (Gain 1 measures 1.4 %); pdl at -4.0 dB there was not reading audible distortion",
+  "audibility_steps": 2,
+  "pdl_window": "real",
+  "audibility_steps_note": "2026-11-30 (Clay's ruling: Clip by halves; the coordinator's ruling (i), all amps): each half of Clip (0-5, 5-10) is judged by the difference R (audible under 0.985) and the texture descriptors over the whole 0-10 travel. LOOSENING of the descriptor-per-half rule, with evidence (h6/us2.json, an identity-u sweep at 17 distorted contexts, hold and post along u): no single or per-Gain law moves a descriptor past its JND in each half everywhere; at Gain 9 (Master 5 / 7 / 9.5) the first half reads R 0.85-0.91, a large change, while every descriptor stays under 1 JND (roughness 0.9, crest 0.45, attack 0.35): the descriptor gate is blind there, not the knob. With CLIP_LAW u(5) 0.7475 every context's worse half reads R <= 0.967 (2.2x the margin to 0.985)",
+  "descriptor_scaling_note": "2026-11-30 (the coordinator's ruling, suite-wide): LOOSENING, its own line. The whole-travel texture-descriptor requirement scales with how far the difference R over Clip 0-10 is past audibility: required fraction of a JND = clamp((R0-10 - 0.90) / (0.985 - 0.90), 0, 1). Evidence (Gain 9, the final Clip with CLIP_KNEE_DB 0/0/0/3/9): R 0-10 0.853 / 0.855 at Master 3.45 / 7, the largest change in the set, while spread -0.3 / -0.1 dB, crest +0.16 / +0.21 dB, roughness +2 / +3 %, attack -0.3 dB. The Gain-9 knee trades the touch fix against the spread: knee 0 dB: spread -1.3 dB, touch at Clip 10 (G9 M5) +0.1 dB; knee ~3.9 dB: spread -0.32, touch +2.8 (G10 M10 +1.9); ~5.5 dB: -0.30, +3.4 (+2.8); 6.5 dB (the approved law): touch +4.3 (+4.2). No knee passes both; Clay's touch is kept (h6/g9.py)"
  },
  "tone_min_db": {
   "middle": {
@@ -1064,7 +1068,7 @@
  "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)",
  "_contexts_note": "2026-11-29 (coordinator's ruling: contexts written for the old gain map are re-derived from the brief, named by sound): located on 1.3's Gain law from the brief's measured waypoints (suite measure, Master 4, Clip 0, half steps): clean = the highest gain still meeting the AC30 clean point (gain 1: 0.16 / 1.4 % at -36 / -18 dBFS; gain 1.5 is 2.2 % at -18); crunch = the Plexi waypoint (1.4 % at -36: gain 5.34, so 5.5 at 1.53 %); lead = the BE-100 HG waypoint (5.0 %: gain 7.51, so 7.5 at 4.97 %). Before: clean gain 2, crunch 5, lead 8 (the 1.2 map's numbers). tone_contexts follow (clean / lead / crunch at Master 3 / 8 / 8)",
  "_master_law_note": "2026-11-29 (1.3's Master law, the coordinator's ruling): every Master value tied to a measurement moved to the same wiper on the new law (old audio taper (81^x - 1) / 80 -> MASTER_LAW): base: master 4 -> 3.45; dynamics_contexts gain 2, master 2: master 2 -> 1.69; dynamics_contexts gain 2, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 2, master 5: master 5 -> 4.29; dynamics_contexts gain 4, master 2: master 2 -> 1.69; dynamics_contexts gain 4, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 4, master 5: master 5 -> 4.29; dynamics_contexts gain 6, master 2: master 2 -> 1.69; dynamics_contexts gain 6, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 6, master 5: master 5 -> 4.29; knee_contexts[1]: master 5 -> 4.29; knee_contexts[2]: master 5 -> 4.29; clip_character gain 3, master 4: master 4 -> 3.45; clip_character gain 6, master 4: master 4 -> 3.45; clip_character gain 9, master 4: master 4 -> 3.45; clip_character gain 6, master 8: master 8 -> 7; clip_character gain 9, master 8: master 8 -> 7; clip_character gain 4, master 9.5: master 9.5 -> 8.84; clip_character gain 8, master 9.5: master 9.5 -> 8.84; gain_map clean (gain 0, master 4): master 4 -> 3.45; gain_map clean (gain 1, master 4): master 4 -> 3.45; gain_map edge (gain 3, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 5, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 6, master 4): master 4 -> 3.45; gain_map BE-100 HG (gain 8, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 9, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 10, master 4): master 4 -> 3.45; gain_map clean (gain 0, master 8): master 8 -> 7; gain_map clean (gain 1, master 8): master 8 -> 7; gain_map edge (gain 3, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 5, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 6, master 8): master 8 -> 7; gain_map BE-100 HG (gain 8, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 9, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 10, master 8): master 8 -> 7; gain_map monotone: master 4 -> 3.45; gain_map monotone: master 8 -> 7; level_switches_reference bright: master 4 -> 3.45; spice_null crunch: master 4 -> 3.45; spice_null lead: master 5 -> 4.29. The quarters / cliffs / tone contexts keep their Master numbers (low / mid / high Master by name)",
- "_knob_laws_note": "2026-11-29 (1.3's Presence, Middle, Feedback, Sag and Master laws): the measured contexts renumbered to the same physical setting: base middle 7.19 -> 7.22; base presence 6.25 -> 5; base sag 2.38 -> 1.51; base feedback 2.5 -> 4.09; range sag context feedback 1.88 -> 2.72; knee_contexts[1] middle 5.94 -> 6.11; knee_contexts[1] sag 1.8 -> 1.14; knee_contexts[1] feedback 4.17 -> 5.18; quarter_overlay presence feedback 7.5 -> 7.16; default_knobs = the plug-in's defaults (gain 6, bass 7.7, middle 8.3, treble 6, presence 4.6, master 4.3, sag 0.5, feedback 5.6; it held 1.2-era numbers, gain 4); Treble (TAPER_TREB 1.5 / 3.5 / 6): base and default_knobs treble 6 -> 7.5",
+ "_knob_laws_note": "2026-11-29 (1.3's Presence, Middle, Feedback, Sag and Master laws): the measured contexts renumbered to the same physical setting: base middle 7.19 -> 7.22; base presence 6.25 -> 5; base sag 2.38 -> 1.51; base feedback 2.5 -> 4.09; range sag context feedback 1.88 -> 2.72; knee_contexts[1] middle 5.94 -> 6.11; knee_contexts[1] sag 1.8 -> 1.14; knee_contexts[1] feedback 4.17 -> 5.18; quarter_overlay presence feedback 7.5 -> 7.16; default_knobs = the plug-in's defaults (gain 6, bass 7.7, middle 8.3, treble 6, presence 4.6, master 4.3, sag 0.5, feedback 5.6; it held 1.2-era numbers, gain 4); Treble (TAPER_TREB 1.5 / 3.5 / 6): base and default_knobs treble 6 -> 7.5; Presence re-picked (TAPER_PRES 2.5 / 5.0 / 6.75): default_knobs presence 4.6 -> 4.7, base stays 5.0 (law 5 either way)",
  "onset_duck": {
   "grid": {
    "sag": [
@@ -1132,5 +1136,40 @@
    "_note": "2026-11-29 (the coordinator's ruling): the TONEX captures rendered in REAPER on the suite's own onset stimulus (amp_sanity --write-onset-stimulus) and its -40 dB twin, the chains of work/refs/fx_<tag>.txt (same calibration as work/refs), mono 24-bit FLAC; anchored along Gain at their brief waypoints (AC30 clean 1, Plexi / Astoria 5-5.5 (the larger), BE-100 HG 8, Recto 9.5-10), interpolated per onset; limit max(2, reference + 1). Measured on the same Red Rocks picks that fail the plain 2 dB, every high-gain capture ducks too: plexi 3.1, astra5 2.3, jcm800_ten 2.4, be100hg 2.7, recto 2.0 dB (-40 dB twins; input-referenced 3.5-4.8)"
   }
  },
- "tone_min_db_contexts_note": "2026-11-29: re-derived at the re-derived tone contexts (the recipe: the stack's own 0-to-10 total, taper-independent, less ~7%). Bass (10.6-11.0 dB here; stock 8.2-8.7), Treble (6.8-7.8) and Presence (6.6-6.8; the stock 2203 network 5.3-5.6) are over the suite's 5 dB, so their floors are DROPPED and the generic 5 dB applies (stricter; Treble's was 3.6 at gain 8 / master 8). Middle measures 4.6 dB at all four contexts (the stock 2203 stack's middle can't reach 5), so its floor is 4.3 at each (was 1.8 at gain 8 / master 8 and 3.4 at gain 5 / master 8: stricter)"
+ "tone_min_db_contexts_note": "2026-11-29: re-derived at the re-derived tone contexts (the recipe: the stack's own 0-to-10 total, taper-independent, less ~7%). Bass (10.6-11.0 dB here; stock 8.2-8.7), Treble (6.8-7.8) and Presence (6.6-6.8; the stock 2203 network 5.3-5.6) are over the suite's 5 dB, so their floors are DROPPED and the generic 5 dB applies (stricter; Treble's was 3.6 at gain 8 / master 8). Middle measures 4.6 dB at all four contexts (the stock 2203 stack's middle can't reach 5), so its floor is 4.3 at each (was 1.8 at gain 8 / master 8 and 3.4 at gain 5 / master 8: stricter)",
+ "touch_contexts": [
+  {
+   "name": "clip 10, lead",
+   "knobs": {
+    "gain": 7.5,
+    "master": 5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 10, lead M9.5",
+   "knobs": {
+    "gain": 7.5,
+    "master": 9.5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 10, gain 9 M5",
+   "knobs": {
+    "gain": 9,
+    "master": 5,
+    "clip": 10
+   }
+  },
+  {
+   "name": "clip 10, gain 10 M10",
+   "knobs": {
+    "gain": 10,
+    "master": 10,
+    "clip": 10
+   }
+  }
+ ],
+ "touch_contexts_note": "2026-11-30 (the coordinator's ruling): Clip 10 must not make soft playing dirtier than hard. Touch rows at Clip 10 at lead, lead Master 9.5, Gain 9 / Master 5 and Gain 10 / Master 10, each with the suite's general 3 dB clean-up floor (touch_db). Before the per-Gain knee (CLIP_KNEE_DB 0 / 0 / 0 / 3 / 9) they read 2.6 / 2.5 / 0.1 / -1.2 dB"
 }

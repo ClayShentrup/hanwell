@@ -246,7 +246,7 @@ struct Hall {
 
 
 struct Params {
-    double gain = 6, bass = 7.7, middle = 8.3, treble = 7.5, presence = 4.6, feedback = 5.6, sag = 0.5, jubilee = 0, master = 4.3;
+    double gain = 6, bass = 7.7, middle = 8.3, treble = 7.5, presence = 4.7, feedback = 5.6, sag = 0.5, jubilee = 0, master = 4.3;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
@@ -321,7 +321,7 @@ public:
         // the Clip stage's fixed networks: the LED strings' node K behind CLIP_RS (read by a buffer, its 10M bias), and the hold
         // buffer's CLIP_ROUT into the cold clipper's gate (the gate's own capacitance), whose junction is solved there
         kn.clear(); kn.rs = CLIP_RS; kn.R(0, -1, R_BUFIN); kn.out = 0; kn.ports(0); kn.build(FSI);
-        kT = 2 * LED_TT * FSI; setStrings(kn.Z[0][0] * (1 + kT));
+        kT = 2 * LED_TT * FSI; kTD = 2 * DIO_TT * FSI; setStrings(kn.Z[0][0]);
         if (!shadowOf) { if (!relay.e) { relay.e = std::make_unique<Engine>(); relay.e->shadowOf = true; } relay.e->prepare(sampleRate); }   // sized now, so copying into it never allocates
         relayPos = relayLen = 0;
         echoL.init((int)(1.05 * fs)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fs)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; plate.prepare(fs); wow.set(0.27, fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
@@ -366,6 +366,7 @@ public:
         running = true;
         if (gliding && glidePos++ % kGlideStep == 0) glide();
         if (brGlide && brPos++ % kGlideStep == 0) brightStep();
+        if (relayPending && relayPos >= relayLen) { relayPending = false; update(p, false); }   // a relay move held back by a crossfade
         if (relayPos < relayLen) {   // the loop relay's crossfade: the circuit as it was, frozen, fading out under the new one
             double sl, sr; relay.e->tickNow(x, sl, sr); double l, r; tickNow(x, l, r);
             const double u = (double)++relayPos / relayLen, w = u * u * (3 - 2 * u);
@@ -400,15 +401,21 @@ private:
     static constexpr double kRelay = 0.02;
     static constexpr double kEchoSlew = 0.4;   // the loop relay's crossfade
     struct Shadow { std::unique_ptr<Engine> e; Shadow() = default; Shadow(const Shadow&) {} Shadow& operator=(const Shadow&) { return *this; } } relay;   // the circuit as it was before the relay moved (an instance's copy carries none)
-    int relayPos = 0, relayLen = 0; bool shadowOf = false;   // the vactrol's fade (its LED driven through an RC)
+    int relayPos = 0, relayLen = 0; bool shadowOf = false, relayPending = false;   // the vactrol's fade (its LED driven through an RC)
     void brightStep() {
         const double u = std::min(1.0, (double)brPos / brLen), s = u * u * (3 - 2 * u), to = tgt.bright ? 1 : 0;
         brU = brFrom + (to - brFrom) * s; if (u >= 1) brGlide = false;
         update(p, true);
     }
+    // each step moves the setting kGlideStep / (the samples left) of the way from where it is now to the target: a straight line in
+    // time over kGlide for one move. (1.3) Until then a step went to glidePos / glideLen of the way from where the glide started,
+    // so a new target every block (a host's automation) restarted it at 1 / glideLen: with blocks of 16 samples or fewer every
+    // knob crawled or froze. Now a target that keeps moving is followed with a time constant of about kGlide at any block size.
     void glide() {
-        const double u = std::min(1.0, (double)glidePos / glideLen);
-        if (u >= 1) { gliding = false; update(tgt, false); return; }
+        const int rem = glideLen - (glidePos - 1);
+        if (rem <= kGlideStep) { gliding = false; update(tgt, false); return; }
+        const double u = (double)kGlideStep / rem;
+        const Params from = p;
         auto mix = [u](double a, double b) { return a + (b - a) * u; };
         Params q = tgt;
         q.gain = mix(from.gain, tgt.gain); q.bass = mix(from.bass, tgt.bass); q.middle = mix(from.middle, tgt.middle); q.treble = mix(from.treble, tgt.treble);
@@ -484,14 +491,14 @@ private:
         double mPrev = 0, gaPrev = hwc::PW_BIAS, gbPrev = hwc::PW_BIAS;   // the last sample's gate 1 and power-character gates (ADAA)
     } ch[2];
     DelayLine echoL; Hall plate; Biquad echoLP, echoHP; rs::Adaa1<rs::TanhCurve> echoSat; Rotor wow;
-    bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, ph = 0, echoD = 0, kEchoGlide = 0;
+    bool echoOn = false, reverbOn = false, fxOn = false, jubOn = false; double echoMix = 0, echoFb = 0, reverbMix = 0, echoD = 0, kEchoGlide = 0;
     double gainA = 0.3, masA = 0.5, sagR = 0, gOut = 1, fbAmt = 0.1, kb1 = 1, kb2 = 1;
     double v1gc = 0, v1k = 1, v1r = 0, v1kq = 0, v1gq = 0, v1iq = 0;
     GateCharge<Tab2At> v2aq;   // V2a's gate charge
     GateCharge<BypassedQ> v1q;   // V1's
     // the gate charges' tables live in this engine (V1's) or point at its own adapters: rebound after a copy (the relay's shadow)
     void bindCharges() { v1q.q.t = &stages().v1Q; v2aq.q.t = &stages().v2aQ; v2aq.q.r = hwc::PRE_VDD; for (auto& c : ch) c.g1q.q.t = &stages().pi.tq; }   // the shared tables
-    double kT = 0, strI = 0, strQ = 0;   // the Clip strings' stored charge: 2 TT / dt, the last diode current and charge current   // V1's gate node (its capacitance's companion: conductance, history)
+    double kT = 0, kTD = 0, strI = 0, strQ = 0;   // the Clip strings' stored charge: 2 TT / dt (the LED side, the silicon side), the last diode current and charge current   // V1's gate node (its capacitance's companion: conductance, history)
     double Bp = 34, Bn = 34, Bop = 34, Bon = 34, Dp = 0, Dn = 0, Vj = 32, Vemu = 24;   // the reservoirs, the LM3886s' rails after the Sag pass devices, their droops (magnitudes)
     double kRes = 0, kJ = 0, kEmu = 0, kDrop = 0;   // the supply's integration steps at the oversampled rate
     double clipG = 1, clipGi = 1, clipR = 0, clipPost = 1;   // the Clip drive stage's gain G = Rf / Rg, the level hold's 1 / G, the hold's output resistor; the third gang's post-distortion makeup
@@ -685,35 +692,47 @@ private:
         // the strings behind node K's port resistance: exact, closed form (Lambert W, from the shared table)
         // with the LEDs' stored charge (TT x I, trapezoidal): i = I + kT (I - I') - iq', so the string solves as a plain one
         // behind (1 + kT) x the port resistance from v0 + rt (kT I' + iq'), the same closed form
-        const double Hq = kT * strI + strQ, rt = kn.Z[0][0];
+        const double Hq = (strI >= 0 ? kT : kTD) * strI + strQ, rt = kn.Z[0][0];
         const double I = stringCurrent(kn.portOpen(0, out) + rt * Hq);
-        double It = (1 + kT) * I - Hq; strQ = It - I; strI = I;
+        double It = (1 + (I >= 0 ? kT : kTD)) * I - Hq; strQ = It - I; strI = I;
         const double vb = buf(-buf(kn.commit(out, &It)) * clipGi);
         const double v0 = gn.portOpen(0, vb), r = gn.Z[0][0];
         const double Ig = (v0 - (coldVx + stages().cold.gateU(v0 - coldVx, coldUClip))) / r; coldIg = Ig;
         return gn.commit(vb, &Ig);
     }
     // the Clip law (the head's controller sets the two-gang digital pot from the Clip and Gain knobs): the LEDs' clipping level
-    // referred to the gate, CLIP_VLED / G, moves from CLIP_VPK x gainA (the most the Gain pot's wiper can carry: no clipping
-    // at all) at Clip 0 to CLIP_VKNEE at Clip 10, evenly in dB along u, a monotone cubic through CLIP_LAW at the quarters; G within the pot's range, CLIP_GMIN ..
+    // referred to the gate moves from CLIP_VPK x gainA for the strings' lower side, JUB_DN_V / G (the most the Gain pot's wiper can carry: no
+    // clipping at all) at Clip 0 to CLIP_VKNEE for their geometric mean, CLIP_VLED / G, at Clip 10, evenly in dB along u, a monotone cubic through CLIP_LAW at the quarters; G within the pot's range, CLIP_GMIN ..
     // R_CLIP / CLIP_RG. CLIP_VKNEE sits a little above where the cold clipper starts to squash, so at Clip 10 the LEDs' hard
     // edge does about what the JFET's soft squash did at Clip 0, and the JFET stages after them work less
     static double knots5(const double* t, double x) { x = clampd(x, 0, 1) * 4; const int i = std::min(3, (int)x); return t[i] + (t[i + 1] - t[i]) * (x - i); }
+    // (1.3) the law's travel u (0 -> 1) from the Clip law's c: a monotone cubic through CLIP_LAW at the quarters. The strings'
+    // threshold, the hold and the post makeup all follow u
+    static double clipU(double c) {
+        using namespace hwc;
+        static const rs::CustomTaper<5> uLaw({0, 0.25, 0.5, 0.75, 1}, {0, CLIP_LAW[0], CLIP_LAW[1], CLIP_LAW[2], 1});
+        return uLaw(c);
+    }
     static double clipGain(double c, double gA, double gain) {
         using namespace hwc;
-        const double knee = CLIP_VKNEE * std::pow(10.0, knots5(CLIP_KNEE_DB, gain) / 20);   // the knee's per-Gain law (CLIP_KNEE_DB)
-        static const rs::CustomTaper<5> uLaw({0, 0.25, 0.5, 0.75, 1}, {0, CLIP_LAW[0], CLIP_LAW[1], CLIP_LAW[2], 1});
-        const double u = uLaw(c), thr = std::exp((1 - u) * std::log(CLIP_VPK * gA) + u * std::log(knee));
-        return clampd(CLIP_VLED / thr, CLIP_GMIN, R_CLIP / CLIP_RG);
+        // the knee's per-Gain law: a monotone cubic (C1) through CLIP_KNEE_DB dB at the Gain knob's quarters (1.3: the strings sit
+        // above soft picks as the wiper's level grows with Gain, so a soft touch still cleans up at Clip 10)
+        static const rs::CustomTaper<5> kneeLaw({0, 0.25, 0.5, 0.75, 1}, {CLIP_KNEE_DB[0], CLIP_KNEE_DB[1], CLIP_KNEE_DB[2], CLIP_KNEE_DB[3], CLIP_KNEE_DB[4]});
+        const double knee = CLIP_VKNEE * std::pow(10.0, kneeLaw(clampd(gain, 0, 1)) / 20);
+        // (1.3, the silicon side) G runs evenly in dB from where the strings' lower side (JUB_DN_V) clips at the most the wiper can
+        // carry to where their geometric mean (CLIP_VLED) sits at the knee
+        const double u = clipU(c);
+        return clampd(std::exp((1 - u) * std::log(JUB_DN_V / (CLIP_VPK * gA)) + u * std::log(CLIP_VLED / knee)), CLIP_GMIN, R_CLIP / CLIP_RG);
     }
     // the hold's output resistor: a third digital pot the controller sets to the Gain network's own source resistance at the
     // wiper ((R_GSRC + the pot's upper part) || its lower part), so the cold clipper's gate sees the same source whether the
     // Clip stage is in or switched out: switching it in at Clip 0+ changes nothing
-    // the level hold's makeup M (its gain is M / G): CLIP_MK dB at the Gain knob's quarters, piecewise linear, times c^CLIP_MK_POW
-    // (hardware/design.py: at Clip 10 the LEDs' level does not grow with Gain as the cold clipper's squash did)
+    // the level hold's makeup M (its gain is M / G): CLIP_MK dB at the Gain knob's quarters, piecewise linear, times u^CLIP_MK_POW
+    // (hardware/design.py: at Clip 10 the LEDs' level does not grow with Gain as the cold clipper's squash did; 1.3: along the law's
+    // travel u, so the hold moves with the threshold it compensates, not with the knob)
     static double clipMakeup(double c, double gain) {
         using namespace hwc;
-        return std::pow(10.0, knots5(CLIP_MK, gain) * std::pow(c, CLIP_MK_POW) / 20);
+        return std::pow(10.0, knots5(CLIP_MK, gain) * std::pow(clipU(c), CLIP_MK_POW) / 20);
     }
     static double clipRout(double gA) {
         using namespace hwc;
@@ -722,9 +741,11 @@ private:
     // the LED strings' current for an open-circuit voltage v0 at node K behind its port resistance rt: v0 = x + rt Is (exp(x/nvt)
     // - 1), so i = (nvt / rt) W(z) - Is with ln z = ln(rt Is / nvt) + (v0 + rt Is) / nvt
     struct StringSide { double A = 0, B = 0, C = 0, is = 0; } strU, strD;
-    void setStrings(double rt) {
-        auto side = [&](StringSide& c, double is, double nvt) { c.is = is; c.A = std::log(rt * is / nvt) + rt * is / nvt; c.B = 1 / nvt; c.C = nvt / rt; };
-        side(strU, jub.isU, jub.nvtU); side(strD, jub.isD, jub.nvtD);
+    // (1.3) each side behind its own (1 + 2 TT / dt) x the port: the LEDs' TT one way, the silicon diode's the other (the charge
+    // TT x I is continuous through 0, so the side follows the sign of the current, which is the sign of v0)
+    void setStrings(double rp) {
+        auto side = [&](StringSide& c, double is, double nvt, double rt) { c.is = is; c.A = std::log(rt * is / nvt) + rt * is / nvt; c.B = 1 / nvt; c.C = nvt / rt; };
+        side(strU, jub.isU, jub.nvtU, rp * (1 + kT)); side(strD, jub.isD, jub.nvtD, rp * (1 + kTD));
     }
     inline double stringCurrent(double v0) const {
         const bool up = v0 >= 0; const StringSide& c = up ? strU : strD;
@@ -759,7 +780,7 @@ private:
             const double tp = sagR * lp, tn = sagR * ln;   // the droop the load asks for
             Dp += kDrop * (tp - Dp); Dn += kDrop * (tn - Dn);   // the emulated reservoir: R x I through R x C, alike both ways
             Bop = Bp - clampd(Dp, SAG_RON * lp, SAG_DMAX); Bon = Bn - clampd(Dn, SAG_RON * ln, SAG_DMAX);
-        } else { Bop = Bp; Bon = Bn; }
+        } else { Bop = Bp; Bon = Bn; Dp = Dn = 0; }   // (1.3) Sag off: no droop is held, so turning it back up starts from rest
         // the JFET rail feeds both phase inverters' drains and (through 100R / 47 uF) both power-character stages
         const double ipi = a.ipi + b.ipi, ipw = a.ipw + b.ipw;
         Vj += kJ * ((Bop - Vj) * gFeed - ipi - (Vj - Vemu) * gDiv);
@@ -769,7 +790,11 @@ private:
 
     void update(const Params& np, bool force) {
         using namespace hwc;
-        const bool wasLoop = fxOn, loop = np.echo >= 0.05 || np.reverb >= 0.05;   // the relay: loop in with either effect up
+        const bool wasLoop = fxOn; bool loop = np.echo >= 0.05 || np.reverb >= 0.05;   // the relay: loop in with either effect up
+        // (1.3) a relay move asked for while its crossfade still runs waits for it to end (at most kRelay): copying the circuit into
+        // the shadow mid-fade dropped the blend it was playing (a step about -20 dB re peak when Echo or Reverb crossed 0.05 twice
+        // within 20 ms)
+        if (loop != wasLoop && relayPos < relayLen && running) { loop = wasLoop; relayPending = true; }
         // the relay switches the power sections' input between the Master and the effects' return, which comes a converter's
         // latency later and starts from silence: two JFET switches crossfade them over kRelay (the circuit as it was keeps
         // running, frozen at its settings, while the new path fades in), so switching an effect on or off never clicks
@@ -813,7 +838,7 @@ private:
         coldU = std::log(volN.Z[0][0]);
         // the Clip stage: G and the hold from the Clip and Gain knobs (the ganged digital pot's law: clipGain; the hold is 1 / G)
         { const double c = taper(clampd(p.jubilee / 10, 0, 1), TAPER_CLIP); clipG = clipGain(c, gainA, p.gain / 10); clipGi = clipMakeup(c, p.gain / 10) / clipG;
-          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::exp(knots5(CLIP_POST_POW, p.gain / 10) * std::log(std::max(c, 1e-9))) / 20) : 1.0;   // c^POW as exp(POW ln c): libm's pow differs in its last bits between platforms (the browser build's strict parity)
+          clipPost = jubOn ? std::pow(10.0, knots5(CLIP_POST, p.gain / 10) * std::exp(knots5(CLIP_POST_POW, p.gain / 10) * std::log(std::max(clipU(c), 1e-9))) / 20) : 1.0;   // c^POW as exp(POW ln c): libm's pow differs in its last bits between platforms (the browser build's strict parity)
           const double r = clipRout(gainA);
           if (r != clipR || force) {   // the hold's output network into the cold clipper's gate: the Gain network's own source impedance
               // (hardware/design.py CLIP_ROUT: the pot's lower part in parallel with C_V1, 16k || 15n, 3.83k and its upper part, a
@@ -914,7 +939,7 @@ private:
         // at the oversampled rate, where the bilinear sections are the analog ones to 20 kHz (at the base rate, even matched
         // sections were up to 1 dB bright at 16-20 kHz and heard as less refined)
         c.cab0.hp2(k[0], k[1], FSI); c.cab1.peak(k[2], k[3], k[4], FSI); c.cab2.peak(k[5], k[6], k[7], FSI);
-        c.cab3.peak(k[8], k[9], k[10], FSI); c.cab4.peak(k[11], k[12], k[13], FSI); c.cab5.lp2(k[14], k[15], FSI); c.cab6.lp2(k[16], k[17], FSI);
+        c.cab3.peak(k[8], k[9], k[10], FSI); c.cab4.peak(k[11], k[12], k[13], FSI); c.cab5.lp2m(k[14], k[15], FSI); c.cab6.lp2m(k[16], k[17], FSI);   // (1.3) matched to the analog to 20 kHz
     }
 };
 
