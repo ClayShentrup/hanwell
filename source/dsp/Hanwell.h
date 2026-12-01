@@ -316,7 +316,6 @@ public:
             c.dA.R = PI_RDA; c.dB.R = PI_RDB; c.dA.cm = c.dB.cm = C_MILLER; c.dA.fs = c.dB.fs = FSI;
             c.pin.out = 1; c.pin.ports(1); c.pin.build(FSI);
         }
-        stages().pi.buildBound(ch[0].pin.Z[0][0], pinBound);
         jub.set(JUB_UP_V, JUB_UP_NVT, JUB_DN_V, JUB_DN_NVT);
         // the Clip stage's fixed networks: the LED strings' node K behind CLIP_RS (read by a buffer, its 10M bias), and the hold
         // buffer's CLIP_ROUT into the cold clipper's gate (the gate's own capacitance), whose junction is solved there
@@ -331,7 +330,7 @@ public:
     void reset() { resetCircuit(); guard.reset(); }
     void resetCircuit() {
         using namespace hwc;
-        aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; coldVx = stages().coldVx0; coldIg = 0; v1q.q.vs = v1.vsq; v1q.reset(0); strI = strQ = 0;
+        aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; coldVx = stages().coldVx0; coldIg = 0; coldH = coldDH = 0; v1.fPrev = v1.dfPrev = 0; v1q.q.vs = v1.vsq; v1q.reset(0); strI = strQ = 0;
         volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
             c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.g2 = 0; c.g1q.q.rail = PI_VDD; c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
@@ -477,9 +476,8 @@ private:
     // needs its own clamp table, and no engine's copy, snapshot or shadow carries their tables)
     static const CSStage& v2aS() { return stages().v2a; }
     static const CSStage& pwS() { return stages().pw; }
-    double coldVx = 0, coldIg = 0, kCold = 0;   // the cold clipper's bypass cap (its voltage), its gate's conduction, dt / COLD_CS
+    double coldVx = 0, coldIg = 0, kCold = 0, coldH = 0, coldDH = 0;   // the cold clipper's bypass cap (its voltage), its gate's conduction, dt / COLD_CS, the cap's net current at the last sample
     double coldU = 0, coldUClip = 0;   // ln of the cold clipper's gate-network port resistance (the Gain pot; with Clip up, the hold buffer's CLIP_ROUT)
-    DiffPair::Bound stackBound, pinBound;   // where the phase inverter's gate 1 surely draws nothing, behind the Master (loop out) or the return   // the currents node J (Clip) and node Y (V2a's gate) drew at the last sample
     Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn; Network<4> gn;   // kn: the Clip strings' node; gn: the Clip stage's hold buffer into the cold clipper's gate
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
         OSUp up; OSDown dn; CoupledGate ga, gb; Network<4> spk, spkSat; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
@@ -532,8 +530,18 @@ private:
             g2 = volN.commit(p1, &I); coldIg = I; strI = strQ = 0;   // the strings out of circuit hold no charge
         } else g2 = clipStage(volN.commit(p1, nullptr));
         // the drain, and the source current charging the bypass cap (the gate's conduction joins it)
-        const double vd2 = coldVx + S.cold.drain(g2 - coldVx, PRE_VDD - coldVx);
-        coldVx += kCold * ((PRE_VDD - vd2) / COLD_RD + coldIg - coldVx / (COLD_RS - COLD_RS1));
+        // (1.3) the bypass cap by the trapezoidal rule, its voltage solved within the sample (secant steps) (until 1.3 forward Euler: see
+        // CSBypassed::tick)
+        auto hx = [&](double vx, double& vd) { vd = vx + S.cold.drain(g2 - vx, PRE_VDD - vx); return (PRE_VDD - vd) / COLD_RD + coldIg - vx / (COLD_RS - COLD_RS1); };
+        double vd2, vx = coldVx + kCold * coldH, hv = hx(vx, vd2), d = coldDH;   // secant from the forward step (see CSBypassed::tick)
+        for (int it = 0; it < 8; ++it) {
+            const double st = (vx - coldVx - 0.5 * kCold * (coldH + hv)) / (1 - 0.5 * kCold * d), xn = vx - st;
+            if (std::abs(st) < 1e-9) { vx = xn; hv -= d * st; break; }   // the last correction, under a nanovolt, taken on the slope
+            double vn; const double hn = hx(xn, vn);
+            if (std::abs(xn - vx) > 1e-12) d = (hn - hv) / (xn - vx);
+            vx = xn; hv = hn; vd2 = vn;
+        }
+        coldVx = vx; coldH = hv; coldDH = d;
         a2 = buf((vd2 - S.coldVd0) * kb2); HW_TAP(1, a2); }   // the cold clipper's buffer
         // the interstage network to node Y, V2a's gate (its junction current drawn: a port)
         double vd4;
@@ -551,20 +559,20 @@ private:
         const double sf = buf(S.sf.tick(vd4) * (BUF3_GAIN * clipPost));   // the follower, then its buffer (behind its divider, the Clip controller's third gang in its lower leg)
         HW_TAP(2, sf);
         double Ip = 0;
-        if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r, stackBound); Ip = (v0 - g) / r; }
+        if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r); Ip = (v0 - g) / r; }
         const double g1 = stack.commit(sf, &Ip); HW_TAP(3, g1); return g1;
     }
     // a return into a phase inverter's gate 1 (22k, 220n, the gate's leak), its junction current drawn at the gate (a port)
     inline double gate1(Channel& c, double v) {
         const double v0 = c.pin.portOpen(0, v), r = c.pin.Z[0][0];
-        const double I = (v0 - gate1Solve(c, v0, r, pinBound)) / r;
+        const double I = (v0 - gate1Solve(c, v0, r)) / r;
         return c.vg1 = c.pin.commit(v, &I);
     }
     // gate 1 behind (v0, r): its junction charge (g1q) and conduction (the pair's gate solve), committed
-    inline double gate1Solve(Channel& c, double v0, double r, const DiffPair::Bound& bound) {
+    inline double gate1Solve(Channel& c, double v0, double r) {
         const auto& P = stages().pi; c.g1q.q.g2 = 2 * c.vfb - c.vfbPrev; c.g1q.q.rail = Vj; c.g1q.prepare();   // gate 2 where the loop will put it (its prediction), not a sample late
-        double vt, rt; c.g1q.thevenin(v0, r, vt, rt); double g = P.gate(vt, rt, c.vfb, Vj, c.drop1, bound);
-        for (int it = 0; it < 8 && !c.g1q.near(g); ++it) { c.g1q.linearize(g); c.g1q.thevenin(v0, r, vt, rt); g = P.gate(vt, rt, c.vfb, Vj, c.drop1, bound); }
+        double vt, rt; c.g1q.thevenin(v0, r, vt, rt); double g = P.gate(vt, rt, c.vfb, Vj, c.drop1);
+        for (int it = 0; it < 8 && !c.g1q.near(g); ++it) { c.g1q.linearize(g); c.g1q.thevenin(v0, r, vt, rt); g = P.gate(vt, rt, c.vfb, Vj, c.drop1); }
         c.g1q.commit(g); return g;
     }
     // one power section, at the oversampled rate: the master's output (after the loop) in, speaker volts out (cab applied)
@@ -582,6 +590,10 @@ private:
     // linear part. The stages are then committed at v: the pair and drains to first order from v0 (their error is the
     // prediction's squared, under 1e-9 V), the gates, the amp, the speaker and the feedback network exactly. Closing the
     // loop through the last sample's v instead (a one-sample delay) left Feedback 10 +0.71 dB at 20 kHz against 32x.
+    // (1.3, checked so nobody chases it again) The loop has no delay: iterating this step to full Newton changes the output by
+    // -95 dB (hot Gain 10 / Clip 10 / Feedback 10). The one half sample left in it, the power-character drains' ADAA mean ahead of
+    // the 80 kHz pole, was tried the Holters way (the mean in place of the bilinear average): Feedback 10's 16-20 kHz convergence
+    // against 32x got worse (-0.25 dB at 20 kHz, against +-0.2), so it stays.
     struct Loop { double v0 = 0, v = 0, oa = 0, ob = 0, sa = 0, sb = 0, vda = 0, vdb = 0, sda = 0, sdb = 0, ga = 0, gb = 0; };
     // the mean of f over [a, b] and its slope against a shift of both ends (the secant; at a short move the midpoint's)
     template <class F> static inline double shiftSlope(F f, double a, double b) {
@@ -872,7 +884,6 @@ private:
             stack.C(7, -1, piC);
         } else { stack.R(7, -1, R_SEND); stack.C(7, -1, C_SEND); }   // 7 = the send buffer's input
         stack.out = 7; stack.ports(7); stack.build(FSI);
-        S.pi.buildBound(stack.Z[0][0], stackBound);
         if (fxOn != wasLoop) {   // the relay moved: the first phase inverter's input caps go with it (a cap's history
             double* sc = capState(stack, 6, 7); double* sg = capState(stack, 7, -1);   // current scales with C at a fixed voltage)
             double* pc = capState(ch[0].pin, 0, 1); double* pg = capState(ch[0].pin, 1, -1);

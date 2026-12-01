@@ -383,6 +383,30 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        // (1.3) a held chord stops: its tail decays continuously, no step over 6 dB in a 10 ms frame (either way) from 60 ms after
+        // the stop (the dry path's own decay and the plate's pre-delay) until it is under -90 dBFS. Checked with the plate up
+        // (the preset, Master 10 + Reverb 10, everything hot) and the loop out; with the echo up, a repeat returns by design
+        {
+            std::vector<float> chord((size_t)(9 * FS), 0.f);
+            const double fr[6] = {82.41, 123.47, 164.81, 207.65, 246.94, 329.63};
+            for (size_t i = 0; i < (size_t)(2 * FS); ++i) {
+                const double t = i / FS, a = std::min(1.0, t / 0.002) * std::min(1.0, (2.0 - t) / 0.005) * std::exp(-0.4 * t); double v = 0;
+                for (double f : fr) v += std::sin(2 * kPi * f * t); chord[i] = (float)(0.08 * a * v);
+            }
+            for (auto& [name, pp] : std::vector<std::pair<const char*, Params>>{{"preset Hanwell (reverb 2)", P({{"reverb", 2}})},
+                     {"master 10, reverb 10", P({{"master", 10}, {"reverb", 10}})}, {"gain 10, master 10, reverb 10", P({{"gain", 10}, {"master", 10}, {"reverb", 10}})},
+                     {"defaults, loop out", P({})}}) {
+                const Out o = render(pp, chord); double worst = 0, at = 0, prev = 1e9; bool reached = false;
+                for (size_t i = (size_t)(2.06 * FS); i + 480 <= o.L.size(); i += 480) {
+                    double s = 0; for (size_t j = i; j < i + 480; ++j) s += 0.5 * (o.L[j] * o.L[j] + o.R[j] * o.R[j]);
+                    const double l = db(s / 480);
+                    if (prev < 1e8 && std::abs(l - prev) > worst) { worst = std::abs(l - prev); at = (double)i / FS - 2.0; }
+                    prev = l; if (l < -90) { reached = true; break; }
+                }
+                check(worst <= 6 && reached, (std::string("tail after a held chord, ") + name + ": no step over 6 dB per 10 ms to -90 dBFS").c_str(), "%.1f dB (limit %.0f)", worst, 6);
+                (void)at;
+            }
+        }
         // with the effects passing the send straight through, the loop in matches the loop out at normal settings
         for (auto& [name, base] : std::vector<std::pair<const char*, Params>>{{"gain 4, master 4", P({{"gain", 4}, {"master", 4}})},
                  {"gain 7, clip 7, master 5, sag 5", P({{"gain", 7}, {"jubilee", 7}, {"master", 5}, {"sag", 5}, {"feedback", 5}})}, {"gain 6, master 8, sag 7", P({{"gain", 6}, {"master", 8}, {"sag", 7}, {"feedback", 3}})}}) {

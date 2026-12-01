@@ -360,6 +360,20 @@
     "presence": 10,
     "bright": 1
    }
+  },
+  {
+   "name": "gain 10, clip 10, feedback 10, tone 0, master 6.9, sag 3.9",
+   "knobs": {
+    "gain": 10,
+    "clip": 10,
+    "feedback": 10,
+    "bass": 0,
+    "middle": 0,
+    "treble": 0,
+    "presence": 0,
+    "master": 6.9,
+    "sag": 3.9
+   }
   }
  ],
  "stereo_input": {

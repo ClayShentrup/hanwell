@@ -184,7 +184,8 @@ def measure(render, pool, ref_render=None):
                     oy, mv = peaq.basic(r[:, c], y[:, c]); orr, _ = peaq.basic(r[:, c], r[:, c]); o.append((oy - orr, mv["TotalNMRB"], mv["RelDistFramesB"]))
                 m["odg_drop"] = float(-min(v[0] for v in o)); m["nmr"] = float(max(v[1] for v in o)); m["rdf"] = float(max(v[2] for v in o))
                 # (2026-11-29) amp_sanity's alias_music measure: the engine's error against the 32x render's own masking
-                # threshold, worst 200 ms in any critical band, at 96 dB SPL for the loud frames (the aliasing gate)
+                # threshold, worst 200 ms in any critical band, at 96 dB SPL for the loud frames (the aliasing gate); since
+                # 2026-12-01 the error left after the best-fit linear map (perceptual.lti_fit): aliasing and distortion only
                 m["music_nmr"] = float(max(perceptual.music_alias_nmr(y[:, c], r[:, c], SR)["G"] for c in range(y.shape[1])))
         return j, m
     tone = {}

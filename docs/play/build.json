@@ -3,6 +3,6 @@
   "emscripten": "7.0.1",
   "flags": "-std=c++20 -O3 -Iextern/rootstock/include -fno-exceptions -fno-rtti --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 -DHW_TABLES=1 -Wno-c++26-extensions",
   "sources": "source/dsp/Hanwell.h source/dsp/HanwellCircuit.h source/dsp/JFETKit.h source/dsp/TubeKit.h web/hanwell_web.cpp tools/hanwell_tables.cpp tools/build_web.sh extern/rootstock/include/rootstock/dsp.h extern/rootstock/include/rootstock/dsp/*.h",
-  "sources_sha256": "4ce5cbd152cbe9a413bdc9015ccc63360a2cbb0fe20c3bacf8887e8fe41c9efd",
-  "wasm_sha256": "8e9674d8a9e9a908ff6f9d757c128b71dc8581f4d9ea4c33201712dc212987d3"
+  "sources_sha256": "aa5af60e76a1e8b0f12420b8f360714e6eb4cb71f7456b2959b0f1bafcf380bd",
+  "wasm_sha256": "fe209428d7c80fd7313b025c077ed68c420dfb77f6d01b4c540f03bd71990e0a"
 }

@@ -410,11 +410,23 @@ struct CSBypassed {
     inline double gateOf(double v, double r) const { return junction(v - vs, r, J201::IS, J201::VT) + vs; }   // the gate from (v, r), nothing committed
     double vsBias = 0, kBias = 0;   // the source's bias for the charge (BypassedQ): vs through a 50 ms one-pole
     // gate fed from (v, r); returns the AC drain voltage
+    // (1.3) the bypass cap integrated by the trapezoidal rule, the source node solved within the sample (secant steps) (the drain then
+    // read at the new source): until 1.3 forward Euler, whose first-order error (a flat -60 dB re the signal at 8x, four times
+    // smaller at 32x) was most of the preamp's difference from the 32x reference; now under -85 dB
+    double fPrev = 0, dfPrev = 0;   // the source node's net current at the last sample (the rule's other end), and its slope against the source voltage
     inline double tick(double v, double r) {
-        const double x = junction(v - vs, r, J201::IS, J201::VT), ig = x < v - vs ? (v - vs - x) / r : 0.0;
-        vg = x + vs;
-        const double vd = td(x, vs), idd = (vdd - vd) * grd;
-        vs += kc * (idd + ig - vs * grs); vsBias += kBias * (vs - vsBias);
+        auto f = [&](double s, double& vd, double& x) { x = junction(v - s, r, J201::IS, J201::VT); const double ig = x < v - s ? (v - s - x) / r : 0.0;
+            vd = td(x, s); return (vdd - vd) * grd + ig - s * grs; };
+        // secant iterations from the forward step, the slope carried from the last sample (the node's conductance barely moves)
+        double vd, x, s = vs + kc * fPrev, fs_ = f(s, vd, x), d = dfPrev;
+        for (int it = 0; it < 8; ++it) {
+            const double st = (s - vs - 0.5 * kc * (fPrev + fs_)) / (1 - 0.5 * kc * d), sn = s - st;
+            if (std::abs(st) < 1e-9) { s = sn; fs_ -= d * st; break; }   // the last correction, under a nanovolt, taken on the slope
+            double vn, xn; const double fn = f(sn, vn, xn);
+            if (std::abs(sn - s) > 1e-12) d = (fn - fs_) / (sn - s);
+            s = sn; fs_ = fn; vd = vn; x = xn;
+        }
+        vs = s; fPrev = fs_; dfPrev = d; vg = x + vs; vsBias += kBias * (vs - vsBias);
         return vd - vdq;
     }
 };
@@ -588,31 +600,6 @@ struct DiffPair {
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
             if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -4 + 8.0 * jc / (NC - 1) + (U_LO + (U_HI - U_LO) * i / (NU - 1))); break; }
         uOn -= 0.25;
-        // per (feedback swing, rail) row, the running maximum of |gate current| along the swing: for the cut-off bounds below
-        pmax.assign(tg.y.size(), 0.f);
-        for (size_t row = 0; row < tg.y.size() / NU; ++row) { float m = 0; for (int i = 0; i < NU; ++i) { m = std::max(m, std::abs(tg.y[row * NU + i])); pmax[row * NU + i] = m; } }
-    }
-    // Where gate 1 surely does not conduct, behind a source resistance r: for each cell of (feedback swing, rail), the swing
-    // below which every table point the interpolation reads is under half the current that would drop 1 uV across r (the
-    // interpolation's weights add to at most 1.25, so the current read there is under the gate() test's 1 uV / r). Below it
-    // gate() returns v0 without reading the table, as its test would have.
-    std::vector<float> pmax;
-    struct Bound { double r = -1; std::vector<double> u; };
-    void buildBound(double r, Bound& b) const {
-        if (r == b.r) return;
-        b.r = r; const int nx = tg.nx, nc = tg.nc, nr = tg.nr; const float T = (float)(0.5e-6 / r);
-        std::vector<double> rowU((size_t)nc * nr);
-        for (int row = 0; row < nc * nr; ++row) {   // first index above T (pmax rises), then the last cell whose stencil is all below
-            const float* p = &pmax[(size_t)row * nx]; const int iT = (int)(std::upper_bound(p, p + nx, T) - p);
-            rowU[(size_t)row] = iT >= nx ? 1e300 : tg.x0 + (iT - 2) / tg.ix;
-        }
-        b.u.assign((size_t)nc * nr, -1e300);
-        for (int k = 0; k + 1 < nr; ++k) for (int j = 0; j + 1 < nc; ++j)
-            b.u[(size_t)k * nc + j] = std::min({rowU[(size_t)k * nc + j], rowU[(size_t)k * nc + j + 1], rowU[(size_t)(k + 1) * nc + j], rowU[(size_t)(k + 1) * nc + j + 1]});
-    }
-    inline bool surelyOff(double u, double c, double rail, const Bound& b) const {
-        const int j = (int)clampd((c - tg.c0) * tg.ic, 0.0, tg.nc - 1.001), k = (int)clampd((rail - tg.r0) * tg.ir, 0.0, tg.nr - 1.001);
-        return u < b.u[(size_t)k * tg.nc + j];
     }
     // g1, g2: the gates' AC swings (signal, feedback); AC outputs
     inline void tick(double g1, double g2, double rail, double& oa, double& ob) const { Tab3::pair(ta, tb, g1 - g2, g2, rail, oa, ob); }
@@ -622,21 +609,21 @@ struct DiffPair {
     // gate 1 behind a Thevenin source (v0, r), with gate 2 at g2: the voltage that balances gate 1's junction current
     // drop: the previous solve's v0 - gate (the caller keeps it, one per gate): the next solve starts there, since at the
     // oversampled rate the drop barely moves from one sample to the next
-    inline double gate(double v0, double r, double g2, double rail, double& drop, const Bound& bound) const {
+    inline double gate(double v0, double r, double g2, double rail, double& drop) const {
         // (below uOn gate 1's junction is off, but with a leak (rl1) the leak's own part of tg is not: once the pair is cut off the
         // junction stops following and the leak carries the netlist's current, which recharges the coupling cap; only without a
         // leak is the swing under uOn a sure no-current)
-        if (surelyOff(v0 - g2, g2, rail, bound)) { drop = 0; return v0; }
         if (v0 < uOn) {   // the junction is off: only the leak's own part, smooth and far weaker than 1 / r, so one Newton step from v0
             if (rl1 <= 0) { drop = 0; return v0; }
             double s; const double i0 = tg.withSlope(v0 - g2, g2, rail, s);
             drop = r * i0 / (1 + r * s); return v0 - drop;
         }
         auto ig = [&](double g) { return tg(g - g2, g2, rail); };
-        // not conducting (under 1 uV across the source): the gate is v0. Tested first when the last solve found no drop;
-        // otherwise only if this solve's drop comes out that small (it is then under 1 uV only if that test passes)
-        auto off = [&] { return std::abs(ig(v0)) * r < 1e-6; };
-        if (std::abs(drop) < 1e-5 && off()) { drop = 0; return v0; }
+        // (1.3) solved exactly at every sample, however small the current. Until 1.3 a gate that would drop under 1 uV across its
+        // source returned v0 (and a precomputed bound skipped the table there): that switch, at the microvolt level, put a
+        // discontinuous error into gate 1 that the power section amplified, differently at 8x and at 32x (the reference set's
+        // music-NMR rows: Red Rocks with the plate +2.8 dB, Gain 0 +11.6 dB, the hot G10 C10 FB10 row -0.7 dB; exact: -25, -35,
+        // -27 dB). Its saving was within the timer's noise.
         // Newton on f(g) = (v0 - g)/r - ig(g), falling in g, inside a bracket [lo, hi]: hi = v0 (f < 0 there); lo is found
         // only if a step leaves the bracket. The slope is the table's own (exact for its interpolant), so the steps converge
         // quadratically: after a step under 1e-7 V the root is closer than 1e-12 V
@@ -658,7 +645,6 @@ struct DiffPair {
             if (std::abs(n - g) < 1e-7) { g = n; break; }
             g = n; ii = tg.withSlope(g - g2, g2, rail, s);
         }
-        if (std::abs(v0 - g) < 2e-6 && off()) { drop = 0; return v0; }
         drop = v0 - g; return g;
     }
 };
