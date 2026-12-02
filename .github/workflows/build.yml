@@ -121,7 +121,7 @@ jobs:
           pkgbuild --root "$R" --install-location / --identifier com.hanwell.amp.pkg --version "$V" dist/Hanwell.pkg
           mkdir -p "dist/Hanwell-macOS" && cp dist/Hanwell.pkg "dist/Hanwell-macOS/" && cp docs/INSTALL-macOS.txt "dist/Hanwell-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Hanwell-macOS Hanwell-macOS.zip
-      - name: Install check (macOS: the pkg's payload, installed for real, auval on the AU, pluginval on the installed VST3)
+      - name: Install check (macOS, the pkg's payload, installed for real, auval on the AU, pluginval on the installed VST3)
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
