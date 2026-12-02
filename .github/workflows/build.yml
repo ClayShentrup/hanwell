@@ -57,6 +57,7 @@ jobs:
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           python3 tools/amp_sanity.py tests/sanity/hanwell.json --cli build/hanwell_cli --tier ci --ci --jobs 3 --json sanity.json
       - name: Reference set (tone, loudness, masked aliasing and PEAQ against the 32x reference engine's renders; touch and sweep)
+        timeout-minutes: 330
         if: runner.os == 'macOS'
         run: |
           cmake --build build --config Release --target hanwell_cli_ref32
@@ -77,6 +78,7 @@ jobs:
               print(k, loop, f"{d.shape[0]} points, speaker peak {np.abs(y).max():.3g} V")
           PY
       - name: Sample files (format, channels, loudness, true peak, holes, length)
+        timeout-minutes: 15
         if: runner.os == 'macOS'
         run: |
           command -v ffmpeg >/dev/null || brew install ffmpeg
@@ -84,6 +86,7 @@ jobs:
           python3 tools/check_samples.py docs
           python3 tools/render_samples.py --check-labels
       - name: Browser engine (the committed WebAssembly matches the source and the native renderer)
+        timeout-minutes: 30
         if: runner.os == 'macOS'
         run: |
           tools/build_web.sh --check
@@ -94,6 +97,7 @@ jobs:
           node tools/web_parity.mjs --cli build/hanwell_cli --wasm docs/play/hanwell.wasm --in parity_in.wav
           node tools/web_parity.mjs --cli build/hanwell_cli_nofma --wasm docs/play/hanwell.wasm --in parity_in.wav --limit -135 --floor
       - name: Browser player's audio thread (knob changes reach the engine within 100 ms, even on a busy device)
+        timeout-minutes: 15
         if: runner.os == 'macOS'
         run: node tools/worklet_test.mjs --wasm docs/play/hanwell.wasm
       - uses: mymindstorm/setup-emsdk@v14
@@ -101,6 +105,7 @@ jobs:
         with:
           version: 7.0.1
       - name: Browser engine (a fresh build from the source matches the native renderer too)
+        timeout-minutes: 45
         if: runner.os == 'macOS'
         run: |
           OUT=fresh.wasm tools/build_web.sh
@@ -131,6 +136,7 @@ jobs:
           mkdir -p "dist/Hanwell-macOS" && cp dist/Hanwell.pkg "dist/Hanwell-macOS/" && cp docs/INSTALL-macOS.txt "dist/Hanwell-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Hanwell-macOS Hanwell-macOS.zip
       - name: Install check (macOS, the pkg's payload, installed for real, auval on the AU, pluginval on the installed VST3)
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
