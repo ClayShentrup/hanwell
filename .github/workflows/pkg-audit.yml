@@ -1,0 +1,32 @@
+name: pkg audit
+# (2026-12-02) What the released macOS installers actually installed, on a clean runner: each release's Hanwell.pkg payload,
+# installed for real, and where every bundle landed (the 1.3 install check found the AU missing on a runner with a build tree).
+# Runs when this file changes, or on demand.
+on:
+  push:
+    paths: [".github/workflows/pkg-audit.yml"]
+  workflow_dispatch:
+jobs:
+  audit:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [v1.1.0, v1.2.0]
+    steps:
+      - name: Install a released pkg on a clean runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ matrix.tag }}" -R "${{ github.repository }}" -p Hanwell.pkg -D dl
+          echo "== payload"; pkgutil --payload-files dl/Hanwell.pkg | grep -E "\.(vst3|component|clap|app)$"
+          echo "== relocatable"; pkgutil --expand dl/Hanwell.pkg x && cat x/PackageInfo
+          sudo installer -pkg dl/Hanwell.pkg -target /
+          pkgutil --pkg-info com.hanwell.amp.pkg
+          echo "== where the bundles are"
+          for b in /Library/Audio/Plug-Ins/VST3/Hanwell.vst3 /Library/Audio/Plug-Ins/Components/Hanwell.component /Library/Audio/Plug-Ins/CLAP/Hanwell.clap /Applications/Hanwell.app; do
+            if [ -x "$b/Contents/MacOS/Hanwell" ]; then echo "present: $b"; else echo "MISSING: $b"; fi
+          done
+          pkgutil --files com.hanwell.amp.pkg | grep -E "\.(vst3|component|clap|app)$" || true
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Hn50 Hnwl > auval.txt 2>&1 && echo "auval: PASS" || { echo "auval: FAIL"; tail -20 auval.txt; }
