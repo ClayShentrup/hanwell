@@ -121,6 +121,22 @@ jobs:
           pkgbuild --root "$R" --install-location / --identifier com.hanwell.amp.pkg --version "$V" dist/Hanwell.pkg
           mkdir -p "dist/Hanwell-macOS" && cp dist/Hanwell.pkg "dist/Hanwell-macOS/" && cp docs/INSTALL-macOS.txt "dist/Hanwell-macOS/INSTALL.txt"
           cd dist && ditto -c -k --keepParent Hanwell-macOS Hanwell-macOS.zip
+      - name: Install check (macOS: the pkg's payload, installed for real, auval on the AU, pluginval on the installed VST3)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          P=$(pkgutil --payload-files dist/Hanwell.pkg)
+          for f in ./Library/Audio/Plug-Ins/VST3/Hanwell.vst3/Contents/MacOS/Hanwell ./Library/Audio/Plug-Ins/Components/Hanwell.component/Contents/MacOS/Hanwell ./Library/Audio/Plug-Ins/CLAP/Hanwell.clap/Contents/MacOS/Hanwell ./Applications/Hanwell.app/Contents/MacOS/Hanwell; do
+            echo "$P" | grep -qxF "$f" || { echo "FAIL payload is missing $f"; exit 1; }
+          done
+          sudo installer -pkg dist/Hanwell.pkg -target /
+          pkgutil --pkg-info com.hanwell.amp.pkg
+          for b in /Library/Audio/Plug-Ins/VST3/Hanwell.vst3 /Library/Audio/Plug-Ins/Components/Hanwell.component /Library/Audio/Plug-Ins/CLAP/Hanwell.clap /Applications/Hanwell.app; do
+            test -x "$b/Contents/MacOS/Hanwell" || { echo "FAIL not installed: $b"; exit 1; }
+          done
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Hn50 Hnwl
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --validate /Library/Audio/Plug-Ins/VST3/Hanwell.vst3
       - name: Package (Windows installer)
         if: runner.os == 'Windows'
         shell: pwsh
