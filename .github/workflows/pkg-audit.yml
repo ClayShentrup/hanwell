@@ -30,3 +30,21 @@ jobs:
           pkgutil --files com.hanwell.amp.pkg | grep -E "\.(vst3|component|clap|app)$" || true
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           auval -v aufx Hn50 Hnwl > auval.txt 2>&1 && echo "auval: PASS" || { echo "auval: FAIL"; tail -20 auval.txt; }
+  upgrade:
+    # a user who had 1.1.0 installs 1.2.0 over it: with every bundle relocatable and sharing one identifier, does each land in place?
+    runs-on: macos-latest
+    steps:
+      - name: v1.1.0 then v1.2.0 over it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in v1.1.0 v1.2.0; do gh release download "$t" -R "${{ github.repository }}" -p Hanwell.pkg -D "dl/$t"; done
+          sudo installer -pkg dl/v1.1.0/Hanwell.pkg -target /
+          sudo installer -pkg dl/v1.2.0/Hanwell.pkg -target /
+          for b in /Library/Audio/Plug-Ins/VST3/Hanwell.vst3 /Library/Audio/Plug-Ins/Components/Hanwell.component /Library/Audio/Plug-Ins/CLAP/Hanwell.clap /Applications/Hanwell.app; do
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$b/Contents/Info.plist" 2>/dev/null || echo none)
+            k=$(/usr/libexec/PlistBuddy -c "Print :CFBundlePackageType" "$b/Contents/Info.plist" 2>/dev/null || echo none)
+            echo "after upgrade: $b version $v type $k"
+          done
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aufx Hn50 Hnwl > auval.txt 2>&1 && echo "auval: PASS" || { echo "auval: FAIL"; tail -20 auval.txt; }
