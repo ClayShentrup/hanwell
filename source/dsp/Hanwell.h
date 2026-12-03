@@ -99,7 +99,7 @@ constexpr int kMaxOS = HW_OS > rs::kMaxOversampling ? HW_OS : rs::kMaxOversampli
 // latency reported. From 22.05 kHz up nothing changes (the cascade alone, as in 1.3.0). Fixed storage: copying an engine
 // (the loop relay's shadow) never allocates.
 struct FirHalfband {
-    static constexpr int kMaxM = 64;
+    static constexpr int kMaxM = 48;   // 100 dB takes M = 38
     double h[2 * kMaxM] = {}, xu[4 * kMaxM] = {}, v0[4 * kMaxM] = {}, v1[kMaxM + 1] = {}; int M = 0, iu = 0, id = 0, jd = 0;
     // the odd taps (k = 0 .. 2M-1) for M, DC exact (each output phase of the interpolator at unit gain), reversed for a forward
     // dot product over the history; the centre tap is 1/2 and every other even tap 0
@@ -416,7 +416,7 @@ public:
         kn.clear(); kn.rs = CLIP_RS; kn.R(0, -1, R_BUFIN); kn.out = 0; kn.ports(0); kn.build(FSI);
         kT = 2 * LED_TT * FSI; kTD = 2 * DIO_TT * FSI; setStrings(kn.Z[0][0]);
         if (!shadowOf) { if (!relay.e) { relay.e = std::make_unique<Engine>(); relay.e->shadowOf = true; } relay.e->prepare(sampleRate); }   // sized now, so copying into it never allocates
-        relayPos = relayLen = 0; shadowTrips = shadowBase = 0;
+        relayPos = relayLen = 0; shadowTrips = 0;
         echoL.init((int)(1.05 * fsFx)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fsFx)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fsFx; plate.prepare(fsFx); wow.set(0.27, fsFx); echoLP.lp1(3200, fsFx); echoHP.hp1(150, fsFx);
         guard.prepare(fs, 8 * VNL, 64, 0.02);   // the speaker can't carry more than both rails across it; the cab's peaks stay far under 4x that
         prepared = true; gliding = running = brGlide = false; p = tgt; brU = p.bright ? 1 : 0; reset(); update(p, true);
@@ -463,7 +463,7 @@ public:
         if (brGlide && brPos++ % kGlideStep == 0) brightStep();
         if (relayPending && relayPos >= relayLen) { relayPending = false; update(p, false); }   // a relay move held back by a crossfade
         if (relayPos < relayLen) {   // the loop relay's crossfade: the circuit as it was, frozen, fading out under the new one
-            double sl, sr; relay.e->tickNow(x, sl, sr); double l, r; tickNow(x, l, r);
+            double sl, sr; const int t0 = relay.e->guard.resets(); relay.e->tickNow(x, sl, sr); shadowTrips += relay.e->guard.resets() - t0; double l, r; tickNow(x, l, r);
             const double u = (double)++relayPos / relayLen, w = u * u * (3 - 2 * u);
             oL = sl + w * (l - sl); oR = sr + w * (r - sr); return;
         }
@@ -495,7 +495,7 @@ public:
     int latencySamples() const { return (int)std::lround(latency); }
     // (1.3.1) how many times the output guard put the circuit back to rest since prepare(), the relay's frozen copy included
     // (the renderer reports it: a trip is a fault the guard hid, never part of the sound)
-    int guardTrips() const { return guard.resets() + shadowTrips + (relay.e ? relay.e->guard.resets() - shadowBase : 0); }
+    int guardTrips() const { return guard.resets() + shadowTrips; }
 
 private:
     static constexpr double kGlide = 0.03; static constexpr int kGlideStep = 16;
@@ -505,7 +505,7 @@ private:
     static constexpr double kRelay = 0.02;
     static constexpr double kEchoSlew = 0.4;   // the loop relay's crossfade
     struct Shadow { std::unique_ptr<Engine> e; Shadow() = default; Shadow(const Shadow&) {} Shadow& operator=(const Shadow&) { return *this; } } relay;   // the circuit as it was before the relay moved (an instance's copy carries none)
-    int shadowTrips = 0, shadowBase = 0;   // (1.3.1) the shadow's own guard trips before its last copy; its count right after it
+    int shadowTrips = 0;   // (1.3.1) the shadow's own guard trips, counted where it ticks (its count is copied over at each relay move)
     int relayPos = 0, relayLen = 0; bool shadowOf = false, relayPending = false;   // the vactrol's fade (its LED driven through an RC)
     void brightStep() {
         const double u = std::min(1.0, (double)brPos / brLen), s = u * u * (3 - 2 * u), to = tgt.bright ? 1 : 0;
@@ -924,7 +924,7 @@ private:
         // latency later and starts from silence: two JFET switches crossfade them over kRelay (the circuit as it was keeps
         // running, frozen at its settings, while the new path fades in), so switching an effect on or off never clicks
         if (loop != wasLoop && running && relay.e) {
-            Engine& o = *relay.e; shadowTrips += o.guard.resets() - shadowBase; o = *this; shadowBase = o.guard.resets(); o.bindCharges(); o.shadowOf = true; o.gliding = o.brGlide = false; o.tgt = o.p; o.relayLen = 0; o.relayPos = 0;
+            Engine& o = *relay.e; o = *this; o.bindCharges(); o.shadowOf = true; o.gliding = o.brGlide = false; o.tgt = o.p; o.relayLen = 0; o.relayPos = 0;
             relayPos = 0; relayLen = std::max(1, (int)std::lround(kRelay * fs));
         }
         const bool tone = force || loop != wasLoop || np.gain != p.gain || np.bright != p.bright || np.treble != p.treble || np.middle != p.middle || np.bass != p.bass

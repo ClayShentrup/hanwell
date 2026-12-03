@@ -38,7 +38,12 @@ struct Biquad {
     // Nyquist there, which nobody hears. 0.46, not 0.45: the 80 kHz pole is 0.4535 of 8 x 22.05 kHz, so every design at
     // every host rate from 22.05 kHz up keeps its corner exactly (bit-identical to 1.3.0)
     static constexpr double kMaxCorner = 0.46;
+#ifdef TK_COUNT_CORNERS   // (tests) how many designs were held under kMaxCorner
+    static inline int clamped = 0;
+    static double corner(double f, double fs) { clamped += f > kMaxCorner * fs; return std::min(f, kMaxCorner * fs); }
+#else
     static double corner(double f, double fs) { return std::min(f, kMaxCorner * fs); }
+#endif
     static double prewarp(double f, double fs) { const double w = 2 * kPi * f; return w / std::tan(w / (2 * fs)); }
     void hp2(double f, double Q, double fs) { f = corner(f, fs); const double w = 2 * kPi * f; secondOrder(0, 0, 1, w * w, w / Q, 1, prewarp(f, fs)); }
     void lp2(double f, double Q, double fs) { f = corner(f, fs); const double w = 2 * kPi * f; secondOrder(w * w, 0, 0, w * w, w / Q, 1, prewarp(f, fs)); }

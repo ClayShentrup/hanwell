@@ -14,6 +14,7 @@
 #include <tuple>
 #include <initializer_list>
 #include <chrono>
+#define TK_COUNT_CORNERS 1   // (1.3.1) count the filter designs held under 0.46 x their rate
 #define private public   // the tests reach into the solvers; headers above are already included
 #include "../source/dsp/Hanwell.h"
 #undef private
@@ -170,7 +171,8 @@ static void lowRates() {
         char nm[120];
         if (!lin) {
             std::snprintf(nm, sizeof nm, "%.4g kHz: the elliptic cascade alone (no FIR stage)", fs / 1000);
-            check(!e.aaup.firOn && !e.ch[0].dn.firOn && !e.fxDn.firOn && !e.ch[1].up.firOn && e.fxK == 1 && e.fsFx == fs, nm, "%.0f FIR stages (limit %.0f)", (double)(e.aaup.firOn + e.ch[0].dn.firOn + e.fxDn.firOn + e.ch[1].up.firOn), 0.0);
+            const int fir = e.aaup.firOn + e.fxDn.firOn + e.ch[0].up.firOn + e.ch[1].up.firOn + e.ch[0].dn.firOn + e.ch[1].dn.firOn;
+            check(fir == 0 && e.fxK == 1 && e.fsFx == fs, nm, "%.0f FIR stages (limit %.0f)", (double)fir, 0.0);
             continue;
         }
         const int N = 1 << 14; std::vector<double> h((size_t)N); double b[kMaxOS];
@@ -211,6 +213,24 @@ static void lowRates() {
             check(std::abs(r - r48) < 0.25, nm, "%.2f ms off (limit %.2f)", std::abs(r - r48), 0.25);
         }
     }
+    // (1.3.1) from 22.05 kHz up no filter design is held under 0.46 x its rate, at any setting (every knob at its ends and a
+    // random walk, the effects loop in and out): the clamp changes nothing there
+    std::printf("no filter design clamped from 22.05 kHz up\n");
+    for (double fs : {22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        Biquad::clamped = 0; unsigned rr = 7;
+        for (int k = 0; k < 24; ++k) {
+            auto u = [&] { rr = rr * 1664525u + 1013904223u; return (rr >> 8) / 16777216.0; };
+            Params q = k == 0 ? Params{} : k == 1 ? ALL10 : P({{"gain", 10 * u()}, {"jubilee", 10 * u()}, {"bass", 10 * u()}, {"middle", 10 * u()}, {"treble", 10 * u()},
+                {"presence", 10 * u()}, {"feedback", 10 * u()}, {"sag", 10 * u()}, {"master", 10 * u()}, {"bright", u() > 0.5}, {"echo", 10 * u() * (k % 2)}, {"reverb", 10 * u() * (k % 3 == 0)}, {"time", 60 + 940 * u()}});
+            Engine e; e.setParams(q); e.prepare(fs); double l, r;
+            for (int i = 0; i < 256; ++i) e.tick(0.1, l, r);
+            Params q2 = q; q2.echo = q.echo > 0 ? 0 : 6; q2.bright = !q.bright; q2.treble = 10 - q.treble; e.setParams(q2);   // a glide and a relay move
+            for (int i = 0; i < (int)(0.05 * fs); ++i) e.tick(0.1, l, r);
+        }
+        char nm[96]; std::snprintf(nm, sizeof nm, "%.4g kHz: designs held under 0.46 x their rate (24 settings, glides, relay)", fs / 1000);
+        check(Biquad::clamped == 0, nm, "%.0f (limit %.0f)", (double)Biquad::clamped, 0.0);
+    }
+    { Biquad::clamped = 0; Engine e; e.prepare(16000); check(Biquad::clamped > 0, "the counter sees a clamp (16 kHz: the 80 kHz pole at 128 kHz)", "%.0f clamped (at least %.0f)", (double)Biquad::clamped, 1.0); }
     std::printf("every filter design stable at every host rate (8 - 192 kHz)\n");
     for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
         std::string which; const int bad = unstableFilters(fs, which);
