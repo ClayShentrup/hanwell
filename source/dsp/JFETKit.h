@@ -15,7 +15,7 @@
 #endif
 
 namespace jk {
-using tk::clampd;
+using tk::clampd; using tk::cellOf;
 
 // Fairchild/onsemi J201 (j201.lib): Beta 1.304m, Vto -0.5961, Lambda 2.8m, gate diode Is 114.5f, N 1
 struct J201 {
@@ -150,14 +150,14 @@ inline void cubicPrefix(const std::vector<float>& c, int nx, std::vector<double>
 inline double cubicInt(const float* q, double f) { return f * (q[0] + f * (q[1] / 2.0 + f * (q[2] / 3.0 + f * (q[3] / 4.0)))); }
 // the antiderivative of row r at index position t (unclamped)
 inline double rowF(const std::vector<float>& c, const std::vector<double>& P, size_t r, int nx, double t) {
-    const double lo = 0.0, hi = nx - 1.001, tc = t < lo ? lo : (t > hi ? hi : t); const int i = (int)tc; const double f = tc - i;
+    const double tc = clampd(t, 0.0, nx - 1.001); const int i = cellOf(tc); const double f = tc - i;   // (1.3.1) NaN-safe cell (cellOf)
     const float* q = &c[(r * nx + (size_t)i) * 4];
     return P[r * nx + (size_t)i] + cubicInt(q, f) + (t - tc) * cubicAt(q, f);
 }
 // the mean over [ta, tb] of row r: (F(tb) - F(ta)) / (tb - ta), or the value at the middle when the two are within 1e-6 of a cell
 inline double rowMean(const std::vector<float>& c, const std::vector<double>& P, size_t r, int nx, double ta, double tb) {
     const double d = tb - ta;
-    if (std::abs(d) < 1e-6) { const double tm = 0.5 * (ta + tb), tc = tm < 0 ? 0 : (tm > nx - 1.001 ? nx - 1.001 : tm); const int i = (int)tc; return cubicAt(&c[(r * nx + (size_t)i) * 4], tc - i); }
+    if (std::abs(d) < 1e-6) { const double tc = clampd(0.5 * (ta + tb), 0.0, nx - 1.001); const int i = cellOf(tc); return cubicAt(&c[(r * nx + (size_t)i) * 4], tc - i); }
     return (rowF(c, P, r, nx, tb) - rowF(c, P, r, nx, ta)) / d;
 }
 
@@ -168,11 +168,11 @@ struct Tab1 {
     void finalize() { cubicRows(y, (int)y.size(), c); }
     double xAt(int i) const { return x0 + i / inv; }
     inline double operator()(double x) const {
-        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t;
+        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = cellOf(t);
         return cubicAt(&c[(size_t)i * 4], t - i);
     }
     inline double slope(double x) const {
-        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = (int)t;
+        const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = cellOf(t);
         return (y[(size_t)i + 1] - y[(size_t)i]) * inv;
     }
 };
@@ -186,16 +186,16 @@ struct Tab2 {
     // the mean of the interpolant over x in [xa, xb] at rail r (first-order ADAA)
     inline double mean(double xa, double xb, double r) const {   // (a move under half a cell: the middle, as Tab3::pairMean)
         if (std::abs(xb - xa) * ix < 0.5) return (*this)(0.5 * (xa + xb), r);
-        const double u = clampd((r - r0) * ir, 0.0, nr - 1.001); const int k = (int)u; const double g = u - k;
+        const double u = clampd((r - r0) * ir, 0.0, nr - 1.001); const int k = cellOf(u); const double g = u - k;
         const double ta = (xa - x0) * ix, tb = (xb - x0) * ix;
         const double lo = rowMean(c, P, (size_t)k, nx, ta, tb), hi = rowMean(c, P, (size_t)k + 1, nx, ta, tb); return lo + g * (hi - lo);
     }
     inline double row0(double x) const {   // a table with one real row (the fixed-rail stages): no rail interpolation
-        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = (int)t; return cubicAt(&c[(size_t)i * 4], t - i);
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(t); return cubicAt(&c[(size_t)i * 4], t - i);
     }
     inline double operator()(double x, double r) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
+        const int i = cellOf(t), k = cellOf(u); const double f = t - i, g = u - k;
         const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
         const double lo = cubicAt(a, f), hi = cubicAt(b, f);
         return lo + g * (hi - lo);
@@ -203,7 +203,7 @@ struct Tab2 {
     // the value and its slope along x (the interpolant's own derivative)
     inline double withSlope(double x, double r, double& s) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
+        const int i = cellOf(t), k = cellOf(u); const double f = t - i, g = u - k;
         const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
         const double sa = cubicSlope(a, f), sb = cubicSlope(b, f); s = (sa + g * (sb - sa)) * ix;
         const double lo = cubicAt(a, f), hi = cubicAt(b, f); return lo + g * (hi - lo);
@@ -211,7 +211,7 @@ struct Tab2 {
     // cubic along both axes (Catmull-Rom along x in four rows, then across them)
     inline double bicubic(double x, double r) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = (int)t, k = (int)u; const double f = t - i, g = u - k;
+        const int i = cellOf(t), k = cellOf(u); const double f = t - i, g = u - k;
         auto row = [&](int kk) { return cubicAt(&c[((size_t)kk * nx + i) * 4], f); };
         const double y1 = row(k), y2 = row(k + 1);
         const double y0 = k > 0 ? row(k - 1) : 2 * y1 - y2, y3 = k + 2 < nr ? row(k + 2) : 2 * y2 - y1;
@@ -461,7 +461,7 @@ struct Tab3 {
     float& at(int i, int j, int k) { return y[((size_t)k * nc + j) * nx + i]; }
     inline double operator()(double x, double c, double r) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
+        const int i = cellOf(t), j = cellOf(u), k = cellOf(v); const double f = t - i, g = u - j, h = v - k;
         double w[4]; int jj[4]; crw(g, w); rows4(j, jj);
         auto plane = [&](int kk) { double s = 0; for (int q = 0; q < 4; ++q) s += w[q] * cubicAt(&cf[(((size_t)kk * nc + jj[q]) * nx + i) * 4], f); return s; };
         const double p0 = plane(k), p1 = plane(k + 1); return p0 + h * (p1 - p0);
@@ -469,7 +469,7 @@ struct Tab3 {
     // two tables on the same grid read at the same point (the indices found once)
     static inline void pair(const Tab3& A, const Tab3& B, double x, double c, double r, double& a, double& b) {
         const double t = clampd((x - A.x0) * A.ix, 0.0, A.nx - 1.001), u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
-        const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
+        const int i = cellOf(t), j = cellOf(u), k = cellOf(v); const double f = t - i, g = u - j, h = v - k;
         double w[4]; int jj[4]; crw(g, w); A.rows4(j, jj);
         auto plane = [&](const Tab3& T, int kk) { double s = 0; for (int q = 0; q < 4; ++q) s += w[q] * cubicAt(&T.cf[(((size_t)kk * T.nc + jj[q]) * T.nx + i) * 4], f); return s; };
         const double a0 = plane(A, k), a1 = plane(A, k + 1), b0 = plane(B, k), b1 = plane(B, k + 1);
@@ -482,7 +482,7 @@ struct Tab3 {
     static inline void pairMean(const Tab3& A, const Tab3& B, double xa, double xb, double c, double r, double& a, double& b) {
         if (std::abs(xb - xa) * A.ix < 0.5) { pair(A, B, 0.5 * (xa + xb), c, r, a, b); return; }
         const double u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
-        const int j = (int)u, k = (int)v; const double g = u - j, h = v - k, ta = (xa - A.x0) * A.ix, tb = (xb - A.x0) * A.ix;
+        const int j = cellOf(u), k = cellOf(v); const double g = u - j, h = v - k, ta = (xa - A.x0) * A.ix, tb = (xb - A.x0) * A.ix;
         double w[4]; int jj[4]; crw(g, w); A.rows4(j, jj); const int nx = A.nx;
         auto m4 = [&](const Tab3& T) {
             double p0 = 0, p1 = 0;
@@ -493,7 +493,7 @@ struct Tab3 {
     // the same interpolant and its slope along x (the derivative of the Catmull-Rom cubic, blended as the values are)
     inline double withSlope(double x, double c, double r, double& dydx) const {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = (int)t, j = (int)u, k = (int)v; const double f = t - i, g = u - j, h = v - k;
+        const int i = cellOf(t), j = cellOf(u), k = cellOf(v); const double f = t - i, g = u - j, h = v - k;
         double w[4]; int jj[4]; crw(g, w); rows4(j, jj);
         auto plane = [&](int kk, double& d) { double s = 0; d = 0;
             for (int q = 0; q < 4; ++q) { const float* p = &cf[(((size_t)kk * nc + jj[q]) * nx + i) * 4]; s += w[q] * cubicAt(p, f); d += w[q] * cubicSlope(p, f) * ix; }

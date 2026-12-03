@@ -5,6 +5,12 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# (1.3.1, the lead's ruling 2026-12-03) every run step in bash with -eo pipefail, so a pipe never hides a failing command
+# (Windows steps that need PowerShell say shell: pwsh)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     strategy:
@@ -32,6 +38,13 @@ jobs:
         run: |
           cmake --build build --config Release --target hanwell_tests hanwell_tests_reference
           ctest --test-dir build -C Release --output-on-failure
+      - name: Low host rates under AddressSanitizer + UndefinedBehaviorSanitizer (arm64; the x86_64 run is the x86_rates job)
+        if: runner.os == 'macOS'
+        timeout-minutes: 20
+        run: |
+          c++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -std=gnu++20 -Iextern/rootstock/include tests/hanwell_tests.cpp -o build/hanwell_tests_san
+          test "$(lipo -archs build/hanwell_tests_san)" = arm64
+          build/hanwell_tests_san --low-rates
       - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
         if: runner.os == 'macOS'
         run: |
@@ -123,7 +136,7 @@ jobs:
           pkgbuild --analyze --root "$R" comp.plist
           # (some runner images leave BundleIsRelocatable out of --analyze's plist, where Set fails): Delete, then Add, for every
           # top-level entry, and the four bundles (VST3, AU, CLAP, app) asserted
-          n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c RootRelativeBundlePath)
+          n=$(/usr/libexec/PlistBuddy -c "Print" comp.plist | grep -c RootRelativeBundlePath || [ $? -eq 1 ])   # no match: n = 0, judged below
           test "$n" -eq 4 || { echo "FAIL expected 4 bundles in comp.plist, got $n"; /usr/libexec/PlistBuddy -c "Print" comp.plist; exit 1; }
           for i in $(seq 0 $((n - 1))); do
             /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" comp.plist 2>/dev/null || true
@@ -140,7 +153,7 @@ jobs:
           set -euo pipefail
           P=$(pkgutil --payload-files dist/Hanwell.pkg)
           for f in ./Library/Audio/Plug-Ins/VST3/Hanwell.vst3/Contents/MacOS/Hanwell ./Library/Audio/Plug-Ins/Components/Hanwell.component/Contents/MacOS/Hanwell ./Library/Audio/Plug-Ins/CLAP/Hanwell.clap/Contents/MacOS/Hanwell ./Applications/Hanwell.app/Contents/MacOS/Hanwell; do
-            echo "$P" | grep -qxF "$f" || { echo "FAIL payload is missing $f"; exit 1; }
+            grep -qxF "$f" <<<"$P" || { echo "FAIL payload is missing $f"; exit 1; }
           done
           sudo installer -pkg dist/Hanwell.pkg -target /
           V=$(sed -n 's/^project(Hanwell VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -195,12 +208,16 @@ jobs:
           c++ -O3 -DNDEBUG -std=gnu++20 -DHW_OS=32 -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli_ref32
           python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
           S="${{ matrix.shard }}"; T=$(echo "$S" | tr / _)
+          # (1.3.1) a gate: any failed row fails this shard (no "|| true"); both checks run, and their JSON goes to the merge
+          rc=0
           if [ "$S" != sanity ]; then
-            python3 tools/reference_check.py --cli build/hanwell_cli_ref32 --tight --no-sanity --shard "$S" --jobs 3 --json "out/tight_$T.json" || true
+            python3 tools/reference_check.py --cli build/hanwell_cli_ref32 --tight --no-sanity --shard "$S" --jobs 3 --json "out/tight_$T.json" || rc=1
           fi
-          python3 tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref32 --quick --shard "$S" --jobs 3 --json "out/check_$T.json" || true
+          python3 tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref32 --quick --shard "$S" --jobs 3 --json "out/check_$T.json" || rc=1
           ls out
+          exit $rc
       - uses: actions/upload-artifact@v4
+        if: always()   # (1.3.1) a failing shard still hands the merge its rows
         with:
           name: reference-${{ strategy.job-index }}
           path: out/*.json
@@ -224,9 +241,42 @@ jobs:
           echo "== the 32x build against tests/reference (tight)"; python3 tools/reference_check.py --cli x --merge out/tight_*.json
           echo "== the shipping engine against the 32x build"; python3 tools/reference_check.py --cli x --merge out/check_*.json
 
+  # (1.3.1) the host rates on x86_64, where a NaN cast to an int table index is an out-of-bounds read (1.3.0 crashed at 11.025
+  # and 16 kHz; on arm64 the cast saturates and the engine's guard hid it): the low-rate unit tests under AddressSanitizer +
+  # UndefinedBehaviorSanitizer, and amp_sanity's rates_all (8 kHz to 192 kHz, the low rates against 48 kHz) and automation
+  # walks at the full tier, with the guard rows (any trip outside nan_recovery FAILs)
+  x86_rates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: The runner is x86_64
+        timeout-minutes: 5
+        run: test "$(uname -m)" = x86_64 || { echo "::error::not an x86_64 runner ($(uname -m))"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Low host rates under AddressSanitizer + UndefinedBehaviorSanitizer (x86_64)
+        timeout-minutes: 30
+        run: |
+          mkdir -p build
+          clang++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -std=gnu++20 -pthread -Iextern/rootstock/include tests/hanwell_tests.cpp -o build/hanwell_tests_san
+          build/hanwell_tests_san --low-rates
+      - name: Every host rate (8 to 192 kHz) and the automation walks, guard trips counted (x86_64)
+        timeout-minutes: 120
+        run: |
+          clang++ -O3 -DNDEBUG -std=gnu++20 -pthread -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli
+          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 tools/amp_sanity.py tests/sanity/hanwell.json --cli build/hanwell_cli --tier full --ci --jobs 4 --only rates_all,automation --json x86_rates.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x86-rates
+          path: x86_rates.json
+          retention-days: 7
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, reference-merge]
+    needs: [build, reference-merge, x86_rates]
     runs-on: ubuntu-latest
     permissions:
       contents: write

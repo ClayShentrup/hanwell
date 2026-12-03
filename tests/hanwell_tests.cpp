@@ -30,11 +30,11 @@ static double db(double r) { return 10 * std::log10(r + 1e-300); }
 // ---------------------------------------------------------------- signals
 static const double FS = 48000;
 // a guitar-like part: plucked strings (Karplus-Strong) on E2 A3 E4 B4 E5, deterministic
-static std::vector<float> plucks(double seconds, double peak = 0.5) {
-    const int n = (int)(seconds * FS); std::vector<double> y(n, 0.0); unsigned r = 12345;
+static std::vector<float> plucks(double seconds, double peak = 0.5, double fs = FS) {
+    const int n = (int)(seconds * fs); std::vector<double> y(n, 0.0); unsigned r = 12345;
     const double notes[5] = {82.41, 220.0, 329.63, 493.88, 659.26};
     for (int k = 0; k < 5; ++k) {
-        const int start = (int)(k * 0.06 * FS), len = (int)std::lround(FS / notes[k]);
+        const int start = (int)(k * 0.06 * fs), len = (int)std::lround(fs / notes[k]);
         std::vector<double> buf(len); for (auto& b : buf) { r = r * 1664525u + 1013904223u; b = ((r >> 8) / 16777216.0 - 0.5); }
         int p = 0;
         for (int i = start; i < n; ++i) { const int q = (p + 1) % len; const double v = buf[p]; buf[p] = 0.4985 * (buf[p] + buf[q]); p = q; y[i] += v; }
@@ -117,8 +117,87 @@ static std::string goldenDir() {
     return (s == std::string::npos ? std::string(".") : f.substr(0, s)) + (HW_REFERENCE ? "/golden/reference/" : "/golden/");
 }
 
+// (1.3.1) every filter the engine designs, at host rate fs with the effects in: stable (|a2| < 1, |a1| < 1 + a2)
+static int unstableFilters(double fs, std::string& which) {
+    Engine e; Params p = P({{"gain", 6}, {"echo", 5}, {"reverb", 10}}); e.setParams(p); e.prepare(fs);
+    int bad = 0;
+    auto chk = [&](const Biquad& b, const char* name) {
+        const bool ok = std::isfinite(b.a1) && std::isfinite(b.a2) && std::isfinite(b.b0) && std::abs(b.a2) < 1 && std::abs(b.a1) < 1 + b.a2;
+        if (!ok) { ++bad; if (which.size() < 80) which += std::string(which.empty() ? "" : ", ") + name; }
+    };
+    for (auto& c : e.ch) { chk(c.ampLP, "amp 80 kHz pole"); for (auto* b : {&c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) chk(*b, "cab section"); }
+    chk(e.echoLP, "echo low-pass"); chk(e.echoHP, "echo high-pass");
+    for (auto& d : e.plate.damp) chk(d, "plate damping");
+    return bad;
+}
+// (1.3.1) the low host rates (8 / 11.025 / 16 / 22.05 kHz): until 1.3.1 the amp's 80 kHz pole, designed at 8 x a host rate
+// under 20 kHz, sat past that rate's Nyquist and went unstable (NaN; on x86 a NaN table index read out of bounds), and the
+// plate's damping did the same under 13 kHz. Every render must stay finite and bounded, keep playing (no guard resets) and
+// make sound. Run alone with --low-rates (the sanitizer builds in CI, arm64 and x86_64)
+static void lowRates() {
+    std::printf("low host rates: finite, bounded, playing, no guard resets (8 / 11.025 / 16 / 22.05 kHz)\n");
+    const std::vector<std::pair<const char*, Params>> cases = {
+        {"defaults", Params{}}, {"clean", P({{"gain", 2}, {"master", 4}, {"bright", 1}})}, {"crunch", P({{"gain", 5}, {"master", 3}})},
+        {"all on 10", ALL10}, {"power cranked, sag 10", P({{"gain", 6}, {"master", 10}, {"sag", 10}, {"feedback", 10}})},
+        {"echo 10, reverb 10", P({{"gain", 6}, {"echo", 10}, {"time", 120}, {"reverb", 10}})},
+        {"all on 10, effects in", [] { Params q = ALL10; q.echo = 10; q.reverb = 10; return q; }()},
+        {"cab off, gain 10", P({{"gain", 10}, {"master", 8}, {"cab", 0}})},
+        {"reverb 6 (the knob move switches the loop out: the relay's crossfade)", P({{"gain", 5}, {"reverb", 6}})}};
+    for (double fs : {8000.0, 11025.0, 16000.0, 22050.0}) {
+        const auto x = plucks(1.0, 0.7, fs);
+        for (auto& [name, p] : cases) {
+            Engine e; e.setParams(p); e.prepare(fs);
+            double peak = 0, s = 0; bool finite = true;
+            for (size_t i = 0; i < x.size(); ++i) {
+                double l, r; e.tick(x[i], l, r);
+                finite = finite && std::isfinite(l) && std::isfinite(r); peak = std::max({peak, std::abs(l), std::abs(r)}); s += l * l;
+                if (i == x.size() / 2) {   // a knob move on the way (the reverb case also switches the effects loop out)
+                    Params q = p; q.gain = std::min(10.0, p.gain + 3); q.master = std::max(0.0, p.master - 2); if (p.reverb == 6) q.reverb = 0; e.setParams(q); }
+            }
+            const int trips = e.guardTrips();
+            const double lev = db(s / (double)x.size());
+            char nm[120]; std::snprintf(nm, sizeof nm, "%.3g kHz, %s: finite, peak, guard resets %d", fs / 1000, name, trips);
+            check(finite && trips == 0 && peak < 8 && lev > -70, nm, "peak %.2f, level %.1f dBFS (limits 8 FS, -70 dBFS)", peak, lev);
+        }
+    }
+    std::printf("every filter design stable at every host rate (8 - 192 kHz)\n");
+    for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        std::string which; const int bad = unstableFilters(fs, which);
+        char nm[120]; std::snprintf(nm, sizeof nm, "filters stable at %.4g kHz%s%s", fs / 1000, bad ? ": " : "", which.c_str());
+        check(bad == 0, nm, "%.0f unstable (limit %.0f)", (double)bad, 0);
+    }
+    // a NaN reaching a table read takes cell 0 (the cast was undefined: INT_MIN on x86) and stays NaN, so it reaches the output
+    // and the guard; +-inf and 1e300 clamp to the table's ends (the sanitizer builds watch every cast)
+    {
+        const auto& S = stages(); int notNan = 0; volatile double sink = 0;
+        const double nan = std::nan("");
+        double a, b; S.pi.tickMean(nan, 0.1, 0.0, hwc::PI_VDD, a, b);
+        for (double v : {S.v2a.drain(nan, hwc::PRE_VDD), S.cold.gateU(nan, 7.0), S.pw.drainMean(0.5, nan, 24), S.pw.drain(nan, 24), wtable()(nan), a, b})
+            notNan += !std::isnan(v);
+        for (double bad : {1e300, -1e300, (double)INFINITY, -(double)INFINITY}) {
+            S.pi.tickMean(bad, 0.1, 0.0, hwc::PI_VDD, a, b); S.pi.tickMean(0.1, bad, bad, bad, a, b);
+            sink = sink + S.v2a.drain(bad, hwc::PRE_VDD) + S.cold.gateU(bad, 7.0) + S.pw.drainMean(0.5, bad, 24) + S.pw.drain(bad, bad) + wtable()(bad) + a + b;
+        }
+        check(notNan == 0, "table reads: a NaN in stays NaN (to the guard), no undefined cast", "%.0f reads not NaN (limit %.0f)", (double)notNan, 0.0);
+    }
+    // the guard trips the renderer reports (guard_trips=N): the main circuit's and the relay's frozen copy's, each counted once
+    {
+        Engine e; Params p = P({{"gain", 5}}); e.setParams(p); e.prepare(48000); double l, r;
+        for (int i = 0; i < 4800; ++i) e.tick(0.1 * std::sin(0.05 * i), l, r);
+        e.ch[0].vfb = std::nan(""); for (int i = 0; i < 480; ++i) e.tick(0.1 * std::sin(0.05 * i), l, r);   // one fault in the main circuit
+        const int before = e.guardTrips();
+        Params q = p; q.reverb = 5; e.setParams(q);   // the loop relay moves: the circuit as it was is copied into the shadow
+        for (int i = 0; i < 4800 && !(e.relayPos > 0 && e.relayPos < e.relayLen); ++i) e.tick(0.1 * std::sin(0.05 * i), l, r);
+        const bool fading = e.relayPos < e.relayLen;
+        if (fading) { e.relay.e->ch[0].vfb = std::nan(""); e.tick(0.1, l, r); e.tick(0.1, l, r); }   // one fault in the shadow, mid-crossfade
+        for (int i = 0; i < 4800; ++i) e.tick(0.1 * std::sin(0.05 * i), l, r);
+        check(before == 1 && fading && e.guardTrips() == 2, "guard trips: main 1, then the shadow 1 = 2 (no double count)", "%.0f counted (expect %.0f)", (double)e.guardTrips(), 2.0);
+    }
+}
+
 int main(int argc, char** argv) {
     const bool update = argc > 1 && !std::strcmp(argv[1], "--update");
+    if (argc > 1 && !std::strcmp(argv[1], "--low-rates")) { lowRates(); std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures); return failures ? 1 : 0; }
     const std::vector<Golden> golden = {
         {"clean", P({{"gain", 2}, {"master", 4}, {"bright", 1}}), 0.3},
         {"crunch", P({{"gain", 5}, {"master", 3}}), 0.3},
@@ -417,6 +496,8 @@ int main(int argc, char** argv) {
             check(std::abs(db(eb / ea)) < 0.25, (std::string("loop in matches loop out: ") + name).c_str(), "%+.3f dB (limit %.2f)", db(eb / ea), 0.25);
         }
     }
+
+    lowRates();
 
     // (1.3) the latency the plug-in reports (setLatencySamples) is the dry path's converter delay: within 1 sample of the
     // upsampler + downsampler's group delay measured at 1 kHz (phase slope between 900 and 1100 Hz), at every host rate

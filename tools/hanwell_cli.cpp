@@ -110,11 +110,12 @@ int main(int argc, char** argv) {
     }
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {
         const hw::Params p = parse(argc, argv, 2); const int sr = 48000;
-        double g36 = 0;
+        double g36 = 0; int trips = 0;
         for (double db = -36; db <= -5.9; db += 6) {
             hw::Engine e; e.setParams(p); e.prepare(sr);
             const double a = std::pow(10.0, db / 20), f0 = 220; const int n = sr; std::vector<double> y(n);
             for (int i = 0; i < n; ++i) y[i] = e.tick(a * std::sin(2 * hw::kPi * f0 * i / sr));
+            trips += e.guardTrips();
             // harmonic amplitudes over the last 0.5 s (exact bins: 220 Hz * 0.5 s = 110 cycles)
             double h[6] = {};
             for (int k = 1; k <= 5; ++k) { double c = 0, s = 0; for (int i = n / 2; i < n; ++i) { const double w = 2 * hw::kPi * f0 * k * i / sr; c += y[i] * std::cos(w); s += y[i] * std::sin(w); } h[k] = 2 * std::sqrt(c * c + s * s) / (n / 2); }
@@ -123,6 +124,7 @@ int main(int argc, char** argv) {
             std::printf("%d: c%+5.1f thd%5.1f%% h2%5.0f h3%5.0f | ", (int)std::lround(db), g - g36, 100 * thd, 20 * std::log10(h[2] / h[1] + 1e-12), 20 * std::log10(h[3] / h[1] + 1e-12));
         }
         std::printf("\n");
+        std::fprintf(stderr, "guard_trips=%d\n", trips);
         return 0;
     }
     if (argc < 3) { std::fprintf(stderr, "usage: hanwell_cli in.wav out.wav [key=value...]\n"); return 1; }
@@ -146,5 +148,9 @@ int main(int argc, char** argv) {
         double l, r; e.tick(i < x.size() ? x[i] : 0.0, l, r); L[i] = (float)l; R[i] = (float)r;
     }
     writeWav(argv[2], L, R, sr);
+    // (1.3.1) the faults the engine hid during this render, on stderr for the sanity suite's guard rows (spec guard_report): the
+    // output guard's resets (the circuit put back to rest) plus the input samples the engine sanitized (non-finite)
+    size_t bad = 0; for (float v : x) bad += !std::isfinite(v);
+    std::fprintf(stderr, "guard_trips=%d\n", e.guardTrips() + (int)bad);
     return 0;
 }

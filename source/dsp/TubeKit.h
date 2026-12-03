@@ -12,6 +12,10 @@ namespace tk {
 
 constexpr double kPi = 3.14159265358979323846;
 inline double clampd(double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
+// (1.3.1) a table cell from a position already clamped to [0, last cell]: a NaN position (which clampd passes through) gives
+// cell 0, where the cast was undefined (INT_MIN on x86: an out-of-bounds read). The fraction t - cell stays NaN, so the NaN
+// still reaches the output and the engine's guard, which resets the circuit. Every other position gives the same cell as (int)
+inline int cellOf(double t) { return t >= 0 ? (int)t : 0; }
 // a 10% log pot: 0.1 at the middle, as 1.2's two straight segments, but without their 9:1 kink there (a one-unit cliff
 // from 5 to 6 on every audio-taper knob): the upper half leaves the middle at the lower half's slope and bends up to 1
 
@@ -28,14 +32,22 @@ struct Biquad {
         set((n0 + n1 * K + n2 * K * K) / n, (2 * n0 - 2 * n2 * K * K) / n, (n0 - n1 * K + n2 * K * K) / n,
             (2 * d0 - 2 * d2 * K * K) / n, (d0 - d1 * K + d2 * K * K) / n);
     }
+    // (1.3.1) every design's corner is held under kMaxCorner x its design rate. A fixed-Hz corner at or past that rate's
+    // Nyquist (the amp's 80 kHz pole at 8 x a host rate under 20 kHz; the plate's 6.5 kHz damping at a host rate under 13
+    // kHz) made the bilinear prewarp's tan negative: an unstable filter, NaN. What it would shape lies above the host's
+    // Nyquist there, which nobody hears. 0.46, not 0.45: the 80 kHz pole is 0.4535 of 8 x 22.05 kHz, so every design at
+    // every host rate from 22.05 kHz up keeps its corner exactly (bit-identical to 1.3.0)
+    static constexpr double kMaxCorner = 0.46;
+    static double corner(double f, double fs) { return std::min(f, kMaxCorner * fs); }
     static double prewarp(double f, double fs) { const double w = 2 * kPi * f; return w / std::tan(w / (2 * fs)); }
-    void hp2(double f, double Q, double fs) { const double w = 2 * kPi * f; secondOrder(0, 0, 1, w * w, w / Q, 1, prewarp(f, fs)); }
-    void lp2(double f, double Q, double fs) { const double w = 2 * kPi * f; secondOrder(w * w, 0, 0, w * w, w / Q, 1, prewarp(f, fs)); }
+    void hp2(double f, double Q, double fs) { f = corner(f, fs); const double w = 2 * kPi * f; secondOrder(0, 0, 1, w * w, w / Q, 1, prewarp(f, fs)); }
+    void lp2(double f, double Q, double fs) { f = corner(f, fs); const double w = 2 * kPi * f; secondOrder(w * w, 0, 0, w * w, w / Q, 1, prewarp(f, fs)); }
     // (1.3) a low-pass matched to the analog magnitude up to Nyquist (Vicanek, "Matched Second Order Digital Filters", 2016: the
     // analog poles by the impulse-invariant map, the numerator set so |H| equals the analog at 0, at Nyquist and at f0's
     // half-power point). At 384 kHz the bilinear lp2 (prewarped at f) reads 0.16 dB under the analog at 20 kHz per section,
     // which put the cab 0.3 dB under the 32x engine there (the suite's convergence band)
     void lp2m(double f, double Q, double fs) {
+        f = corner(f, fs);
         const double w0 = 2 * kPi * f / fs, zt = 1 / (2 * Q), e = std::exp(-zt * w0);
         const double na1 = -2 * e * (zt <= 1 ? std::cos(std::sqrt(1 - zt * zt) * w0) : std::cosh(std::sqrt(zt * zt - 1) * w0)), na2 = e * e;
         const double A0 = (1 + na1 + na2) * (1 + na1 + na2), A1 = (1 - na1 + na2) * (1 - na1 + na2), A2 = -4 * na2;
@@ -43,9 +55,10 @@ struct Biquad {
         const double R1 = (A0 * p0 + A1 * p1 + A2 * p2) * Q * Q, B1 = (R1 - A0 * p0) / p1;
         const double nb0 = 0.5 * (std::sqrt(A0) + std::sqrt(std::max(B1, 0.0))); set(nb0, std::sqrt(A0) - nb0, 0, na1, na2);
     }
-    void lp1(double f, double fs) { firstOrder(1, 0, 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
-    void hp1(double f, double fs) { firstOrder(0, 1 / (2 * kPi * f), 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
+    void lp1(double f, double fs) { f = corner(f, fs); firstOrder(1, 0, 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
+    void hp1(double f, double fs) { f = corner(f, fs); firstOrder(0, 1 / (2 * kPi * f), 1, 1 / (2 * kPi * f), prewarp(f, fs)); }
     void peak(double f0, double gdb, double q, double fs) {
+        f0 = corner(f0, fs);
         const double A = std::pow(10.0, gdb / 40), w = 2 * kPi * f0 / fs, al = std::sin(w) / (2 * q), a0 = 1 + al / A;
         set((1 + al * A) / a0, -2 * std::cos(w) / a0, (1 - al * A) / a0, -2 * std::cos(w) / a0, (1 - al / A) / a0);
     }
@@ -231,7 +244,7 @@ struct TriodeStage {
     inline double plate(double vgk) const { return plateAt(vgk, vk); }
     inline double plateAt(double vgk, double vkx) const {   // bilinear lookup
         const double gx = clampd((vgk - G0) / (G1 - G0) * (NG - 1), 0, NG - 1.001), kx = clampd(vkx / K1 * (NK - 1), 0, NK - 1.001);
-        const int gi = (int)gx, ki = (int)kx; const double gf = gx - gi, kf = kx - ki;
+        const int gi = cellOf(gx), ki = cellOf(kx); const double gf = gx - gi, kf = kx - ki;
         const float* r0 = &tab[ki * NG]; const float* r1 = r0 + NG;
         const double a = r0[gi] + gf * (r0[gi + 1] - r0[gi]), b = r1[gi] + gf * (r1[gi + 1] - r1[gi]);
         return a + kf * (b - a);
@@ -261,7 +274,7 @@ struct CathodeFollower {
     double lam = 1;
     inline double tick(double vac) const { return lam * tick1(vac / lam); }
     inline double tick1(double vac) const {   // AC in (around the quiescent plate), AC out, at the nominal supply
-        const double x = clampd((vq + vac) / B * (NV - 1), 0, NV - 1.001); const int i = (int)x; const double f = x - i;
+        const double x = clampd((vq + vac) / B * (NV - 1), 0, NV - 1.001); const int i = cellOf(x); const double f = x - i;
         return tab[i] + f * (tab[i + 1] - tab[i]) - q;
     }
 };
@@ -352,7 +365,7 @@ struct LTP {
         solve(0, qa, qb);
     }
     inline void tick(double vin, double& oa, double& ob) const {   // AC outputs; oa inverts, ob follows
-        const double x = clampd((vin - V0) / (V1 - V0) * (NV - 1), 0, NV - 1.001); const int i = (int)x; const double f = x - i;
+        const double x = clampd((vin - V0) / (V1 - V0) * (NV - 1), 0, NV - 1.001); const int i = cellOf(x); const double f = x - i;
         oa = ta[i] + f * (ta[i + 1] - ta[i]) - qa; ob = tb[i] + f * (tb[i + 1] - tb[i]) - qb;
     }
 };

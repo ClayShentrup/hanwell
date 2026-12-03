@@ -82,6 +82,8 @@ Added 2026-11-28 (Rindu 2.2; each against a fault that once shipped or nearly di
   fxmax        effects at their extremes stay bounded and decay to silence when the input stops
   mono         stereo effects summed to mono: no more than 3 dB lost, no third octave emptied by a comb
   rates_all    44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out, random settings included
+               (2026-12-03) and 8, 11.025, 16 kHz: finite, bounded, level and bands against 48 kHz on the same band-limited input
+  guard        (2026-12-03) the engine's guard trips (spec guard_report: the renderer's stderr count): any outside nan_recovery FAILs
   presets      every factory preset (renderer --presets; spec presets_cli) rendered and put through the main checks
   range        contexts may carry their own "_limits"
   tone         tone knobs judged by the spectrum's shape across their travel (near-inert FAIL, dead stretch WARN)
@@ -131,6 +133,8 @@ LIMITS = {
     "jump_gain_db": 6.0,        # the same for gain/volume-type knobs (steep tapers are normal there)
     "alive_db": 1.0,            # a knob 0 vs 10 must move some third-octave band by this much
     "rate_level_db": 0.75,
+    "rate_low_level_db": 0.75,  # (2026-12-03) 8 / 11.025 / 16 kHz against 48 kHz on the same band-limited input: level
+    "rate_low_band_db": 2.0,    # ... and the third-octaves from 60 Hz to 0.4 x the low rate
     "rate_band_db": 2.0,        # max third-octave difference 60 Hz - 8 kHz between rates
 }
 
@@ -193,21 +197,58 @@ class Amp:
         x = np.concatenate([x, np.zeros(int(tail * sr))]).astype(np.float32)
         self.n += 1; i = f"{self.tmp}/{os.getpid()}_{self.n}_{np.random.randint(1e9)}"
         if self.s["io"] == "f32":
-            x.tofile(i + ".in"); subprocess.run([self.cli, i + ".in", i + ".out", str(sr)] + self.args(knobs, cab), check=True,
-                                                capture_output=True)
+            x.tofile(i + ".in"); pr = subprocess.run([self.cli, i + ".in", i + ".out", str(sr)] + self.args(knobs, cab), check=True,
+                                                     capture_output=True)
             y = np.fromfile(i + ".out", np.float32).astype(float)
         else:
             import soundfile as sf
             sf.write(i + ".in.wav", x, sr, subtype="FLOAT")
-            subprocess.run([self.cli, i + ".in.wav", i + ".out.wav"] + self.args(knobs, cab), check=True, capture_output=True)
+            pr = subprocess.run([self.cli, i + ".in.wav", i + ".out.wav"] + self.args(knobs, cab), check=True, capture_output=True)
             y, _ = sf.read(i + ".out.wav")
             if y.ndim == 2 and keep_channels: y = y
             else: y = y if y.ndim == 1 else y.mean(1)
+        guard_record(self, pr.stderr, knobs, sr)   # (2026-12-03) the engine's guard trips, from stderr
         for f in os.listdir(self.tmp):
             if f.startswith(os.path.basename(i)): os.remove(os.path.join(self.tmp, f))
         if y.ndim == 1 and keep_channels: y = np.stack([y, y], 1)
         if len(y) >= len(x): return y[:len(x)]
         return np.concatenate([y, np.zeros((len(x) - len(y),) + y.shape[1:])])
+
+# ---------------------------------------------------------------- engine guard trips (2026-12-03)
+# (2026-12-03, the lead's ruling, after Hanwell 1.3.0 shipped a crash: below ~20 kHz host rate an output pole designed above
+# Nyquist went unstable and NaN reached (int) table indices, an out-of-bounds read on x86; on arm64 the cast saturates and the
+# engine's guard hid it, so the rates checks passed) a guard trip (a sanitize, a DivergenceGuard reset) in any check but
+# nan_recovery is a FAIL. The renderer reports its trips on stderr in every render (spec guard_report: {"stderr_regex": a regex
+# whose group 1 is the render's trip count, e.g. "^guard_trips=(\\d+)$"}); a render that reports nothing is a FAIL too
+# (never a silent pass), and a spec without guard_report FAILs "[not covered]". The log goes into shard files and the merge.
+GUARD = {"log": [], "allow": False, "renders": 0}
+
+def guard_record(amp, stderr, knobs, sr):
+    gr = amp.s.get("guard_report")
+    if not gr: return
+    import re
+    txt = stderr.decode("utf-8", "replace") if isinstance(stderr, (bytes, bytearray)) else str(stderr or "")
+    ms = re.findall(gr["stderr_regex"], txt, re.M); GUARD["renders"] += 1
+    setting = " ".join(f"{k}={v}" for k, v in sorted(knobs.items()) if "@" not in str(k))[:160] + (" (+moves)" if any("@" in str(k) for k in knobs) else "")
+    if not ms: GUARD["log"].append({"kind": "unreported", "setting": setting, "sr": sr}); return
+    n = sum(int(m if isinstance(m, str) else m[0]) for m in ms)
+    if n: GUARD["log"].append({"kind": "trip", "n": n, "setting": setting, "sr": sr, "allowed": GUARD["allow"]})
+
+def guard_rows(amp, R, logs=()):
+    """the guard verdict at the end of a run (or a merge, with the shards' logs): zero trips outside nan_recovery, and every
+    render reported its count"""
+    if not amp.s.get("guard_report"):
+        R.check("guard", "trips", False, "[not covered] the spec names no guard report (guard_report: {\"stderr_regex\": ...}): the engine's sanitize / divergence-guard trips can't be seen, so a NaN it hides passes"); return
+    seen = set(); log = []
+    for e in list(GUARD["log"]) + [e for l in logs for e in l]:
+        k = json.dumps(e, sort_keys=True)
+        if k not in seen: seen.add(k); log.append(e)
+    trips = [e for e in log if e["kind"] == "trip" and not e.get("allowed")]; unrep = [e for e in log if e["kind"] == "unreported"]
+    allowed = sum(e["n"] for e in log if e["kind"] == "trip" and e.get("allowed"))
+    R.check("guard", "trips outside nan_recovery", not trips, (f"{sum(e['n'] for e in trips)} trip(s) in {len(trips)} render(s), e.g. " + "; ".join(f"{e['n']} at {e['sr'] / 1000:g} kHz [{e['setting']}]" for e in trips[:4]))
+            if trips else f"none in {GUARD['renders']} render(s) here" + (f" plus the shards'" if logs else "") + f" ({allowed} in nan_recovery, where they are the point)")
+    R.check("guard", "every render reports its count", not unrep, (f"{len(unrep)} render(s) printed no line matching {amp.s['guard_report']['stderr_regex']!r}, e.g. " + "; ".join(f"{e['sr'] / 1000:g} kHz [{e['setting']}]" for e in unrep[:3]))
+            if unrep else "every render reported")
 
 # ---------------------------------------------------------------- measurements
 FL = 480
@@ -1095,8 +1136,12 @@ def t_rates_all(amp, R, pool, quick, di):
     """every common host rate, 44.1 to 192 kHz: finite, the same level (rate_level_db) and spectrum (rate_band_db, 60 Hz -
     8 kHz) as 48 kHz, at the hot corners, the effects in, and a few random settings (effects included); the tail still dies"""
     from scipy.signal import resample_poly
-    print("rates (all): 44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out")
+    print("rates (all): 44.1, 48, 88.2, 96, 176.4 and 192 kHz agree, effects in and out; 8, 11.025 and 16 kHz finite, bounded and in level and band with 48 kHz")
     rates = [(44100, (147, 160)), (48000, (1, 1)), (88200, (147, 80)), (96000, (2, 1)), (176400, (147, 40)), (192000, (4, 1))]
+    # (2026-12-02, the lead via Rindu's review) the low host rates: Rindu's effects set filters above Nyquist there and blew up
+    # (1e25 / inf). Judged finite, bounded (walk_peak_dbfs) and with a tail that dies; their level and bands against 48 kHz are a
+    # diagnostic (the input itself loses everything over a quarter of 16 kHz, so the distortion they drive differs by design)
+    low = [(8000, (1, 6)), (11025, (147, 640)), (16000, (1, 3))]; rates = rates + low; lowset = {sr for sr, _ in low}
     clip = di[:int(6 * SR)]
     fxk = {f: 5 for f in amp.s.get("fx_knobs", []) if f not in amp.s.get("fx_dynamic", [])}
     cases = hot_corners(amp)[:3] + ([("effects 5", dict({k: v for f in fxk for k, v in amp.s.get("fx_context", {}).get(f, {}).items()}, **fxk))] if fxk else [])
@@ -1105,21 +1150,37 @@ def t_rates_all(amp, R, pool, quick, di):
         (n, kn), (sr, (u, d)) = j; x = resample_poly(clip, u, d) if sr != SR else clip
         y = amp.render(x, kn, sr=sr, keep_channels=True); fin = bool(np.all(np.isfinite(y)))
         yb = resample_poly(y, d, u, axis=0) if sr != SR else y
-        return j, (fin, yb[:len(clip)])
+        # (2026-12-03, the lead's ruling) a low rate is judged against 48 kHz fed the same band-limited input (the low-rate input
+        # brought back to 48 kHz), so what differs is the engine at that rate, not the input it was given
+        yl = amp.render(resample_poly(x, d, u)[:len(clip)], kn, keep_channels=True)[:len(clip)] if sr in lowset else None
+        return j, (fin, yb[:len(clip)], yl)
     res = dict((j[0][0], j[1][0], ), None) if False else {}
     for j, v in pool.map(run, [(c, r) for c in cases for r in rates]): res[(j[0][0], j[1][0])] = v
     cs = third_octaves(clip)[0]; band = (cs >= 60) & (cs <= 8000)
     for n, kn in cases:
         ref = res[(n, 48000)][1]; bad = []; worst_l = worst_b = 0.0
         if muted(amp, kn) or db(np.mean(ref ** 2)) < -70: R.check("rates_all", n, all(res[(n, sr)][0] for sr, _ in rates), "muted setting: finite at every rate"); continue
+        lowd = []
         for sr, _ in rates:
-            fin, y = res[(n, sr)]
+            fin, y, yl = res[(n, sr)]
             if not fin: bad.append(f"{sr / 1000:g} kHz NaN/Inf"); continue
+            if sr in lowset:
+                pk = 20 * np.log10(np.abs(y).max() + 1e-12)
+                if pk > LIMITS["walk_peak_dbfs"]: bad.append(f"{sr / 1000:g} kHz peak {pk:.1f} dBFS (limit {LIMITS['walk_peak_dbfs']:g})")
+                # (2026-12-03, the lead's ruling) level and the bands both rates carry (60 Hz to 0.4 x the low rate) against 48 kHz on
+                # the same band-limited input: "finite and bounded" let Hanwell 1.3.0's unstable output pole through
+                bl = (cs >= 60) & (cs <= 0.4 * sr); ld = []
+                for c in range(y.shape[1]):
+                    dl = loud_level(y[:, c]) - loud_level(yl[:, c]); bd = float(np.max(np.abs(third_octaves(y[:, c])[1][bl] - third_octaves(yl[:, c])[1][bl])))
+                    ld.append((dl, bd))
+                    if abs(dl) > LIMITS["rate_low_level_db"] or bd > LIMITS["rate_low_band_db"]: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB, worst band {bd:.1f} dB (60 Hz - {0.4 * sr / 1000:.1f} kHz) against 48 kHz on the same band-limited input")
+                lowd.append(f"{sr / 1000:g} kHz level {max(ld, key=lambda t: abs(t[0]))[0]:+.2f} dB, bands {max(t[1] for t in ld):.1f} dB")
+                continue
             for c in range(y.shape[1]):
                 dl = loud_level(y[:, c]) - loud_level(ref[:, c]); bd = np.max(np.abs(third_octaves(y[:, c])[1][band] - third_octaves(ref[:, c])[1][band]))
                 worst_l = max(worst_l, abs(dl)); worst_b = max(worst_b, bd)
                 if abs(dl) > LIMITS["rate_level_db"] or bd > LIMITS["rate_band_db"]: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB, worst band {bd:.1f} dB")
-        R.check("rates_all", n, not bad, "; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz")
+        R.check("rates_all", n, not bad, ("; ".join(bad[:4]) if bad else f"level within {worst_l:.2f} dB, bands within {worst_b:.1f} dB of 48 kHz") + ("; low rates against 48 kHz on their band-limited input: " + ", ".join(lowd) if lowd else ""))
 
 def t_presets(amp, R, pool, quick, di):
     """every factory preset: finite, no DC, not silent, both channels alive, its tail dies away, its loudness near the other
@@ -3061,6 +3122,11 @@ def t_nan_recovery(amp, R, pool, quick):
     nan_recover_ms (100 ms) after it the output is finite and every 10 ms frame is within nan_level_db (1 dB) of the clean
     render, each channel, at base, the hottest corner and two random settings, 44.1 and 48 kHz"""
     print(f"nan_recovery: one NaN or Inf sample in, back to normal within {LIMITS['nan_recover_ms']:.0f} ms")
+    GUARD["allow"] = True   # (2026-12-03) here a guard trip is the point
+    try: _nan_recovery_body(amp, R, pool, quick)
+    finally: GUARD["allow"] = False
+
+def _nan_recovery_body(amp, R, pool, quick):
     fx_off = {f: 0 for f in amp.s.get("fx_knobs", [])}
     sets = [("base", {}), ("all gain 10", {g: 10 for g in amp.s["gain_knobs"]})] + [(f"random {i}", dict(kn, **fx_off)) for i, kn in enumerate(rs for rs in random_settings(amp, 2, seed=91))]
     jobs = [(n, kn, sr, bad) for n, kn in sets for sr in (44100, 48000) for bad in ("NaN", "Inf")]
@@ -4900,7 +4966,7 @@ def shard_meta(a, spec_path, amp):
             "suite_sha256": _sha_file(os.path.abspath(__file__)), "cli_sha256": _sha_file(amp.cli), "cli32_sha256": _sha_file(amp.cli32) if getattr(amp, "cli32", None) else None}
 
 def write_shard(path, meta, i, n, sp, secs):
-    d = dict(meta, shard=i + 1, of=n, seconds=round(secs, 1), stats=sp.stats, items={k: sp.cache[k] for k in sp.owned if k in sp.cache})
+    d = dict(meta, shard=i + 1, of=n, seconds=round(secs, 1), stats=sp.stats, items={k: sp.cache[k] for k in sp.owned if k in sp.cache}, guard_log=GUARD["log"])
     op = gzip.open if path.endswith(".gz") else open
     with op(path, "wt") as f: json.dump(d, f)
 
@@ -4925,6 +4991,64 @@ def check_shards(shards, meta):
         if len(vals) > 1: probs.append(f"{k} differs between the shards and this merge: {sorted(vals)}")
     return probs
 
+def guard_lowrate_selftest(verbose=True):
+    """(2026-12-03) engine guard trips and low host rates. Guard: a renderer (a real subprocess, stderr "guard_trips=N") with
+    no trips PASSes; 2 trips in a normal check FAIL; the same inside nan_recovery PASS; a render that prints no count FAILs; a
+    spec without guard_report FAILs [not covered]; a shard's logged trip FAILs the merge. Low rates: a linear mock correct at
+    every rate PASSes rates_all; one whose response is wrong under 20 kHz (+4 dB around 0.3 x the rate, as an output pole
+    designed above Nyquist) FAILs, though finite and bounded (the old rule passed it). Returns the number of failures."""
+    import tempfile, stat, contextlib, io
+    fails = 0
+    def chk(name, ok, detail):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    d = tempfile.mkdtemp(prefix="guardtest_"); cli = os.path.join(d, "fake_cli")
+    open(cli, "w").write("#!/bin/sh\nexec \"" + sys.executable + "\" \"" + cli + ".py\" \"$@\"\n")   # (a shebang can't hold the venv path's space)
+    open(cli + ".py", "w").write("""import sys, numpy as np
+a = sys.argv; x = np.fromfile(a[1], np.float32); kn = dict(k.split("=", 1) for k in a[4:])
+(0.5 * x).astype(np.float32).tofile(a[2])
+if kn.get("silent") != "1": sys.stderr.write(f"guard_trips={int(float(kn.get('trip', 0)))}\\n")
+""")
+    os.chmod(cli, os.stat(cli).st_mode | stat.S_IEXEC)
+    spec = {"name": "fake", "io": "f32", "base": {}, "cab_on": {}, "cab_off": {}, "guard_report": {"stderr_regex": r"^guard_trips=(\d+)$"}}
+    keep = dict(GUARD); x = np.zeros(4800)
+    def run(renders, spec_=spec, logs=()):
+        GUARD.update(log=[], allow=False, renders=0); a_ = Amp(spec_, cli); R_ = _QuietReport()
+        for kn, allow in renders:
+            GUARD["allow"] = allow; a_.render(x, kn); GUARD["allow"] = False
+        guard_rows(a_, R_, logs); return {r["case"]: r for r in R_.rows}
+    try:
+        r0 = run([({"trip": 0}, False)] * 2); r1 = run([({"trip": 0}, False), ({"trip": 2}, False)]); r2 = run([({"trip": 2}, True)])
+        r3 = run([({"silent": 1}, False)]); r4 = run([({"trip": 0}, False)], dict(spec, guard_report=None))
+        r5 = run([({"trip": 0}, False)], logs=[[{"kind": "trip", "n": 1, "setting": "gain=5", "sr": 11025, "allowed": False}]])
+    finally: GUARD.clear(); GUARD.update(keep)
+    T, U = "trips outside nan_recovery", "every render reports its count"
+    chk("guard: no trips PASS", r0[T]["status"] == "PASS" and r0[U]["status"] == "PASS", r0[T]["detail"])
+    chk("guard: 2 trips in a normal check FAIL", r1[T]["status"] == "FAIL", r1[T]["detail"][:100])
+    chk("guard: trips inside nan_recovery PASS", r2[T]["status"] == "PASS", r2[T]["detail"][:100])
+    chk("guard: a render without a count FAILs", r3[U]["status"] == "FAIL", r3[U]["detail"][:100])
+    chk("guard: no guard_report FAILs [not covered]", r4.get("trips", {}).get("status") == "FAIL", r4.get("trips", {}).get("detail", "")[:80])
+    chk("guard: a shard's trip FAILs the merge", r5[T]["status"] == "FAIL", r5[T]["detail"][:100])
+    from scipy.signal import butter, sosfilt
+    class LMock:   # linear: a 100 Hz high-pass designed at each rate (no warping where judged); broken: +4 dB around 0.3 x the rate under 20 kHz
+        def __init__(s_, broken): s_.broken = broken; s_.s = {"knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "fx_knobs": []}
+        def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
+            x = np.asarray(x, float); y = sosfilt(butter(2, 100, "hp", fs=sr, output="sos"), x) * (0.5 + 0.05 * float(kn.get("gain", 5)))
+            if s_.broken and sr < 20000: y = y + (10 ** (4 / 20) - 1) * sosfilt(butter(2, [0.25 * sr, 0.35 * sr], "bandpass", fs=sr, output="sos"), y)
+            return np.stack([y, y], 1) if keep_channels else y
+    class Pool:
+        def map(s_, f, it): return iter(list(map(f, it)))
+    out = {}
+    for b in (False, True):
+        R_ = _QuietReport()
+        with contextlib.redirect_stdout(io.StringIO()): t_rates_all(LMock(b), R_, Pool(), True, guitar_di(seed=2))
+        out[b] = R_.rows
+    ok0 = all(r["status"] == "PASS" for r in out[False]); bad1 = [r for r in out[True] if r["status"] == "FAIL"]
+    chk("low rates: a mock right at every rate passes", ok0, "; ".join(r["detail"][:90] for r in out[False] if r["status"] != "PASS")[:200] or out[False][0]["detail"][-150:])
+    chk("low rates: a response wrong under 20 kHz fails (finite and bounded)", bool(bad1) and len(bad1) == len([r for r in out[True] if "muted" not in r["detail"]]), (bad1[0]["detail"][:170] if bad1 else "passed?") + f" [{len(bad1)} of {len(out[True])} rows FAIL: " + ", ".join(r["case"] + " " + r["status"] for r in out[True]) + "]")
+    return fails
+
+
 def main():
     if "--measure-onset-refs" in sys.argv:   # (2026-11-29) a spec's onset_duck.reference measured into a JSON (big SPICE sets)
         sp_ = json.load(open(sys.argv[sys.argv.index("--measure-onset-refs") + 1])); blk_ = sp_.get("onset_duck", {}).get("reference", sp_)
@@ -4942,7 +5066,7 @@ def main():
         out = sys.argv[sys.argv.index("--write-onset-stimulus") + 1]; x, ons = onset_stimulus(False); sf.write(out, x.astype(np.float32), SR, subtype="FLOAT")
         json.dump([[n, int(o)] for n, o in ons], open(os.path.splitext(out)[0] + "_onsets.json", "w"), indent=0); print(f"wrote {out} ({len(x) / SR:.1f} s, {len(ons)} onsets)"); return
     if "--selftest" in sys.argv:
-        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest()
+        f = _P().selftest() + selftest_round3() + pristine_selftest() + pristine_limits_selftest() + ci_tier_selftest() + level_switches_selftest() + switches_selftest() + onset_duck_selftest() + onset_reference_selftest() + onset_static_selftest() + quarters_extra_selftest() + clip_clean_thd_selftest() + ci_mode_selftest() + speaker_dc_zero_selftest() + clip_halves_selftest() + clip_pdl_real_selftest() + cliffs_thd_selftest() + std_music_selftest() + alias_music_mute_selftest() + switch_in_real_selftest() + spice_os1_selftest() + clip_half_rule_selftest() + clip_desc_cont_selftest() + cliff_local_selftest() + shape_mask_selftest() + cliffs_hs_live_selftest() + gate_selftest() + guard_lowrate_selftest()
         try:
             import peaq
         except ImportError:
@@ -4987,11 +5111,13 @@ def main():
         for s_ in shards: cache.update(s_["items"])
         with ThreadPoolExecutor(a.jobs) as ex:
             rp = ShardPool(ex, "replay", cache=cache); run_checks(amp, R, rp, quick, di, a.only, a.skip)
+        guard_rows(amp, R, [s_.get("guard_log", []) for s_ in shards])
         print(f"merge of {len(shards)} shards: {rp.stats['replayed']} items from the shards, {rp.stats['computed']} computed here; shard times "
               + ", ".join(f"{s_['shard']}: {s_.get('seconds', 0):.0f} s" for s_ in sorted(shards, key=lambda s_: s_["shard"])))
     else:
         with ThreadPoolExecutor(a.jobs) as pool:
             run_checks(amp, R, pool, quick, di, a.only, a.skip)
+        guard_rows(amp, R)
     print(f"\n{spec['name']}: {R.fails} failed of {len(R.rows)} checks, tier {TIER['name']}, {time.time() - t0:.0f} s")
     if a.json: json.dump({"amp": spec["name"], "tier": TIER["name"], "limits": LIMITS, "results": R.rows}, open(a.json, "w"), indent=1)
     sys.exit(min(R.fails, 100))
