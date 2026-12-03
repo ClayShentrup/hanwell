@@ -4,10 +4,12 @@ name: pkg audit
 # (1.3.1, the lead's ruling) A gate, not a listing: a bundle missing from the payload, the receipt or the disk, a wrong bundle
 # type, a wrong version after the upgrade, or auval failing FAILs the job. Every step in bash with -eo pipefail; each grep that
 # may match nothing is an explicit test. Runs when this file changes, or on demand.
+# (1.3.1) also called by build.yml on a release tag (job pkg_audit), whose release job needs it: every gate blocks the release
 on:
   push:
     paths: [".github/workflows/pkg-audit.yml"]
   workflow_dispatch:
+  workflow_call:
 defaults:
   run:
     shell: bash
