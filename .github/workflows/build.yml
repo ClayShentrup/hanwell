@@ -286,8 +286,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        os: [ubuntu-latest, macos]
+    # pure compute in the workspace (two CLIs built with the system compiler into ./build, the Python stdlib, the workspace's
+    # temp dir): the macOS leg may run on the self-hosted Macs (MAC_RUNS_ON, as the reference shards)
+    runs-on: ${{ matrix.os == 'macos' && fromJSON(vars.MAC_RUNS_ON || '"macos-latest"') || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -297,7 +299,7 @@ jobs:
       - name: v1.3.0's renderer and this one, byte for byte from 22.05 kHz up
         timeout-minutes: 50
         run: |
-          mkdir -p build v130 && git archive v1.3.0 source tools | tar -x -C v130
+          mkdir -p build v130 tmp && export TMPDIR="$PWD/tmp" && git archive v1.3.0 source tools | tar -x -C v130
           CXX=$(command -v clang++ || command -v c++)
           $CXX -O3 -DNDEBUG -std=gnu++20 -pthread -Iextern/rootstock/include v130/tools/hanwell_cli.cpp -o build/cli_v130
           $CXX -O3 -DNDEBUG -std=gnu++20 -pthread -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/cli_new
