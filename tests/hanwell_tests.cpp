@@ -160,6 +160,38 @@ static void lowRates() {
             check(finite && trips == 0 && peak < 8 && lev > -70, nm, "peak %.2f, level %.1f dBFS (limits 8 FS, -70 dBFS)", peak, lev);
         }
     }
+    // (1.3.1) under 22.05 kHz the outermost factor of two is a linear-phase FIR half-band: the converter pair's group delay is
+    // flat over the guitar's band (the elliptic cascade's alone climbs 6 samples toward 0.4 fs there, which reshaped what the amp
+    // clips), its level flat, its stopband at the cascade's 100 dB; from 22.05 kHz up the cascade alone, as in 1.3.0
+    std::printf("converters: linear phase under 22.05 kHz, the 1.3.0 cascade from 22.05 kHz up\n");
+    for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 44100.0, 48000.0, 96000.0, 192000.0}) {
+        Engine e; e.prepare(fs); const bool lin = linearConverters(fs);
+        OSUp u; OSDown d; u.prepare(e.OS, lin); d.prepare(e.OS, lin);
+        char nm[120];
+        if (!lin) {
+            std::snprintf(nm, sizeof nm, "%.4g kHz: the elliptic cascade alone (no FIR stage)", fs / 1000);
+            check(!e.aaup.firOn && !e.ch[0].dn.firOn && !e.fxDn.firOn && !e.ch[1].up.firOn, nm, "%.0f FIR stages (limit %.0f)", (double)(e.aaup.firOn + e.ch[0].dn.firOn + e.fxDn.firOn + e.ch[1].up.firOn), 0.0);
+            continue;
+        }
+        const int N = 1 << 14; std::vector<double> h((size_t)N); double b[kMaxOS];
+        for (int n = 0; n < N; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); h[(size_t)n] = d.process(b); }
+        auto H = [&](double f) { std::complex<double> z = 0; for (int n = 0; n < N; ++n) z += h[(size_t)n] * std::polar(1.0, -2 * kPi * f / fs * n); return z; };
+        double g0 = 1e9, g1 = -1e9, m0 = 1e9, m1 = -1e9;
+        for (double f = 50; f <= 0.4 * fs; f *= 1.07) {
+            double dp = std::arg(H(f + 1)) - std::arg(H(f - 1)); while (dp > kPi) dp -= 2 * kPi; while (dp < -kPi) dp += 2 * kPi;
+            const double gd = -dp / (2 * kPi * 2 / fs), m = 20 * std::log10(std::abs(H(f)));
+            g0 = std::min(g0, gd); g1 = std::max(g1, gd); m0 = std::min(m0, m); m1 = std::max(m1, m);
+        }
+        std::snprintf(nm, sizeof nm, "%.4g kHz: group delay flat 50 Hz - 0.4 fs (%.2f..%.2f samples)", fs / 1000, g0, g1);
+        check(g1 - g0 < 1.0, nm, "spread %.3f samples (limit %.0f; the cascade alone: 6)", g1 - g0, 1.0);
+        std::snprintf(nm, sizeof nm, "%.4g kHz: level flat 50 Hz - 0.4 fs", fs / 1000);
+        check(std::max(std::abs(m0), std::abs(m1)) < 0.01, nm, "%.4f dB (limit %.2f)", std::max(std::abs(m0), std::abs(m1)), 0.01);
+        std::snprintf(nm, sizeof nm, "%.4g kHz: FIR stopband (0.5465 fs up), %d taps", fs / 1000, 4 * u.fir.M + 1);
+        check(u.fir.stopbandDb() <= -rs::halfband::standard.targetDb, nm, "%.1f dB (limit %.0f)", u.fir.stopbandDb(), -rs::halfband::standard.targetDb);
+        std::snprintf(nm, sizeof nm, "%.4g kHz: every converter has the FIR stage", fs / 1000);
+        const int without = !e.aaup.firOn + !e.ch[0].dn.firOn + !e.ch[1].dn.firOn + !e.fxDn.firOn + !e.ch[0].up.firOn + !e.ch[1].up.firOn;
+        check(without == 0, nm, "%.0f converters without it (limit %.0f)", (double)without, 0.0);
+    }
     std::printf("every filter design stable at every host rate (8 - 192 kHz)\n");
     for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
         std::string which; const int bad = unstableFilters(fs, which);
@@ -500,15 +532,15 @@ int main(int argc, char** argv) {
     lowRates();
 
     // (1.3) the latency the plug-in reports (setLatencySamples) is the dry path's converter delay: within 1 sample of the
-    // upsampler + downsampler's group delay measured at 1 kHz (phase slope between 900 and 1100 Hz), at every host rate
+    // upsampler + downsampler's group delay measured at 1 kHz (phase slope between 990 and 1010 Hz: unwrapped up to 200 samples at 8 kHz), at every host rate
     std::printf("latency\n");
-    for (double fs : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+    for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {   // (1.3.1) the low rates too
         Engine e; e.prepare(fs);
-        OSUp u; OSDown d; u.prepare(e.OS); d.prepare(e.OS); const int N = 1 << 14; std::vector<double> h((size_t)N); double b[kMaxOS];
+        OSUp u; OSDown d; u.prepare(e.OS, linearConverters(fs)); d.prepare(e.OS, linearConverters(fs)); const int N = 1 << 14; std::vector<double> h((size_t)N); double b[kMaxOS];
         for (int n = 0; n < N; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); h[(size_t)n] = d.process(b); }
         auto ph = [&](double f) { std::complex<double> z = 0; for (int n = 0; n < N; ++n) z += h[(size_t)n] * std::polar(1.0, -2 * kPi * f / fs * n); return std::arg(z); };
-        double dp = ph(1100) - ph(900); while (dp > kPi) dp -= 2 * kPi; while (dp < -kPi) dp += 2 * kPi;
-        const double gd = -dp / (2 * kPi * 200 / fs);
+        double dp = ph(1010) - ph(990); while (dp > kPi) dp -= 2 * kPi; while (dp < -kPi) dp += 2 * kPi;
+        const double gd = -dp / (2 * kPi * 20 / fs);
         char nm[96]; std::snprintf(nm, sizeof nm, "reported latency at %.1f kHz (%d) vs group delay %.2f", fs / 1000, e.latencySamples(), gd);
         check(std::abs(e.latencySamples() - gd) <= 1.0, nm, "%.2f samples off (limit %.0f)", std::abs(e.latencySamples() - gd), 1);
     }

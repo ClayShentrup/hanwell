@@ -10,6 +10,8 @@
 #include "HanwellCircuit.h"
 #include <rootstock/dsp.h>
 #include <memory>
+#include <complex>
+#include <iterator>
 
 // a profiling build (-DHW_PROFILE=1, tools/hanwell_bench.cpp) times each stage; in every other build these are nothing
 #if HW_PROFILE
@@ -86,31 +88,105 @@ namespace rs = rootstock::dsp;
 // would fold onto 0-20 kHz, flat to 20 kHz), one per factor of two. Rootstock goes to 16x; the 32x ground-truth build
 // (-DHW_OS=32) adds a fifth half-band, designed at prepare() the same way, at the high-rate end.
 constexpr int kMaxOS = HW_OS > rs::kMaxOversampling ? HW_OS : rs::kMaxOversampling;
+// (1.3.1) Under 22.05 kHz the outermost factor of two is a linear-phase FIR half-band. The elliptic half-bands are flat in
+// level to 0.4535 fs but not in delay: their group delay climbs toward the band edge, which at 44.1 kHz sits over 20 kHz,
+// where a guitar has nothing, and at 8-16 kHz sits over the guitar's own upper harmonics; delaying those against the rest
+// reshapes every waveform the amp then clips (2.6-3.1 dB third-octave differences against 48 kHz at 8 kHz, at 250 Hz: the
+// difference products). Linear phase delays every harmonic alike. A Kaiser-windowed sinc (Rindu 2.2.0's): passband to
+// 0.4535 fs (the elliptic stage's), stopband from 0.5465 fs at the cascade's attenuation (100 dB), Kaiser's length estimate
+// lengthened until the stopband meets it (153 taps, half of them zero). Its delay, a whole M host samples each way, is in the
+// latency reported. From 22.05 kHz up nothing changes (the cascade alone, as in 1.3.0). Fixed storage: copying an engine
+// (the loop relay's shadow) never allocates.
+struct FirHalfband {
+    static constexpr int kMaxM = 64;
+    double h[2 * kMaxM] = {}, xu[4 * kMaxM] = {}, v0[4 * kMaxM] = {}, v1[kMaxM + 1] = {}; int M = 0, iu = 0, id = 0, jd = 0;
+    // the odd taps (k = 0 .. 2M-1) for M, DC exact (each output phase of the interpolator at unit gain), reversed for a forward
+    // dot product over the history; the centre tap is 1/2 and every other even tap 0
+    void taps(int m, double beta) {
+        M = m; const int c = 2 * M; double sum = 0, t1[2 * kMaxM];
+        auto bessel0 = [](double x) { double s = 1, t = 1; for (int k = 1; k < 80; ++k) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; };
+        for (int k = 0; k < 2 * M; ++k) {
+            const int i = 2 * k + 1; const double t = 0.5 * (i - c), r = (double)(i - c) / c;
+            t1[k] = 0.5 * std::sin(kPi * t) / (kPi * t) * bessel0(beta * std::sqrt(std::max(0.0, 1 - r * r))) / bessel0(beta); sum += t1[k];
+        }
+        for (int k = 0; k < 2 * M; ++k) h[2 * M - 1 - k] = t1[k] * 0.5 / sum;
+    }
+    // the interpolator's response at w radians per 2x-rate sample
+    std::complex<double> response(double w) const {
+        std::complex<double> z = std::polar(0.5, -w * 2 * M);
+        for (int k = 0; k < 2 * M; ++k) z += h[2 * M - 1 - k] * std::polar(1.0, -w * (2 * k + 1));   // (a tap can be negative: polar needs rho >= 0)
+        return z;
+    }
+    // its worst level from 0.5465 fs to fs (fs: the host rate), in dB
+    double stopbandDb() const {
+        double worst = -400;
+        for (int i = 0; i <= 1000; ++i) worst = std::max(worst, 20 * std::log10(std::max(1e-30, std::abs(response(kPi * (0.5465 + (1 - 0.5465) * i / 1000.0))))));
+        return worst;
+    }
+    void design(double attenDb) {
+        const double df = (0.5465 - 0.4535) / 2, beta = 0.1102 * (attenDb - 8.7);
+        int m = ((int)std::ceil((attenDb - 8) / (2.285 * 2 * kPi * df)) + 3) / 4;
+        for (taps(m, beta); stopbandDb() > -attenDb && m < kMaxM; taps(++m, beta)) {}
+        reset();
+    }
+    void reset() { std::fill(std::begin(xu), std::end(xu), 0.0); std::fill(std::begin(v0), std::end(v0), 0.0); std::fill(std::begin(v1), std::end(v1), 0.0); iu = id = jd = 0; }
+    int delay() const { return M; }   // host samples, each way
+    // x[n] in, the 2x stream's w[2n] = x[n - M] and w[2n+1] = sum 2 h[2k+1] x[n-k] out
+    inline void up(double x, double& a, double& b) {
+        const int N = 2 * M; xu[iu] = xu[iu + N] = x;
+        const double* q = &xu[iu + 1];   // x[n-N+1] .. x[n], oldest first
+        double s = 0; for (int k = 0; k < N; ++k) s += h[k] * q[k];
+        a = q[N - 1 - M]; b = 2 * s; iu = iu + 1 == N ? 0 : iu + 1;
+    }
+    // the 2x stream's pair (v[2n], v[2n+1]) in, y[n] = sum h[m] v[2n - m] out: the centre tap's v[2n - 2M] is the even stream M
+    // back, and the odd taps' v[2n - 2k - 1] the odd stream's v[2(n-1-k) + 1], k = 0 .. 2M-1
+    inline double down(double e, double o) {
+        const int N = 2 * M; const double* q = &v0[id];   // the odd stream's last N, oldest first (before this one)
+        double s = 0; for (int k = 0; k < N; ++k) s += h[k] * q[k];
+        v0[id] = v0[id + N] = o; id = id + 1 == N ? 0 : id + 1;
+        v1[jd] = e; jd = jd + 1 == M + 1 ? 0 : jd + 1; const double ed = v1[jd];   // the even stream M back
+        return s + 0.5 * ed;
+    }
+};
+// the linear-phase outermost stage at this host rate (1.3.1: under 22.05 kHz only)
+inline bool linearConverters(double fs) { return fs < 22050; }
 struct OSUp {
-    rs::Upsampler u; rs::HalfbandFilter x; int os = 1; bool extra = false;
-    void prepare(int factor) {
-        extra = factor > rs::kMaxOversampling; os = factor; u.prepare(extra ? rs::kMaxOversampling : factor);
+    rs::Upsampler u; rs::HalfbandFilter x; int os = 1; bool extra = false; FirHalfband fir; bool firOn = false;
+    void prepare(int factor, bool linear = false) {
+        firOn = linear && factor >= 2; if (firOn) { fir.design(rs::halfband::standard.targetDb); factor /= 2; }
+        extra = factor > rs::kMaxOversampling; os = firOn ? 2 * factor : factor; u.prepare(extra ? rs::kMaxOversampling : factor);
         if (extra) x.setDesign(rs::designHalfband(rs::halfband::standard.targetDb, 0.5 - 20000.0 / (rs::kMaxOversampling * 44100.0)));
     }
-    void reset() { u.reset(); x.reset(); }
+    void reset() { u.reset(); x.reset(); if (firOn) fir.reset(); }
     inline void process(double v, double* out) {
+        if (firOn) { double a, b; fir.up(v, a, b); inner(a, out); inner(b, out + os / 2); return; }
+        inner(v, out);
+    }
+    inline void inner(double v, double* out) {
         if (!extra) { u.process(v, out); return; }
         double t[rs::kMaxOversampling]; u.process(v, t);
         for (int i = 0; i < rs::kMaxOversampling; ++i) x.up(t[i], out[2 * i], out[2 * i + 1]);
     }
+    int firDelay() const { return firOn ? fir.delay() : 0; }
 };
 struct OSDown {
-    rs::Downsampler d; rs::HalfbandFilter x; int os = 1; bool extra = false;
-    void prepare(int factor) {
-        extra = factor > rs::kMaxOversampling; os = factor; d.prepare(extra ? rs::kMaxOversampling : factor);
+    rs::Downsampler d; rs::HalfbandFilter x; int os = 1; bool extra = false; FirHalfband fir; bool firOn = false;
+    void prepare(int factor, bool linear = false) {
+        firOn = linear && factor >= 2; if (firOn) { fir.design(rs::halfband::standard.targetDb); factor /= 2; }
+        extra = factor > rs::kMaxOversampling; os = firOn ? 2 * factor : factor; d.prepare(extra ? rs::kMaxOversampling : factor);
         if (extra) x.setDesign(rs::designHalfband(rs::halfband::standard.targetDb, 0.5 - 20000.0 / (rs::kMaxOversampling * 44100.0)));
     }
-    void reset() { d.reset(); x.reset(); }
+    void reset() { d.reset(); x.reset(); if (firOn) fir.reset(); }
     inline double process(const double* in) {
+        if (firOn) { const double e = inner(in), o = inner(in + os / 2); return fir.down(e, o); }
+        return inner(in);
+    }
+    inline double inner(const double* in) {
         if (!extra) return d.process(in);
         double t[rs::kMaxOversampling]; for (int i = 0; i < rs::kMaxOversampling; ++i) t[i] = x.down(in[2 * i], in[2 * i + 1]);
         return d.process(t);
     }
+    int firDelay() const { return firOn ? fir.delay() : 0; }
 };
 
 // the pots' laws (hardware/design.py): Master and Gain on their own monotone cubic (C1) laws, as the controller sets their digital
@@ -299,15 +375,16 @@ public:
         FSI = fs * OS;
         kCold = 1 / (FSI * COLD_CS);
         { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
-        aaup.prepare(OS); fxDn.prepare(OS);
+        const bool lin = linearConverters(fs); aaup.prepare(OS, lin); fxDn.prepare(OS, lin);
         // (1.3) the latency the plug-in reports: the converters' group delay at DC (sum n h[n] / sum h[n] of the input
         // upsampler and the output downsampler, the dry path), in host samples: 5.6 at 44.1 / 48 kHz (8x), 5.1 at 88.2 / 96 kHz
         // (4x), 3.7 at 176.4 / 192 kHz (2x). With Echo or Reverb up the effects loop's converter pair adds about as much again;
         // a host's delay compensation follows the dry path, which every setting shares
-        { OSUp u; OSDown d; u.prepare(OS); d.prepare(OS); double num = 0, den = 0, b[kMaxOS];
+        // (1.3.1) under 22.05 kHz the linear-phase outer stage adds its M host samples each way (about 10 ms at 8 kHz)
+        { OSUp u; OSDown d; u.prepare(OS, lin); d.prepare(OS, lin); double num = 0, den = 0, b[kMaxOS];
           for (int n = 0; n < 4096; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); const double h = d.process(b); num += n * h; den += h; }
           latency = den != 0 ? num / den : 0.0; }
-        for (auto& c : ch) { c.up.prepare(OS); c.dn.prepare(OS); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
+        for (auto& c : ch) { c.up.prepare(OS, lin); c.dn.prepare(OS, lin); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
         v2aq.fs = FSI;
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.rload = R_BUFIN; v1.build(FSI);
         // V1's gate node: the input pad's Thevenin source (820k into 120k) and the gate's own capacitance (Cgs, and Cgd times V1's
