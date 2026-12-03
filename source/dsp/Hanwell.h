@@ -12,6 +12,7 @@
 #include <memory>
 #include <complex>
 #include <iterator>
+#include <limits>
 
 // a profiling build (-DHW_PROFILE=1, tools/hanwell_bench.cpp) times each stage; in every other build these are nothing
 #if HW_PROFILE
@@ -375,7 +376,16 @@ public:
         FSI = fs * OS;
         kCold = 1 / (FSI * COLD_CS);
         { const double dt = 1 / FSI; kRes = dt / CRES; kJ = dt / CJ; kEmu = dt / EMU_DIV_C; kDrop = 1 - std::exp(-dt / SAG_TAU); }
-        const bool lin = linearConverters(fs); aaup.prepare(OS, lin); fxDn.prepare(OS, lin);
+        const bool lin = linearConverters(fs); aaup.prepare(OS, lin);
+        // (1.3.1) the effects (echo, plate) run at fxK x the host rate, at least 32 kHz: under 22.05 kHz a whole factor of two or
+        // four of the oversampling (8 / 11.025 kHz x 4, 16 kHz x 2), where at the host rate the echo's 3.2 kHz tape low-pass sat
+        // at 0.4 fs (the bilinear zero at Nyquist bent it under its shape, compounded every repeat) and the plate's delays and
+        // damping differed (Echo 10 at 8 kHz: -1.2 dB against 48 kHz). Their converters are then the IIR cascade between the
+        // inner rate and fxK x fs (its band edge far over the host's). From 22.05 kHz up fxK is 1: the effects at the host rate,
+        // through the same converters as 1.3.0
+        fxK = 1; if (lin) while (fs * fxK < 32000 && fxK * 2 <= OS) fxK *= 2;
+        fsFx = fs * fxK;
+        fxDn.prepare(OS / fxK, lin && fxK == 1);
         // (1.3) the latency the plug-in reports: the converters' group delay at DC (sum n h[n] / sum h[n] of the input
         // upsampler and the output downsampler, the dry path), in host samples: 5.6 at 44.1 / 48 kHz (8x), 5.1 at 88.2 / 96 kHz
         // (4x), 3.7 at 176.4 / 192 kHz (2x). With Echo or Reverb up the effects loop's converter pair adds about as much again;
@@ -384,7 +394,7 @@ public:
         { OSUp u; OSDown d; u.prepare(OS, lin); d.prepare(OS, lin); double num = 0, den = 0, b[kMaxOS];
           for (int n = 0; n < 4096; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); const double h = d.process(b); num += n * h; den += h; }
           latency = den != 0 ? num / den : 0.0; }
-        for (auto& c : ch) { c.up.prepare(OS, lin); c.dn.prepare(OS, lin); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
+        for (auto& c : ch) { c.up.prepare(OS / fxK, lin && fxK == 1); c.dn.prepare(OS, lin); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = PI_RDA + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }
         v2aq.fs = FSI;
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = PRE_VDD; v1.rload = R_BUFIN; v1.build(FSI);
         // V1's gate node: the input pad's Thevenin source (820k into 120k) and the gate's own capacitance (Cgs, and Cgd times V1's
@@ -407,7 +417,7 @@ public:
         kT = 2 * LED_TT * FSI; kTD = 2 * DIO_TT * FSI; setStrings(kn.Z[0][0]);
         if (!shadowOf) { if (!relay.e) { relay.e = std::make_unique<Engine>(); relay.e->shadowOf = true; } relay.e->prepare(sampleRate); }   // sized now, so copying into it never allocates
         relayPos = relayLen = 0; shadowTrips = shadowBase = 0;
-        echoL.init((int)(1.05 * fs)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fs)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; plate.prepare(fs); wow.set(0.27, fs); echoLP.lp1(3200, fs); echoHP.hp1(150, fs);
+        echoL.init((int)(1.05 * fsFx)); kEchoGlide = 1 - std::exp(-1 / (0.12 * fsFx)); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fsFx; plate.prepare(fsFx); wow.set(0.27, fsFx); echoLP.lp1(3200, fsFx); echoHP.hp1(150, fsFx);
         guard.prepare(fs, 8 * VNL, 64, 0.02);   // the speaker can't carry more than both rails across it; the cab's peaks stay far under 4x that
         prepared = true; gliding = running = brGlide = false; p = tgt; brU = p.bright ? 1 : 0; reset(); update(p, true);
     }
@@ -415,7 +425,9 @@ public:
     void resetCircuit() {
         using namespace hwc;
         aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; coldVx = stages().coldVx0; coldIg = 0; coldH = coldDH = 0; v1.fPrev = v1.dfPrev = 0; v1q.q.vs = v1.vsq; v1q.reset(0); strI = strQ = 0;
-        volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gn.reset(); echoL.reset(); plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
+        volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gn.reset(); echoL.reset();
+        if (!rs::isFinite(echoD)) echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fsFx;   // (1.3.1) the tape's time, if a fault took it (else it glides on)
+        plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
             c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.spk.reset(); c.spkSat.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.g2 = 0; c.g1q.q.rail = PI_VDD; c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
             for (auto* b : {&c.ampLP, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
@@ -465,8 +477,12 @@ public:
             double y0; { HW_PROF(DN); y0 = ch[0].dn.process(y); }
             oL = oR = guarded(y0) * gOut; return;
         }
-        double eL, eR; { HW_PROF(FX); effects(send(m), eL, eR); }
-        powerPair(eL, eR, oL, oR);
+        if (fxK == 1) { double eL, eR; { HW_PROF(FX); effects(send(m), eL, eR); } powerPair(eL, eR, oL, oR); return; }
+        // (1.3.1, under 22.05 kHz) fxK effects samples per host sample, each from its share of the inner-rate block
+        double eL[kMaxOS], eR[kMaxOS], ua[kMaxOS], ub[kMaxOS]; const int h = OS / fxK;
+        { HW_PROF(FX); for (int j = 0; j < fxK; ++j) effects(fxDn.process(m + j * h), eL[j], eR[j]); }
+        { HW_PROF(RETURN); for (int j = 0; j < fxK; ++j) { ch[0].up.process(eL[j], ua + j * h); ch[1].up.process(eR[j], ub + j * h); } }
+        powerReturns(ua, ub, oL, oR);
     }
     inline double tick(double x) { double l, r; tick(x, l, r); return 0.5 * (l + r); }
     void process(const float* in, float* outL, float* outR, int n) { for (int i = 0; i < n; ++i) { double l, r; tick(in[i], l, r); outL[i] = (float)l; outR[i] = (float)r; } }
@@ -514,6 +530,7 @@ private:
         update(q, false);
     }
     int OS = HW_OS;   // the oversampling factor at this sample rate (prepare)
+    int fxK = 1; double fsFx = 48000;   // (1.3.1) the effects' rate: fxK x the host rate (fxK 1 from 22.05 kHz up; prepare)
     double latency = 0;   // the converters' group delay at DC, host samples (prepare)
 
     // the preamp, OS samples at the oversampled rate: the Master's wiper (loop out: the phase inverter's gate 1; loop in: the send)
@@ -534,8 +551,8 @@ private:
             wow.step();
             // a new Time glides there, as a tape echo's motor does: the pitch bends on the way, but a motor can only change speed
             // so fast, so the delay moves at most kEchoSlew of a sample per sample (the repeats at most 40% off pitch)
-            echoD += clampd(kEchoGlide * (p.echoMs * 1e-3 * fs - echoD), -kEchoSlew, kEchoSlew);
-            const double dl = echoD + 0.0004 * fs * wow.s;   // a little tape wow
+            echoD += clampd(kEchoGlide * (p.echoMs * 1e-3 * fsFx - echoD), -kEchoSlew, kEchoSlew);
+            const double dl = echoD + 0.0004 * fsFx * wow.s;   // a little tape wow
             const double e = echoL.tap(dl);
             echoL.push(d + echoFb * echoSat.process(echoHP.process(echoLP.process(e)) * 0.9) / 0.9);   // the tape's saturation (first-order ADAA)
             eL += echoMix * e; eR += echoMix * e;
@@ -546,8 +563,13 @@ private:
     // into its own power section through that section's input coupling, on the shared supply
     static constexpr double kRet = 1 + hwc::R_RETF / hwc::R_RETG;
     inline void powerPair(double eL, double eR, double& oL, double& oR) {
-        double ua[kMaxOS], ub[kMaxOS], ya[kMaxOS], yb[kMaxOS];
+        double ua[kMaxOS], ub[kMaxOS];
         { HW_PROF(RETURN); ch[0].up.process(eL, ua); ch[1].up.process(eR, ub); }
+        powerReturns(ua, ub, oL, oR);
+    }
+    // the returns at the inner rate into the two power sections, the output converters and the guard
+    HW_INLINE inline void powerReturns(const double* ua, const double* ub, double& oL, double& oR) {
+        double ya[kMaxOS], yb[kMaxOS];
         for (int k = 0; k < OS; ++k) {
             double ga_, gb_;
             { HW_PROF(RETURN); ga_ = gate1(ch[0], buf(kRet * ua[k])); gb_ = gate1(ch[1], buf(kRet * ub[k])); }
@@ -725,7 +747,7 @@ private:
         if (saturates(c, yTry, lim)) { y = c.spkSat.D * lim + dotC(c.spkSat); dy = 0; } else { y = yTry; dy = c.spk.D * dvth; }
         const double F = fbAmt * (c.fbN.D * y + dotC(c.fbN)), dF = fbAmt * c.fbN.D * dy, den = 1 - dF;
         double v = den > 0.05 ? v0 - (v0 - F) / den : F;
-        if (!rs::isFinite(v)) v = c.vfb;
+        if (!rs::isFinite(v)) v = std::numeric_limits<double>::quiet_NaN();   // (1.3.1) a non-finite loop stays NaN, for the output guard (until 1.3.1 the last sample's gate 2 was held: a NaN in the feedback network's state opened the loop for good, unseen)
         L.v = v; c.vfbPrev = c.vfb; c.vfb = v;
     }
     // the class AB amp's rail switch (see ampStage)
@@ -910,7 +932,7 @@ private:
         p = np;
         // switched back on, an effect starts empty: its delay line and plate held what was playing when it went off
         { const bool e = p.echo >= 0.05, r = p.reverb >= 0.05;
-          if (e && !echoOn) { echoL.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset(); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fs; }
+          if (e && !echoOn) { echoL.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset(); echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fsFx; }
           if (r && !reverbOn) plate.reset();
           echoOn = e; reverbOn = r; }
         echoMix = 0.075 * p.echo; echoFb = 0.055 * p.echo;

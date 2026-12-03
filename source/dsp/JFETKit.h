@@ -316,6 +316,9 @@ struct CSStage {
     // equation, with the source voltage from its exact solve), for building the clamp table below
     double gateExact(double v, double r, double rail) const { return v <= vgOn ? v : gateSolve(v, r, rail, vgOn - 1); }
     double gateSolve(double v, double r, double rail, double lo0) const {
+        // (1.3.1) a NaN source, resistance or rail stays NaN (the bracket's bisection would otherwise close on a finite gate and
+        // hide the fault from the output guard for good); every finite input solves exactly as before
+        if (!(v == v && r == r && rail == rail)) return v + r + rail;
         // f(g) = (v - g)/r - Ig(g - vs(g)) falls with g; Newton inside a shrinking bracket (vs: the exact source solve, tabulated)
         double lo = lo0, hi = v, g = std::min(v, ts(v, rail) + 0.6);
         if (!(g > lo && g < hi)) g = 0.5 * (lo + hi);
@@ -610,6 +613,9 @@ struct DiffPair {
     // drop: the previous solve's v0 - gate (the caller keeps it, one per gate): the next solve starts there, since at the
     // oversampled rate the drop barely moves from one sample to the next
     inline double gate(double v0, double r, double g2, double rail, double& drop) const {
+        // (1.3.1) a NaN input or start stays NaN, the start poisoned (with a NaN slope the bracket's bisection closed on a finite
+        // gate: a fault the output guard never saw); the guard's reset clears it. Every finite input solves exactly as before
+        if (!(v0 == v0 && r == r && g2 == g2 && rail == rail && drop == drop)) { drop = v0 + r + g2 + rail + drop; return drop; }
         // (below uOn gate 1's junction is off, but with a leak (rl1) the leak's own part of tg is not: once the pair is cut off the
         // junction stops following and the leak carries the netlist's current, which recharges the coupling cap; only without a
         // leak is the swing under uOn a sure no-current)

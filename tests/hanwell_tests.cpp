@@ -170,7 +170,7 @@ static void lowRates() {
         char nm[120];
         if (!lin) {
             std::snprintf(nm, sizeof nm, "%.4g kHz: the elliptic cascade alone (no FIR stage)", fs / 1000);
-            check(!e.aaup.firOn && !e.ch[0].dn.firOn && !e.fxDn.firOn && !e.ch[1].up.firOn, nm, "%.0f FIR stages (limit %.0f)", (double)(e.aaup.firOn + e.ch[0].dn.firOn + e.fxDn.firOn + e.ch[1].up.firOn), 0.0);
+            check(!e.aaup.firOn && !e.ch[0].dn.firOn && !e.fxDn.firOn && !e.ch[1].up.firOn && e.fxK == 1 && e.fsFx == fs, nm, "%.0f FIR stages (limit %.0f)", (double)(e.aaup.firOn + e.ch[0].dn.firOn + e.fxDn.firOn + e.ch[1].up.firOn), 0.0);
             continue;
         }
         const int N = 1 << 14; std::vector<double> h((size_t)N); double b[kMaxOS];
@@ -188,9 +188,28 @@ static void lowRates() {
         check(std::max(std::abs(m0), std::abs(m1)) < 0.01, nm, "%.4f dB (limit %.2f)", std::max(std::abs(m0), std::abs(m1)), 0.01);
         std::snprintf(nm, sizeof nm, "%.4g kHz: FIR stopband (0.5465 fs up), %d taps", fs / 1000, 4 * u.fir.M + 1);
         check(u.fir.stopbandDb() <= -rs::halfband::standard.targetDb, nm, "%.1f dB (limit %.0f)", u.fir.stopbandDb(), -rs::halfband::standard.targetDb);
-        std::snprintf(nm, sizeof nm, "%.4g kHz: every converter has the FIR stage", fs / 1000);
-        const int without = !e.aaup.firOn + !e.ch[0].dn.firOn + !e.ch[1].dn.firOn + !e.fxDn.firOn + !e.ch[0].up.firOn + !e.ch[1].up.firOn;
+        std::snprintf(nm, sizeof nm, "%.4g kHz: the dry converters (input, both outputs) have the FIR stage", fs / 1000);
+        const int without = !e.aaup.firOn + !e.ch[0].dn.firOn + !e.ch[1].dn.firOn;
         check(without == 0, nm, "%.0f converters without it (limit %.0f)", (double)without, 0.0);
+        // the effects run at fxK x fs >= 32 kHz, their converters (send, returns) the IIR cascade between the inner rate and there
+        std::snprintf(nm, sizeof nm, "%.4g kHz: the effects at %.4g kHz (x%d), their converters %d of %d", fs / 1000, e.fsFx / 1000, e.fxK, e.fxDn.os, e.OS);
+        check(e.fsFx >= 32000 && e.fxDn.os * e.fxK == e.OS && e.ch[0].up.os * e.fxK == e.OS && !e.fxDn.firOn && !e.ch[0].up.firOn, nm, "%.0f Hz (limit %.0f)", e.fsFx, 32000.0);
+    }
+    // (1.3.1) the echo's repeats come at the knob's time at every rate: the first repeat after a click, against 48 kHz's
+    std::printf("echo time in ms at the low rates (the effects at fxK x fs)\n");
+    for (double ms : {120.0, 350.0, 1000.0}) {
+        auto repeat = [&](double fs) {
+            Engine e; Params p; p.gain = 2; p.master = 5; p.echo = 5; p.echoMs = ms; p.reverb = 0; p.cabOn = false; e.setParams(p); e.prepare(fs);
+            const int n = (int)(fs * (ms / 1000 + 0.4)); std::vector<double> y((size_t)n);
+            for (int i = 0; i < n; ++i) { double l, r; const double t = i / fs; e.tick(t >= 0.05 && t < 0.0503 ? 0.3 : 0.0, l, r); y[(size_t)i] = l; }
+            auto cen = [&](int a, int b) { int pk = a; for (int i = a; i < b; ++i) if (std::abs(y[(size_t)i]) > std::abs(y[(size_t)pk])) pk = i;
+                double s = 0, w = 0; for (int i = std::max(a, pk - (int)(0.004 * fs)); i < std::min(b, pk + (int)(0.004 * fs)); ++i) { s += i * y[(size_t)i] * y[(size_t)i]; w += y[(size_t)i] * y[(size_t)i]; } return s / w; };
+            const int mid = (int)(fs * (0.05 + ms / 2000)); return (cen(mid, n) - cen(0, mid)) / fs * 1000; };
+        const double r48 = repeat(48000);
+        for (double fs : {8000.0, 11025.0, 16000.0}) {
+            const double r = repeat(fs); char nm[120]; std::snprintf(nm, sizeof nm, "echo %.0f ms at %.4g kHz: repeat %.2f ms after the dry (48 kHz: %.2f)", ms, fs / 1000, r, r48);
+            check(std::abs(r - r48) < 0.25, nm, "%.2f ms off (limit %.2f)", std::abs(r - r48), 0.25);
+        }
     }
     std::printf("every filter design stable at every host rate (8 - 192 kHz)\n");
     for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
@@ -211,6 +230,47 @@ static void lowRates() {
             sink = sink + S.v2a.drain(bad, hwc::PRE_VDD) + S.cold.gateU(bad, 7.0) + S.pw.drainMean(0.5, bad, 24) + S.pw.drain(bad, bad) + wtable()(bad) + a + b;
         }
         check(notNan == 0, "table reads: a NaN in stays NaN (to the guard), no undefined cast", "%.0f reads not NaN (limit %.0f)", (double)notNan, 0.0);
+    }
+    // (1.3.1) a NaN in any solver's state reaches the output guard (counted) and the amp recovers: no fallback (a bisection
+    // closing on a finite answer, the loop holding its last gate 2) turns it into a finite but wrong sound for good. Each state
+    // poked once mid-note, every path in (Clip, Sag, the effects loop and both power sections); a state the circuit overwrites
+    // before reading it (output identical to the unpoked render) is fine too
+    {
+        const double fsT = 48000; const int n = (int)(0.6 * fsT), at = (int)(0.25 * fsT);
+        Params p = P({{"gain", 7}, {"jubilee", 5}, {"sag", 6}, {"master", 7}, {"echo", 4}, {"reverb", 4}});
+        auto run = [&](const std::function<void(Engine&)>& poke, int& trips, double& tailDb, double& diffDb) {
+            Engine e; e.setParams(p); e.prepare(fsT); Engine ref; ref.setParams(p); ref.prepare(fsT); double s = 0, d = 0, r0 = 0;
+            for (int i = 0; i < n; ++i) {
+                if (i == at && poke) poke(e);
+                const double x = 0.2 * std::sin(2 * kPi * 196 * i / fsT) + 0.1 * std::sin(2 * kPi * 330 * i / fsT);
+                double l, r, l2, r2; e.tick(x, l, r); ref.tick(x, l2, r2);
+                if (i >= n - (int)(0.1 * fsT)) { s += std::isfinite(l) ? l * l : 1e300; r0 += l2 * l2; }
+                d += std::isfinite(l) ? (l - l2) * (l - l2) : 1e300;
+            }
+            trips = e.guardTrips(); tailDb = db(s / r0); diffDb = db(d / (r0 * n / (0.1 * fsT)));
+        };
+        const double nan = std::nan("");
+        const std::vector<std::pair<const char*, std::function<void(Engine&)>>> pokes = {
+            {"V1 source", [&](Engine& e) { e.v1.vs = nan; }}, {"V1 bias", [&](Engine& e) { e.v1.vsBias = nan; }}, {"V1 slope", [&](Engine& e) { e.v1.dfPrev = nan; }},
+            {"V1 gate charge", [&](Engine& e) { e.v1q.qa = nan; }}, {"cold clipper cap", [&](Engine& e) { e.coldVx = nan; }}, {"cold clipper slope", [&](Engine& e) { e.coldDH = nan; }},
+            {"cold clipper gate current", [&](Engine& e) { e.coldIg = nan; }}, {"Clip strings' charge", [&](Engine& e) { e.strQ = nan; }}, {"Clip strings' current", [&](Engine& e) { e.strI = nan; }},
+            {"gain network", [&](Engine& e) { e.volN.st[0] = nan; }}, {"interstage network", [&](Engine& e) { e.jy.st[0] = nan; }}, {"tone stack", [&](Engine& e) { e.stack.st[0] = nan; }},
+            {"Clip node K", [&](Engine& e) { e.kn.st[0] = nan; }}, {"Clip hold network", [&](Engine& e) { e.gn.st[0] = nan; }}, {"V2a gate charge", [&](Engine& e) { e.v2aq.qa = nan; }},
+            {"PI gate 1 charge", [&](Engine& e) { e.ch[0].g1q.qa = nan; }}, {"PI gate 1 start", [&](Engine& e) { e.ch[0].drop1 = nan; }}, {"loop gate 2", [&](Engine& e) { e.ch[0].vfb = nan; }},
+            {"loop gate 2, last", [&](Engine& e) { e.ch[0].vfbPrev = nan; }}, {"feedback network", [&](Engine& e) { e.ch[0].fbN.st[0] = nan; }}, {"drain A charge", [&](Engine& e) { e.ch[0].dA.qa = nan; }},
+            {"power-character gate", [&](Engine& e) { e.ch[0].ga.vc = nan; }}, {"power-character charge", [&](Engine& e) { e.ch[0].gb.qa = nan; }}, {"ADAA gate memory", [&](Engine& e) { e.ch[0].gaPrev = nan; }},
+            {"pair ADAA memory", [&](Engine& e) { e.ch[0].mPrev = nan; }}, {"80 kHz pole", [&](Engine& e) { e.ch[0].ampLP.z1 = nan; }}, {"speaker", [&](Engine& e) { e.ch[0].spk.st[0] = nan; }},
+            {"cab", [&](Engine& e) { e.ch[0].cab3.z1 = nan; }}, {"return input", [&](Engine& e) { e.ch[1].pin.st[0] = nan; }}, {"second section's loop", [&](Engine& e) { e.ch[1].vfb = nan; }},
+            {"reservoir", [&](Engine& e) { e.Bp = nan; }}, {"Sag droop", [&](Engine& e) { e.Dp = nan; }}, {"JFET rail", [&](Engine& e) { e.Vj = nan; }}, {"power-character rail", [&](Engine& e) { e.Vemu = nan; }},
+            {"echo time", [&](Engine& e) { e.echoD = nan; }}, {"echo tape", [&](Engine& e) { e.echoL.b[0] = NAN; e.echoL.b[e.echoL.mask / 2] = NAN; }}, {"echo filter", [&](Engine& e) { e.echoLP.z1 = nan; }},
+            {"plate line", [&](Engine& e) { for (auto& v : e.plate.line[2].b) v = NAN; }}, {"plate damping", [&](Engine& e) { e.plate.damp[5].z1 = nan; }}};
+        int hidden = 0; std::string which;
+        for (auto& [name, poke] : pokes) {
+            int trips; double tail, diff; run(poke, trips, tail, diff);
+            const bool untouched = trips == 0 && diff < -200, ok = untouched || (trips >= 1 && std::abs(tail) < 1.0);
+            if (!ok) { ++hidden; if (which.size() < 300) which += std::string(which.empty() ? "" : "; ") + name + " (trips " + std::to_string(trips) + ", tail " + std::to_string((int)std::lround(tail)) + " dB)"; }
+        }
+        check(hidden == 0, (std::string("a NaN in each of ") + std::to_string(pokes.size()) + " solver states: to the guard, counted, recovered" + (which.empty() ? "" : ": " + which)).c_str(), "%.0f hidden or unrecovered (limit %.0f)", (double)hidden, 0.0);
     }
     // the guard trips the renderer reports (guard_trips=N): the main circuit's and the relay's frozen copy's, each counted once
     {
