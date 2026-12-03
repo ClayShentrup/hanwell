@@ -133,8 +133,8 @@ LIMITS = {
     "jump_gain_db": 6.0,        # the same for gain/volume-type knobs (steep tapers are normal there)
     "alive_db": 1.0,            # a knob 0 vs 10 must move some third-octave band by this much
     "rate_level_db": 0.75,
-    "rate_low_level_db": 0.75,  # (2026-12-03) 8 / 11.025 / 16 kHz against 48 kHz on the same band-limited input: level
-    "rate_low_band_db": 2.0,    # ... and the third-octaves from 60 Hz to 0.4 x the low rate
+    "rate_low_level_db": 0.75,  # (2026-12-03, ruled) 8 / 11.025 / 16 kHz against 48 kHz on the same band-limited input: level, plus the
+                                # row's own 44.1-vs-48 level spread; the bands: the natural spread plus spec rate_low_band_allowance_db
     "rate_band_db": 2.0,        # max third-octave difference 60 Hz - 8 kHz between rates
 }
 
@@ -1152,14 +1152,20 @@ def t_rates_all(amp, R, pool, quick, di):
         yb = resample_poly(y, d, u, axis=0) if sr != SR else y
         # (2026-12-03, the lead's ruling) a low rate is judged against 48 kHz fed the same band-limited input (the low-rate input
         # brought back to 48 kHz), so what differs is the engine at that rate, not the input it was given
-        yl = amp.render(resample_poly(x, d, u)[:len(clip)], kn, keep_channels=True)[:len(clip)] if sr in lowset else None
+        yl = None
+        if sr in lowset:   # (2026-12-03, ruled) and the natural rate-to-rate spread on that same input: 44.1 vs 48, 88.2 vs 96 kHz
+            xb = resample_poly(x, d, u)[:len(clip)]; yl = {48000: amp.render(xb, kn, keep_channels=True)[:len(clip)]}
+            for r2, (u2, d2) in ((44100, (147, 160)), (88200, (147, 80)), (96000, (2, 1))):
+                yl[r2] = resample_poly(amp.render(resample_poly(xb, u2, d2), kn, sr=r2, keep_channels=True), d2, u2, axis=0)[:len(clip)]
         return j, (fin, yb[:len(clip)], yl)
     res = dict((j[0][0], j[1][0], ), None) if False else {}
     for j, v in pool.map(run, [(c, r) for c in cases for r in rates]): res[(j[0][0], j[1][0])] = v
     cs = third_octaves(clip)[0]; band = (cs >= 60) & (cs <= 8000)
     for n, kn in cases:
         ref = res[(n, 48000)][1]; bad = []; worst_l = worst_b = 0.0
-        if muted(amp, kn) or db(np.mean(ref ** 2)) < -70: R.check("rates_all", n, all(res[(n, sr)][0] for sr, _ in rates), "muted setting: finite at every rate"); continue
+        # (1.3.1 vendoring: the tree's static mute rule on spec mute_knobs; the master's measured muted_probe comes with the 1.3.2
+        # re-vendor. The 48 kHz reference's old -70 dBFS skip is gone, as in the master)
+        if muted(amp, kn): R.check("rates_all", n, all(res[(n, sr)][0] for sr, _ in rates), "muted setting (spec mute_knobs): finite at every rate"); continue
         lowd = []
         for sr, _ in rates:
             fin, y, yl = res[(n, sr)]
@@ -1169,12 +1175,21 @@ def t_rates_all(amp, R, pool, quick, di):
                 if pk > LIMITS["walk_peak_dbfs"]: bad.append(f"{sr / 1000:g} kHz peak {pk:.1f} dBFS (limit {LIMITS['walk_peak_dbfs']:g})")
                 # (2026-12-03, the lead's ruling) level and the bands both rates carry (60 Hz to 0.4 x the low rate) against 48 kHz on
                 # the same band-limited input: "finite and bounded" let Hanwell 1.3.0's unstable output pole through
-                bl = (cs >= 60) & (cs <= 0.4 * sr); ld = []
+                # (2026-12-03, the lead's rulings) the limits are the row's own natural rate-to-rate spread on the same band-limited
+                # input plus an allowance: level 0.75 dB + the 44.1-vs-48 level spread; bands the larger of the 44.1-vs-48 and
+                # 88.2-vs-96 band spreads + the spec's rate_low_band_allowance_db (required, no default: the allowance is to be set from
+                # each amp's healthy excess once its converter fix is in, not a number vendored silently)
+                bl = (cs >= 60) & (cs <= 0.4 * sr); ld = []; alw = amp.s.get("rate_low_band_allowance_db")
+                T = lambda v: third_octaves(v)[1][bl]
                 for c in range(y.shape[1]):
-                    dl = loud_level(y[:, c]) - loud_level(yl[:, c]); bd = float(np.max(np.abs(third_octaves(y[:, c])[1][bl] - third_octaves(yl[:, c])[1][bl])))
-                    ld.append((dl, bd))
-                    if abs(dl) > LIMITS["rate_low_level_db"] or bd > LIMITS["rate_low_band_db"]: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB, worst band {bd:.1f} dB (60 Hz - {0.4 * sr / 1000:.1f} kHz) against 48 kHz on the same band-limited input")
-                lowd.append(f"{sr / 1000:g} kHz level {max(ld, key=lambda t: abs(t[0]))[0]:+.2f} dB, bands {max(t[1] for t in ld):.1f} dB")
+                    r48, r44, r88, r96 = (yl[k][:, min(c, yl[k].shape[1] - 1)] for k in (48000, 44100, 88200, 96000))
+                    dl = loud_level(y[:, c]) - loud_level(r48); bd = float(np.max(np.abs(T(y[:, c]) - T(r48))))
+                    sl = abs(loud_level(r44) - loud_level(r48)); sb = max(float(np.max(np.abs(T(r44) - T(r48)))), float(np.max(np.abs(T(r88) - T(r96)))))
+                    ld.append((dl, bd, sl, sb)); lim_l = LIMITS["rate_low_level_db"] + sl
+                    if abs(dl) > lim_l: bad.append(f"{sr / 1000:g} kHz ch{c + 1}: level {dl:+.2f} dB against 48 kHz on the same band-limited input (limit {LIMITS['rate_low_level_db']:g} + the 44.1/48 spread {sl:.2f})")
+                    if alw is not None and bd > sb + float(alw): bad.append(f"{sr / 1000:g} kHz ch{c + 1}: worst band {bd:.1f} dB (60 Hz - {0.4 * sr / 1000:.1f} kHz) against 48 kHz on the same band-limited input (limit: the natural spread {sb:.1f} + the allowance {float(alw):g})")
+                if alw is None: bad.append("[not covered] the spec sets no rate_low_band_allowance_db (required, no default): the low rates' bands can't be judged")
+                lowd.append(f"{sr / 1000:g} kHz level {max(ld, key=lambda t: abs(t[0]))[0]:+.2f} dB (spread {max(t[2] for t in ld):.2f}), bands {max(t[1] for t in ld):.1f} dB (spread {max(t[3] for t in ld):.1f})")
                 continue
             for c in range(y.shape[1]):
                 dl = loud_level(y[:, c]) - loud_level(ref[:, c]); bd = np.max(np.abs(third_octaves(y[:, c])[1][band] - third_octaves(ref[:, c])[1][band]))
@@ -4994,9 +5009,10 @@ def check_shards(shards, meta):
 def guard_lowrate_selftest(verbose=True):
     """(2026-12-03) engine guard trips and low host rates. Guard: a renderer (a real subprocess, stderr "guard_trips=N") with
     no trips PASSes; 2 trips in a normal check FAIL; the same inside nan_recovery PASS; a render that prints no count FAILs; a
-    spec without guard_report FAILs [not covered]; a shard's logged trip FAILs the merge. Low rates: a linear mock correct at
-    every rate PASSes rates_all; one whose response is wrong under 20 kHz (+4 dB around 0.3 x the rate, as an output pole
-    designed above Nyquist) FAILs, though finite and bounded (the old rule passed it). Returns the number of failures."""
+    spec without guard_report FAILs [not covered]; a shard's logged trip FAILs the merge. Low rates (allowance 2 dB over the
+    natural spread): a linear mock correct at every rate PASSes rates_all; one whose response is wrong under 20 kHz (+4 dB
+    around 0.3 x the rate, as an output pole designed above Nyquist) FAILs, though finite and bounded (the old rule passed it);
+    a spec without rate_low_band_allowance_db FAILs [not covered]. Returns the number of failures."""
     import tempfile, stat, contextlib, io
     fails = 0
     def chk(name, ok, detail):
@@ -5031,7 +5047,9 @@ if kn.get("silent") != "1": sys.stderr.write(f"guard_trips={int(float(kn.get('tr
     chk("guard: a shard's trip FAILs the merge", r5[T]["status"] == "FAIL", r5[T]["detail"][:100])
     from scipy.signal import butter, sosfilt
     class LMock:   # linear: a 100 Hz high-pass designed at each rate (no warping where judged); broken: +4 dB around 0.3 x the rate under 20 kHz
-        def __init__(s_, broken): s_.broken = broken; s_.s = {"knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "fx_knobs": []}
+        def __init__(s_, broken, alw=2.0):
+            s_.broken = broken; s_.s = {"knobs": ["gain"], "gain_knobs": ["gain"], "base": {"gain": 5}, "fixed": {}, "fx_knobs": [], "mute_knobs": []}
+            if alw is not None: s_.s["rate_low_band_allowance_db"] = alw
         def render(s_, x, kn, cab=True, sr=SR, keep_channels=False, **a):
             x = np.asarray(x, float); y = sosfilt(butter(2, 100, "hp", fs=sr, output="sos"), x) * (0.5 + 0.05 * float(kn.get("gain", 5)))
             if s_.broken and sr < 20000: y = y + (10 ** (4 / 20) - 1) * sosfilt(butter(2, [0.25 * sr, 0.35 * sr], "bandpass", fs=sr, output="sos"), y)
@@ -5045,9 +5063,11 @@ if kn.get("silent") != "1": sys.stderr.write(f"guard_trips={int(float(kn.get('tr
         out[b] = R_.rows
     ok0 = all(r["status"] == "PASS" for r in out[False]); bad1 = [r for r in out[True] if r["status"] == "FAIL"]
     chk("low rates: a mock right at every rate passes", ok0, "; ".join(r["detail"][:90] for r in out[False] if r["status"] != "PASS")[:200] or out[False][0]["detail"][-150:])
+    R_ = _QuietReport()
+    with contextlib.redirect_stdout(io.StringIO()): t_rates_all(LMock(False, alw=None), R_, Pool(), True, guitar_di(seed=2))
+    chk("low rates: no rate_low_band_allowance_db FAILs [not covered]", all(r["status"] == "FAIL" and "[not covered]" in r["detail"] for r in R_.rows), R_.rows[0]["detail"][:120] if R_.rows else "no row")
     chk("low rates: a response wrong under 20 kHz fails (finite and bounded)", bool(bad1) and len(bad1) == len([r for r in out[True] if "muted" not in r["detail"]]), (bad1[0]["detail"][:170] if bad1 else "passed?") + f" [{len(bad1)} of {len(out[True])} rows FAIL: " + ", ".join(r["case"] + " " + r["status"] for r in out[True]) + "]")
     return fails
-
 
 def main():
     if "--measure-onset-refs" in sys.argv:   # (2026-11-29) a spec's onset_duck.reference measured into a JSON (big SPICE sets)

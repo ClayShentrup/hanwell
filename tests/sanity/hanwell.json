@@ -4,8 +4,8 @@
  "cli_32x": "build/hanwell_cli_ref32",
  "block_arg": true,
  "io": "wav",
- "mute_knobs": {"gain": {}, "master": {}},
- "_mute_knobs_note": "2026-12-03 (1.3.1, the lead's ruling): only Gain or Master under 1 mutes the amp. Without this entry the suite fell back to gain_knobs (gain, clip, master), so every Clip 0 setting (the base included) counted as muted, and rates_all, alias_masked and speaker_dc judged those rows as finite only. Clip 0 is the JFET-only voice, not silence",
+ "mute_knobs": {"master": {}},
+ "_mute_knobs_note": "2026-12-03 (1.3.1, the lead's rulings): only Master under 1 mutes the amp (Master 0 is the pot's end resistance, -76 dBFS); Gain 0 is the clean end and plays, so it is judged. Without this entry the suite fell back to gain_knobs (gain, clip, master), so every Clip 0 setting (the base included) counted as muted, and rates_all, alias_masked and speaker_dc judged those rows as finite only",
  "guard_report": {"stderr_regex": "^guard_trips=(\\d+)\\r?$", "_note": "2026-12-03 (1.3.1): hanwell_cli prints guard_trips=N on stderr after every render: the output guard's resets (the relay's frozen copy included) plus the non-finite input samples the engine sanitized"},
  "fixed": {
   "echo": 0,
