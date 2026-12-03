@@ -189,8 +189,12 @@ jobs:
   # (deterministic), a 13th runs amp_sanity's touch and sweep, and reference-merge gives one verdict. macOS arm64, like the
   # machine that rendered tests/reference (the tight check compares the 32x build to it within 0.01 dB). The CLIs are built
   # directly (no JUCE), with the flags of the local CMake build that wrote the set.
+  # (1.3.1) the reference shards and their merge are pure CLI compute, so they may run on the self-hosted Macs (repo variable
+  # MAC_RUNS_ON, set while GitHub's macOS capacity is short; unset: GitHub-hosted). There they touch only the workspace: the
+  # Python packages in a venv inside it (no pip cache in ~/Library), temporary files inside it, no sudo, no global installs.
+  # Anything that installs or registers plug-ins (the build's pluginval / auval, the install check, pkg-audit) stays hosted.
   reference:
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(vars.MAC_RUNS_ON || '"macos-latest"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -203,17 +207,18 @@ jobs:
       - name: Reference set shard ${{ matrix.shard }}
         run: |
           set -euo pipefail
-          mkdir -p build out
+          mkdir -p build out tmp; export TMPDIR="$PWD/tmp" PIP_NO_CACHE_DIR=1
           c++ -O3 -DNDEBUG -std=gnu++20 -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli
           c++ -O3 -DNDEBUG -std=gnu++20 -DHW_OS=32 -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/hanwell_cli_ref32
-          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          python3 -m venv .venv && .venv/bin/python -m pip install --quiet numpy scipy soundfile pyloudnorm
+          PY=.venv/bin/python
           S="${{ matrix.shard }}"; T=$(echo "$S" | tr / _)
           # (1.3.1) a gate: any failed row fails this shard (no "|| true"); both checks run, and their JSON goes to the merge
           rc=0
           if [ "$S" != sanity ]; then
-            python3 tools/reference_check.py --cli build/hanwell_cli_ref32 --tight --no-sanity --shard "$S" --jobs 3 --json "out/tight_$T.json" || rc=1
+            $PY tools/reference_check.py --cli build/hanwell_cli_ref32 --tight --no-sanity --shard "$S" --jobs 3 --json "out/tight_$T.json" || rc=1
           fi
-          python3 tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref32 --quick --shard "$S" --jobs 3 --json "out/check_$T.json" || rc=1
+          $PY tools/reference_check.py --cli build/hanwell_cli --ref-cli build/hanwell_cli_ref32 --quick --shard "$S" --jobs 3 --json "out/check_$T.json" || rc=1
           ls out
           exit $rc
       - uses: actions/upload-artifact@v4
@@ -224,7 +229,7 @@ jobs:
   reference-merge:
     needs: reference
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.MAC_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -236,10 +241,11 @@ jobs:
           merge-multiple: true
       - name: Reference set verdict (tight 32x vs the stored set; the shipping engine vs 32x; touch and sweep)
         run: |
-          python3 -m pip install --quiet --break-system-packages numpy scipy soundfile pyloudnorm
+          mkdir -p tmp; export TMPDIR="$PWD/tmp" PIP_NO_CACHE_DIR=1
+          python3 -m venv .venv && .venv/bin/python -m pip install --quiet numpy scipy soundfile pyloudnorm; PY=.venv/bin/python
           ls out; test -f out/check_sanity.json || { echo "FAIL the touch and sweep shard wrote nothing"; exit 1; }
-          echo "== the 32x build against tests/reference (tight)"; python3 tools/reference_check.py --cli x --merge out/tight_*.json
-          echo "== the shipping engine against the 32x build"; python3 tools/reference_check.py --cli x --merge out/check_*.json
+          echo "== the 32x build against tests/reference (tight)"; $PY tools/reference_check.py --cli x --merge out/tight_*.json
+          echo "== the shipping engine against the 32x build"; $PY tools/reference_check.py --cli x --merge out/check_*.json
 
   # (1.3.1) the host rates on x86_64, where a NaN cast to an int table index is an out-of-bounds read (1.3.0 crashed at 11.025
   # and 16 kHz; on arm64 the cast saturates and the engine's guard hid it): the low-rate unit tests under AddressSanitizer +
