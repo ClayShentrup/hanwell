@@ -12,7 +12,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Prose-only pushes (Markdown, the page's HTML, the licence) skip the build, the reference set and the rate and bit-identity
+  # Prose-only branches (Markdown, the page's HTML, the licence, compared with main) skip the build, the reference set and the rate and bit-identity
   # jobs: they can't change a sample of the amp. Anything else, every tag and every manual run, gets the full CI.
   changes:
     runs-on: ubuntu-latest
@@ -33,10 +33,14 @@ jobs:
           full() { echo "code=true" >> "$GITHUB_OUTPUT"; echo "full CI: $1"; exit 0; }
           [ "$EVT" = push ] || full "a $EVT run"
           case "$REF" in refs/tags/*) full "a tag" ;; esac
-          if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+          # A branch is prose-only only if EVERYTHING on it since main is prose (compared with the merge base, never with the
+          # previous push: otherwise a red code commit followed by a README fix would report green checks for the code).
+          # main itself compares with its previous tip, which got here through the same checks.
+          if [ "$REF" = refs/heads/main ]; then
+            [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null || full "no previous main"
             BASE=$BEFORE
           else
-            BASE=$(git merge-base origin/main HEAD 2>/dev/null) || full "no base to compare with"
+            BASE=$(git merge-base origin/main HEAD 2>/dev/null) || full "no merge base with main"
           fi
           [ "$BASE" != "$(git rev-parse HEAD)" ] || full "nothing to compare"
           git diff --name-only "$BASE" HEAD > changed.txt
