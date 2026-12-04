@@ -41,10 +41,14 @@ dd{margin:0;color:#bdb4a0;font-size:15px}
 footer{margin-top:56px;font:400 9px/1.8 Michroma,sans-serif;letter-spacing:.24em;color:var(--mute);text-align:right}
 @media (max-width:560px){dl{grid-template-columns:1fr}dt{margin-top:8px}}
 .small{font-size:12px;opacity:.6;margin-top:24px}
+.pitch{font-size:21px;line-height:1.35;color:var(--champ);margin:26px 0 10px}
 </style></head><body><main>
 <div class="brand"><span class="jewel" aria-hidden="true"></span><h1>hanwell</h1></div>
 <div class="sub">JFET / CLASS AB / TWO SPEAKERS</div>
-<p>A guitar amplifier built as a solid-state circuit, JFET gain stages and a class AB power amp, and simulated part by part. One amp with one sound: the gain knob runs continuously from a clean that sings to full saturation, and Clip, Sag, the tone stack, Feedback and Master shape that voice. An echo and a plate sit in its effects loop.</p>
+<p class="pitch">Sixty years of the British stack, wired into one amp.</p>
+<p>Start clean and it chimes, with the round, slightly spongy bloom of a JTM45. Bring Gain up to the middle and it's a Plexi: open, loud, chords that bark and hang in the air. Keep going and a JCM800's cold-clipped preamp takes over, all grind and upper-mid snarl, and then it carries on past where the old heads stop.</p>
+<p><b>Clip</b> is the Silver Jubilee's trick. LEDs sit in the signal path, two red ones facing one way and a silicon diode the other, and as you turn Clip up they take the distortion over from the preamp. The amount of dirt stays put; the edges get harder and the bite goes lopsided, so power chords spit. <b>Sag</b> lets the power supply buckle under a hard-hit chord the way a valve rectifier does: the note squashes, swells and hangs on. Presence and Feedback set how tight and bright the power section gets, and a tape-style echo with a little wow and a plate sit in the loop.</p>
+<p>Inside, it's JFET gain stages and a class AB power amp, every part on a schematic you could build, simulated part by part. No channels and no menus: one circuit, and the knobs on it.</p>
 <div class="btns"><a class="btn main" href="#play">Play it in your browser</a><a class="btn" href="https://github.com/ClayShentrup/hanwell/releases/latest">Download for Mac or Windows</a><a class="btn" href="#samples">Listen</a><a class="btn" href="https://github.com/ClayShentrup/hanwell">Source and circuit</a></div>
 <p style="font-size:14px;color:var(--mute)">Mac: Hanwell.pkg. Windows: Hanwell-Setup.exe. VST3, AU, CLAP and a standalone app.</p>
 <p style="font-size:14px;color:var(--mute)">Or with Homebrew on a Mac:<br><code>brew tap clayshentrup/tap</code><br><code>brew trust clayshentrup/tap</code><br><code>brew install --cask hanwell</code><br>The installer package asks for your Mac password, since it puts the plug-ins in the system-wide plug-in folders.</p>
@@ -107,7 +111,7 @@ footer{margin-top:56px;font:400 9px/1.8 Michroma,sans-serif;letter-spacing:.24em
 <dt>Reverb</dt><dd>A plate; one knob raises level and length together. DSP after the echo in the effects loop; with either effect up, each speaker gets its own power stage, for stereo.</dd>
 <dt>Output</dt><dd>The final level in decibels, after the cabinet and mic. It doesn't change the tone.</dd>
 </dl>
-<p class="small">Marshall, JCM800 and Silver Jubilee are trademarks of their owner, named only to describe where the Clip idea comes from. Hanwell is not affiliated with Marshall.</p>
+<p class="small">Marshall, JTM45, Plexi, JCM800 and Silver Jubilee are trademarks of their owner, named only to describe the amps Hanwell's circuit draws on. Hanwell is not affiliated with Marshall.</p>
 <footer>LONDON</footer>
 </main>
 <script type="module">
