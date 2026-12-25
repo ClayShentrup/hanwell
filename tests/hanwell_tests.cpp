@@ -307,9 +307,33 @@ static void lowRates() {
     }
 }
 
+// (1.3.2) turning Reverb or Echo up from 0 in silence after playing makes no pop, however long the playing: the capacitors that close
+// a loop (C_PIADD and gate 1's charge; C_YADD, V2a's gate charge, C_J and C_INT) used to keep a history each, a current circled in them
+// that grew with every note, unheard, and the send's capacitor took it over when the loop came in. 60 full-scale notes, then 3 s of rest
+static void effectInPop() {
+    std::printf("Reverb or Echo from 0 to 3 in silence after 60 full-scale notes: no pop\n");
+    const Params owner = P({{"gain", 9.5}, {"jubilee", 4.7}, {"bass", 8.5}, {"middle", 6.8}, {"treble", 7.5}, {"presence", 6}, {"feedback", 6.6}, {"sag", 2.8}, {"master", 4.3}, {"bright", 1}});
+    struct Case { const char* name; Params p; double fs; bool echo; };
+    for (const Case& c : {Case{"all on 10", ALL10, 48000, false}, Case{"all on 10", ALL10, 48000, true}, Case{"gain 9.5, master 4.3", owner, 48000, true},
+                          Case{"all on 10", ALL10, 8000, false}, Case{"all on 10", ALL10, 44100, false}, Case{"all on 10", ALL10, 96000, true}, Case{"all on 10", ALL10, 192000, false}}) {
+        Params p = c.p; p.echo = p.reverb = 0; Engine e; e.setParams(p); e.prepare(c.fs);
+        const auto note = plucks(0.15, 1.0, c.fs); double l, r, loud = 0, pop = 0;
+        for (int k = 0; k < 60; ++k) for (float v : note) { e.tick(v, l, r); loud = std::max(loud, std::abs(l)); }
+        // the circling part is held in one place only: nothing is left in the capacitors across the gates
+        const double held = std::abs(*Engine::capState(e.jy, 3, -1)) + std::abs(e.v2aq.ia) + std::abs(e.ch[0].g1q.ia);
+        for (int i = 0; i < (int)(3 * c.fs); ++i) e.tick(0, l, r);
+        (c.echo ? p.echo : p.reverb) = 3; e.setParams(p);
+        for (int i = 0; i < (int)(0.5 * c.fs); ++i) { e.tick(0, l, r); pop = std::max({pop, std::abs(l), std::abs(r)}); }
+        char nm[120]; std::snprintf(nm, sizeof nm, "%s in, %s, %.4g kHz: peak re the loudest note", c.echo ? "Echo" : "Reverb", c.name, c.fs / 1000);
+        const double v = 20 * std::log10(pop / loud + 1e-15); check(v < -100, nm, "%.1f dB (limit %.0f)", v, -100);
+        if (c.fs == 48000) { std::snprintf(nm, sizeof nm, "  nothing circles in the gates' capacitors (%s)", c.name); check(held == 0, nm, "%.2g A (limit %.0g)", held, 0.0); }
+    }
+}
+
 int main(int argc, char** argv) {
     const bool update = argc > 1 && !std::strcmp(argv[1], "--update");
     if (argc > 1 && !std::strcmp(argv[1], "--low-rates")) { lowRates(); std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures); return failures ? 1 : 0; }
+    if (argc > 1 && !std::strcmp(argv[1], "--effect-in")) { effectInPop(); std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures); return failures ? 1 : 0; }
     const std::vector<Golden> golden = {
         {"clean", P({{"gain", 2}, {"master", 4}, {"bright", 1}}), 0.3},
         {"crunch", P({{"gain", 5}, {"master", 3}}), 0.3},
@@ -610,6 +634,7 @@ int main(int argc, char** argv) {
     }
 
     lowRates();
+    effectInPop();
 
     // (1.3) the latency the plug-in reports (setLatencySamples) is the dry path's converter delay: within 1 sample of the
     // upsampler + downsampler's group delay measured at 1 kHz (phase slope between 990 and 1010 Hz: unwrapped up to 200 samples at 8 kHz), at every host rate

@@ -358,8 +358,9 @@ jobs:
           path: x86_rates.json
           retention-days: 7
 
-  # (1.3.1) the hotfix's promise: from 22.05 kHz up every render is byte-identical to v1.3.0's (tools/bit_identity.py: every
-  # rate from 22.05 to 192 kHz, hot / clean / Clip / Sag / effects, knob moves, the loop relay, blocks of 17), on x86_64 and arm64
+  # (1.3.2) the hotfix's promise: the sound is v1.3.1's, the difference under -100 dB in every render (tools/bit_identity.py: every
+  # rate from 8 to 192 kHz, hot / clean / Clip / Sag / effects, knob moves, the loop relay, blocks of 17), on x86_64 and arm64. Not
+  # byte-identical, as 1.3.1 was to 1.3.0: the fix moves a current between capacitors, so the sums round differently
   bit_identity:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -376,15 +377,15 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
-      - name: v1.3.0's renderer and this one, byte for byte from 22.05 kHz up
+      - name: v1.3.1's renderer and this one, the difference under -100 dB at every rate
         timeout-minutes: 50
         run: |
-          mkdir -p build v130 tmp && export TMPDIR="$PWD/tmp" && git archive v1.3.0 source tools | tar -x -C v130
+          mkdir -p build v131 tmp && export TMPDIR="$PWD/tmp" && git archive v1.3.1 source tools | tar -x -C v131
           CXX=$(command -v clang++ || command -v c++)
-          $CXX -O3 -DNDEBUG -std=gnu++20 -pthread -Iextern/rootstock/include v130/tools/hanwell_cli.cpp -o build/cli_v130
+          $CXX -O3 -DNDEBUG -std=gnu++20 -pthread -Iextern/rootstock/include v131/tools/hanwell_cli.cpp -o build/cli_v131
           $CXX -O3 -DNDEBUG -std=gnu++20 -pthread -Iextern/rootstock/include tools/hanwell_cli.cpp -o build/cli_new
           uname -m
-          python3 tools/bit_identity.py build/cli_v130 build/cli_new
+          python3 tools/bit_identity.py build/cli_v131 build/cli_new --against v1.3.1 --null-db -100 --rates 8000,11025,16000,22050,24000,32000,44100,48000,88200,96000,176400,192000
 
   # (1.3.1) the released installers on clean runners (pkg-audit.yml): on a release tag, a gate the release needs
   pkg_audit:

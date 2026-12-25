@@ -591,6 +591,7 @@ private:
     static const CSStage& pwS() { return stages().pw; }
     double coldVx = 0, coldIg = 0, kCold = 0, coldH = 0, coldDH = 0;   // the cold clipper's bypass cap (its voltage), its gate's conduction, dt / COLD_CS, the cap's net current at the last sample
     double coldU = 0, coldUClip = 0;   // ln of the cold clipper's gate-network port resistance (the Gain pot; with Clip up, the hold buffer's CLIP_ROUT)
+    static constexpr int JY_J = 1, JY_INT = 2, JY_YADD = 3, STACK_PI = 4, PIN_PIADD = 1;   // these capacitors' places among their networks' (in the order build adds them)
     Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn; Network<4> gn;   // kn: the Clip strings' node; gn: the Clip stage's hold buffer into the cold clipper's gate
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
         OSUp up; OSDown dn; CoupledGate ga, gb; Network<4> spk, spkSat; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
@@ -665,7 +666,10 @@ private:
         v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2aS(), vt, rt, PRE_VDD);
         for (int it = 0; it < 8 && !v2aq.near(g); ++it) { v2aq.linearize(g); v2aq.thevenin(v0, r, vt, rt); g = CoupledGate::clampGate(v2aS(), vt, rt, PRE_VDD); }
         v2aq.commit(g); double I = (v0 - g) / r;
-        vd4 = v2aS().drain(jy.commit(a2, &I), PRE_VDD); }
+        vd4 = v2aS().drain(jy.commit(a2, &I), PRE_VDD);
+        // (1.3.2) one history for the capacitors that close a loop (GateCharge::takeCurrent): C_YADD and the gate's charge lie across the
+        // same nodes, and C_J, C_INT and that pair go round from ground to ground; the loop's current is moved into C_J and C_INT. The nodes' sums stay as they are
+        const double y = jy.st[JY_YADD] - v2aq.takeCurrent(); jy.st[JY_YADD] = 0; jy.st[JY_INT] -= y; jy.st[JY_J] += y; }
         // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
         // with the loop in, into the send buffer
         HW_PROF(STACK);
@@ -673,13 +677,14 @@ private:
         HW_TAP(2, sf);
         double Ip = 0;
         if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r); Ip = (v0 - g) / r; }
-        const double g1 = stack.commit(sf, &Ip); HW_TAP(3, g1); return g1;
+        const double g1 = stack.commit(sf, &Ip); if (!fxOn) stack.st[STACK_PI] -= ch[0].g1q.takeCurrent();   // gate 1's charge and C_PIADD: one history
+        HW_TAP(3, g1); return g1;
     }
     // a return into a phase inverter's gate 1 (22k, 220n, the gate's leak), its junction current drawn at the gate (a port)
     inline double gate1(Channel& c, double v) {
         const double v0 = c.pin.portOpen(0, v), r = c.pin.Z[0][0];
         const double I = (v0 - gate1Solve(c, v0, r)) / r;
-        return c.vg1 = c.pin.commit(v, &I);
+        c.vg1 = c.pin.commit(v, &I); c.pin.st[PIN_PIADD] -= c.g1q.takeCurrent(); return c.vg1;   // one history (GateCharge::takeCurrent)
     }
     // gate 1 behind (v0, r): its junction charge (g1q) and conduction (the pair's gate solve), committed
     inline double gate1Solve(Channel& c, double v0, double r) {

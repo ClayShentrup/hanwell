@@ -678,6 +678,10 @@ template <class Q> struct GateCharge {
     inline void thevenin(double v0, double r, double& v, double& rr) const { const double d = 1 / (1 + r * gq); v = (v0 - r * hq) * d; rr = r * d; }
     inline bool near(double g) const { return std::abs(g - vgp) <= TOL_V; }
     inline void commit(double g) { ia = gq * g + hq; qa = qp + ce * (g - vgp); g3 = g2; g2 = g1; g1 = g; }
+    // (1.3.2) the charge's history current, handed to a network's capacitor across the same two nodes (its history: hist -= takeCurrent()).
+    // With a history each, the trapezoidal rule leaves a current circling between the two that no node voltage shows and that grows by
+    // the same step with every note: unheard until an effect came in, which then popped, louder the longer the amp had been played
+    inline double takeCurrent() { const double i = ia; ia = 0; return i; }
 };
 // the phase inverter's gate 1: its charge over its swing with gate 2 and the rail where they are this sample
 struct PairQ { const Tab3* t = nullptr; double g2 = 0, rail = 0; inline double withSlope(double v, double& s) const { return t->withSlope(v - g2, g2, rail, s); } };
