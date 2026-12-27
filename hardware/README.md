@@ -1,5 +1,7 @@
 # Hanwell hardware
 
+**Don't build the hardware from these files yet.** Checks for the next version found op-amp stages with too little stability margin: once built, with real wiring, they could oscillate. These files very likely have the same problem. Please wait for version 1.4, which corrects it. The plug-in is not affected.
+
 Hanwell is designed as a circuit you could build: JFET gain stages and a class AB power amplifier, no valves and no class D. The plug-in simulates this circuit, part for part. Every value lives in [`design.py`](design.py), which generates both the plug-in's constants ([`source/dsp/HanwellCircuit.h`](../source/dsp/HanwellCircuit.h)) and the ngspice netlist ([`netlist.py`](netlist.py)), so the two cannot drift apart.
 
 ## How it was designed

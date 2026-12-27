@@ -18,6 +18,8 @@ The installer package asks for your Mac password, since it puts the plug-ins in 
 
 ## The circuit
 
+**Don't build the hardware from these files yet.** Checks for the next version found op-amp stages with too little stability margin: once built, with real wiring, they could oscillate. These files very likely have the same problem. Please wait for version 1.4, which corrects it. The plug-in is not affected.
+
 Every part is in [`hardware/`](hardware/), with the reasoning, the SPICE netlist and a parts list. The plug-in simulates that netlist, and the tests hold it to ngspice: small signal within 0.19 dB, stepped sines within 0.05 dB and 0.3 THD points, and a DI phrase and a multitone third octave by third octave (worst band -23 dB of residual).
 
 | Stage | What it is |
