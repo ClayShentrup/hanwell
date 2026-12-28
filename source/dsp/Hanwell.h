@@ -244,8 +244,8 @@ struct Pots {
         using namespace hwc;
         static const rs::CustomTaper<5> t = [] { const double xs[5] = {0, 0.25, 0.5, 0.75, 1}, ys[5] = {0, PRES_LAW[0], PRES_LAW[1], PRES_LAW[2], 1}; return rs::CustomTaper<5>(xs, ys); }();
         return R_PRESPOT * (std::pow(L131_PRES_K, 1 - t(clampd(k / 10, 0, 1))) - 1) / (L131_PRES_K - 1) + R_PRESMIN; }
-    static double middleR(double k) {   // ohms: a 1k linear and a 2.2k L rheostat in series, R_MIDPAR across, then R_MIDMIN
-        using namespace hwc; const double x = softEnds(clampd(k / 10, 0, 1), 0.0005, 0.999); return par(R_MIDA * x + R_MIDL * potL(x), R_MIDPAR) + R_MIDMIN; }
+    static double middleR(double k) {   // ohms: a 1k linear rheostat with R_MIDAP across it and a 2.2k L one in series, R_MIDPAR across both, then R_MIDMIN
+        using namespace hwc; const double x = softEnds(clampd(k / 10, 0, 1), 0.0005, 0.999); return par(par(R_MIDA * x, R_MIDAP) + R_MIDL * potL(x), R_MIDPAR) + R_MIDMIN; }
     static double sagR(double k) {   // the emulated source resistance (ohms): (1.4) a 22k linear rheostat, SAG_RPAR across it, in the droop
         if (k < 0.05) return 0;      // amplifier's gain leg; below 0.05 its end: D = 0 (1.4: no relay, the servo stays in)
         using namespace hwc; return SAG_REFF * par(SAG_RMOD * clampd(k / 10, 0, 1), SAG_RPAR) / par(SAG_RMOD, SAG_RPAR);
@@ -364,11 +364,11 @@ struct Hall {
 
 // (1.4) the defaults on the plain pots: 1.4's pre-pot 6 / 7.7 / 8.3 / 7.5 / 4.8 / 5.6 / 0.5 / 4.3 at the same pot positions, on the final laws (Presets.h)
 struct Params {
-    double gain = 6.78, bass = 7.11, middle = 8.13, treble = 7.66, presence = 5.11, feedback = 5.69, sag = 0.71, jubilee = 0, master = 4.3;
+    double gain = 6.78, bass = 7.11, middle = 8.32, treble = 7.66, presence = 5.11, feedback = 5.69, sag = 0.71, jubilee = 0, master = 4.3;
     bool bright = false;
     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
     double inputVolts = 1.6, trimDb = 0;
-    // (1.4) Speaker out: what the output carries after the speaker (MIC_MODEL.md): 0 Line (the speaker terminals, the speaker's
+    // (1.4) Speaker out: what the output carries after the speaker: 0 Line (the speaker terminals, the speaker's
     // load still in the circuit; the cab and mic filters bypassed), 1 Cab (the cabinet heard in front of it, no microphone: Mic
     // (classic) with an estimated close-mic signature removed), 2 Mic (classic) (1.3's fitted cab and close mic: the default),
     // 3 Mic (SM57) (Cab plus a model of an SM57 on axis 2.5 cm from the cone's centre). Until 1.4 a bool cabOn (on = 2, off = 0)
@@ -388,6 +388,7 @@ struct Stages {
     CSStage cold, v2a, pw; DiffPair pi; Follower sf;
     double cinCold = 0, cinV2a = 0, cinPi = 0, cinPw = 0;   // the gates' input capacitances (Cgs, and Cgd times the stage gain)
     double coldVx0 = 0, coldVd0 = 0;   // the cold clipper's bypass-cap voltage and drain at rest
+    double coldRd = 0;   // its drain resistor with BU2's divider across it
     double vddV1 = 0, vddCold = 0, vddV2a = 0, vddSf = 0;   // (1.4) each J201's supply: its drain feed's node
     Tab2 pwQ, v2aQ, v1Q;   // the power-character gates', V2a's and V1's junction charge (CoupledGate, GateCharge): shared, never per engine
     Stages() {
@@ -399,12 +400,17 @@ struct Stages {
         // with its supply); the playing's slow shift of the mean current (microamps x R_DF) is left out
         auto fed = [&](double rd, double rs) { double v = PRE_VDD; for (int i = 0; i < 4; ++i) { CSStage q; q.rd = rd; q.rs = rs; q.vdd = v; double d, s0; q.solve(0, v, d, s0); v = PRE_VDD - R_DF * (v - d) / rd; } return v; };
         vddV1 = fed(V1_RD, V1_RS); vddCold = fed(COLD_RD, COLD_RS); vddV2a = fed(V2A_RD, V2A_RS);
+        // BU2's divider hangs on the cold clipper's drain and ends at the reference TR-BU2 sets so that the buffer's input rests at 0 V: the drain
+        // sees R_B2T to ground at rest, R_B2T + R_B2B behind that reference otherwise. As drain resistor and supply (Thevenin); it lowers the
+        // rest voltage 0.24 V
+        { const double Rq = R_B2T + R_B2B; coldRd = COLD_RD * Rq / (COLD_RD + Rq); const double v0 = vddCold; double d0 = 18, s0;
+          for (int i = 0; i < 8; ++i) { CSStage q; q.rd = coldRd; q.rs = COLD_RS; vddCold = v0 - (v0 + d0 * R_B2B / R_B2T) * COLD_RD / (COLD_RD + Rq); q.vdd = vddCold; q.solve(0, vddCold, d0, s0); } }
         // the cold clipper: COLD_RS1 unbypassed, the rest of COLD_RS behind COLD_CS (the bypass mod). With the cap's voltage vx as a
         // slow state, the stage is an unbypassed one on COLD_RS1 whose gate and rail sit vx lower: tabulated over gate and rail
         // (rows from its supply - 5.5 V to + 1 V: at rest it is read 0.3 V under the supply), read at (gate - vx, supply - vx), its drain and source shifted back up by vx
-        { CSStage dc; dc.rd = COLD_RD; dc.rs = COLD_RS; dc.vdd = vddCold; double d0, s0; dc.solve(0, vddCold, d0, s0);
+        { CSStage dc; dc.rd = coldRd; dc.rs = COLD_RS; dc.vdd = vddCold; double d0, s0; dc.solve(0, vddCold, d0, s0);
           coldVx0 = s0 * (COLD_RS - COLD_RS1) / COLD_RS; coldVd0 = d0; }   // the DC operating point (the whole COLD_RS unbypassed at DC)
-        cold.rd = COLD_RD; cold.rs = COLD_RS1; cold.vdd = vddCold; cold.build(-3, 13.5, 3301, vddCold - 5.5, vddCold + 1, 14);   // to 13.5 V: a gate driven hard (its buffer at the rail) follows its source up
+        cold.rd = coldRd; cold.rs = COLD_RS1; cold.vdd = vddCold; cold.build(-3, 13.5, 3301, vddCold - 5.5, vddCold + 1, 14);   // to 13.5 V: a gate driven hard (its buffer at the rail) follows its source up
         // the cold clipper's gate clamp, over the gate network's port resistance as well: the Gain pot moves that
         // resistance (about 95 R at 0 to 13k at 10, at sample rates from 22 to 192 kHz), so the pot rebuilds nothing
         cold.buildClampR(COLD_RLO, COLD_RHI, 49, BUF_SWING);   // the gate network is fed by a buffer: |v| <= 13.5 V
@@ -462,14 +468,19 @@ public:
         { OSUp u; OSDown d; u.prepare(OS, lin); d.prepare(OS, lin); double num = 0, den = 0, b[kMaxOS];
           for (int n = 0; n < 4096; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); const double h = d.process(b); num += n * h; den += h; }
           latency = den != 0 ? num / den : 0.0; }
-        for (auto& c : ch) { c.up.prepare(OS / fxK, lin && fxK == 1); c.dn.prepare(OS, lin); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = (g == &c.ga ? PI_RDA : PI_RDB) + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->build(FSI); g->reset(stages().pw.vdd); } }   // (1.4) each gate behind its own drain's resistor (until 1.4 both had drain A's 56k: side B, 62k, ran 0.16 % hot)
+        { const double x = kPi * std::min(14000.0, 0.1 * FSI) / FSI; kWarp = x / std::tan(x); kBdf = 1 / (1 + 4 * x * x / 3); }
+        for (auto& c : ch) { c.up.prepare(OS / fxK, lin && fxK == 1); c.dn.prepare(OS, lin); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = (g == &c.ga ? PI_RDA : PI_RDB) + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->setLag(stages().pw, LM_CIN * LM_CDIV / (2 * LM_CIN + LM_CDIV), FSI); g->build(FSI, FSI * kBdf); g->reset(stages().pw.vdd); } }   // (1.4) each gate behind its own drain's resistor (until 1.4 both had drain A's 56k: side B, 62k, ran 0.16 % hot)
         v2aq.fs = FSI;
-        v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = stages().vddV1; v1.rload = R_BUFIN; v1.build(FSI);
+        v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = stages().vddV1; v1.rload = R_B1IN; v1.build(FSI);
         // V1's gate node: the input pad's Thevenin source (820k into 120k) and the gate's own capacitance (Cgs, and Cgd times V1's
         // gain: about 47 pF, a pole near 32 kHz, as the netlist's J201 has it), trapezoidal
         { const double gs = (RIN1 + RIN2) / (RIN1 * RIN2); v1r = 1 / gs + R_GSTOP; }   // V1's gate: the pad's Thevenin and the gate stopper; its capacitance is its junction charge and C_GIN (v1q)
         v1q.fs = FSI; bindCharges();
-        bkJ1.set(1 / (2 * kPi * C_JIN * R_JBIAS), FSI); bkJ2.set(1 / (2 * kPi * C_JOUT * (RIN1 + RIN2)), FSI); bkB1.set(1 / (2 * kPi * C_BUFIN * (R_BUFIN + v1.rout)), FSI);
+        bkJ1.set(1 / (2 * kPi * C_JIN * R_JBIAS), FSI); bkJ2.set(1 / (2 * kPi * C_JOUT * (RIN1 + RIN2)), FSI); bkB1.set(1 / (2 * kPi * C_B1IN * (R_B1IN + v1.rout)), FSI);
+        {   // the effects board's two coupling capacitors in a row, each into 100k, the second's shared with the return op-amp's own 100k: two real corners, 0.7 and 7.3 Hz
+          const double r2 = R_RETC * R_RETI / (R_RETC + R_RETI), a1 = C_RETI * (2 * R_RETC + r2), a2 = C_RETI * C_RETI * R_RETC * r2, d = std::sqrt(a1 * a1 - 4 * a2);
+          for (auto* b : {&bkRa, &bkRb}) b->set((a1 + d) / (4 * kPi * a2), FSI);
+          for (auto* b : {&bkRa2, &bkRb2}) b->set((a1 - d) / (4 * kPi * a2), FSI); }
         bkB3.set(1 / (2 * kPi * C_B3IN * (R_B3T + R_B3B)), FSI);
         // BU2's divider as built: R_B2T || C_B2T over R_B2B || (C_B2B + the op-amp's input), behind the drain resistor, with J2's gate-drain
         // junction at rest on the drain: the two legs' time constants differ by 1.5 % (a 0.08 dB shelf from 2 kHz) and the string loads the
@@ -478,14 +489,16 @@ public:
           // Zt = R_B2T / (1 + s tt), Zb = R_B2B / (1 + s tb); H = Zb / (Zt + Zb + Rs (1 + (Zt + Zb) s Cj))
           const double Rt = R_B2T, Rb = R_B2B, R0 = Rt + Rb, Rx = Rt * tb + Rb * tt;   // (Zt + Zb)(1 + s tt)(1 + s tb) = R0 + s Rx
           coldLd.secondOrder(1, tt, 0, 1, (Rx + Rs * (tt + tb) + tj * R0) / (R0 + Rs), (Rs * tt * tb + tj * Rx) / (R0 + Rs), 2 * FSI); }
-        kb1 = R_BUFIN / (R_BUFIN + v1.rout); kb2 = R_B2B / (R_B2T + R_B2B + stages().cold.rout) * (1 + R_B2F / R_B2G);   // BU2 behind its divider, made up by its gain (1.4); DC-coupled, its rest at 0 V by TR-BU2
-        // each power section's input with the loop in: the return's 22k -> 220n -> gate 1 (the leak and capacitance the
-        // gate presents, as on the Master with the loop out)
+        kb1 = R_B1IN / (R_B1IN + v1.rout); kb2 = R_B2B / (R_B2T + R_B2B) * (1 + R_B2F / R_B2G);   // BU2 behind its divider, made up by its gain (1.4); DC-coupled, its rest at 0 V by TR-BU2
+        kFb2 = 1 / (R_FB2LEAK * C_FB2 * FSI);
+        // each power section's input: the return stage through 1k + 1k + 8k (the mute's shunts stand between them) -> 220n -> gate 1 and its 100k leak
+        
         for (auto& c : ch) {
-            c.pin.clear(); c.pin.rs = R_RET; c.pin.C(0, 1, C_PIIN); c.pin.R(1, -1, R_PILEAK / (1 - stages().pi.kj)); c.pin.C(1, -1, C_PIADD);   // gate 1's own capacitance is its junction charge (g1q)
-            c.g1q.fs = FSI;
-            c.dA.R = PI_RDA; c.dB.R = PI_RDB; c.dA.cm = c.dB.cm = C_MILLER; c.dA.fs = c.dB.fs = FSI;
-            c.pin.out = 1; c.pin.ports(1); c.pin.build(FSI);
+            c.pin.clear(); c.pin.rs = R_MUA + R_MUB + R_RET; c.pin.C(0, 1, C_PIIN);
+            c.pin.R(1, -1, R_PILEAK / (1 - stages().pi.kj));   // the leak is bootstrapped by the tail junction; gate 1's capacitance is its junction charge (g1q)
+            c.g1q.fs = FSI * kBdf;
+            c.dA.R = PI_RDA; c.dB.R = PI_RDB; c.dA.cm = c.dB.cm = C_MILLER; c.dA.fs = c.dB.fs = FSI * kBdf;
+            c.pin.out = 1; c.pin.ports(1); c.pin.build(FSI * kWarp);
         }
         jub.set(JUB_UP_V, JUB_UP_NVT, JUB_DN_V, JUB_DN_NVT); symNow = 0;
         // the Clip stage's fixed networks: the LED strings' node K behind CLIP_RS (read by a buffer, its 10M bias), and the hold
@@ -512,7 +525,7 @@ public:
     void resetCircuit() {
         using namespace hwc;
         aaup.reset(); fxDn.reset(); v1.vs = v1.vsBias = v1.vsq; v1gq = v1iq = 0; coldVx = stages().coldVx0; coldIg = 0; coldH = 0; v1.fPrev = 0; v1q.q.vs = v1.vsq; v1q.reset(0); strI = strQ = 0;
-        for (auto* b : {&bkJ1, &bkJ2, &bkB1, &bkB3}) b->x = 0;
+        for (auto* b : {&bkJ1, &bkJ2, &bkB1, &bkB3, &bkRa, &bkRb, &bkRa2, &bkRb2}) b->x = 0;
         coldLd.reset();
         volN.reset(); jy.reset(); v2aq.reset(0); stack.reset(); kn.reset(); gcv = gci = 0; echoL.reset();
         if (!rs::isFinite(echoD)) echoD = clampd(p.echoMs, 60, 1000) * 1e-3 * fsFx;   // (1.3.1) the tape's time, if a fault took it (else it glides on)
@@ -520,8 +533,8 @@ public:
         if (!rs::isFinite(wow.c + wow.s)) wow.set(0.27, fsFx);   // (1.4) and for the tape's wow (else it goes on from where it is)
         plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.pa.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.at2(0, PI_VDD); c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
-            for (auto* b : {&c.hpA, &c.hpB, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
+            c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.pa.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.at2(0, PI_VDD); c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); double k; c.q2a = CoupledGate::CGD0 * CoupledGate::DQ::q(Pq.qj(PI_VDD) - Pq.qb(PI_VDD), k); } c.vfb = c.vfbPrev = c.vfbPrev2 = 0; c.iout = c.vspk = c.ipi = c.ipw = c.vg1 = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
+            for (auto* b : {&c.hpA, &c.hpB, &c.hpC, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
             for (auto& b : c.dc) b.reset(); for (auto& b : c.d57) b.reset();
         }
         // the supply at rest
@@ -534,9 +547,10 @@ public:
             const double ij = ipi + ipw; Bp = VNL - RSRC * (IQ + ij);
             Dp = 0; Bop = Bp - SAG_DSTAND; Bon = Bn - SAG_DSTAND; (void)sr;   // (1.4, relay-less) at rest the sense reads nothing: the standing drop, at every Sag setting
             Vemu = Vj - EMU_DIV_R * ipw; Vj = Bop - RFEED * ij; } }
-        for (auto& c : ch) quiescent(c.qa0, c.qb0);
+        for (auto& c : ch) { quiescent(c.qa0, c.qb0); c.jjd = c.ig1 = c.vcf = 0; }
+        qjRest = qjV; wtS = wtV = wtV1 = 0;
         { double vd, vs; pwS().at(PW_BIAS, Vemu, vd, vs);   // (1.4) the LM3886 section's input couplings charged to the drains at rest
-          for (auto& c : ch) { c.hpA.z1 = -c.hpA.b0 * vd; c.hpB.z1 = -c.hpB.b0 * vd; c.paO1 = c.paDa = c.paIx = c.paDO = c.paDI = 0; } }
+          for (auto& c : ch) { c.hpA.z1 = -c.hpA.b0 * vd; c.hpB.z1 = -c.hpB.b0 * vd; c.paO1 = c.paDa = c.paIx = c.paDO = c.paDI = 0; c.paLin = true; } }
     }
     // before prepare() there is nothing to rebuild: the parameters are only stored, and prepare() applies them
     // a knob is a pot turned by a hand, not a switch: once audio runs, a new setting glides there over kGlide seconds, the
@@ -547,7 +561,7 @@ public:
         Params np = np0;
         for (auto f : {&Params::gain, &Params::bass, &Params::middle, &Params::treble, &Params::presence, &Params::feedback, &Params::sag, &Params::jubilee, &Params::master, &Params::reverb, &Params::echo, &Params::echoMs, &Params::inputVolts, &Params::trimDb})
             if (!rs::isFinite(np.*f)) np.*f = tgt.*f;   // (1.4) a knob sent as a NaN or infinite stays where it is
-        np.jubilee = std::round(clampd(np.jubilee, 0, 10));   // (1.4) Clip is an 11-position switch: a setting is a position
+        np.jubilee = std::round(clampd(np.jubilee, 0, hwc::CLIP_N));   // (1.4) Clip is a 12-position switch: a setting is a position
         if (!prepared) { p = tgt = np; return; }
         if (np == tgt) return;
         if (!running) { tgt = np; gliding = brGlide = cfGlide = false; brV.settle(np.bright); cfA.settle(np.jubilee < 0.5); cfB.settle(np.jubilee >= 0.5); spkSettle(np.cabMode); update(np, false); return; }
@@ -583,12 +597,13 @@ public:
     }
     inline void tickNow(double x, double& oL, double& oR) {
         double m[kMaxOS]; preamp(rs::sanitize(x, 100.0), m);   // a non-finite input sample (a host's NaN) is silence, not a dead amp
-        if (!fxOn) {   // effects loop switched out: the Master drives the phase inverter, both speakers alike
+        if (!fxOn) {   // effects loop switched out: the send buffer drives the return stages itself, both speakers alike
             double y[kMaxOS];
-            for (int k = 0; k < OS; ++k) { spkStep(); y[k] = power(ch[0], m[k]); { HW_PROF(SUPPLY); supply(ch[0], ch[0]); } }
+            for (int k = 0; k < OS; ++k) { spkStep(); double g; { HW_PROF(RETURN); const double w = masterOut(ch[0], m[k]); g = gate1One(ch[0], buf(kRet * w)); } y[k] = power(ch[0], g); { HW_PROF(SUPPLY); supply(ch[0], ch[0]); } }
             double y0; { HW_PROF(DN); y0 = ch[0].dn.process(y); }
             oL = oR = guarded(y0) * gOut; return;
         }
+        for (int k = 0; k < OS; ++k) m[k] = masterIn(m[k]);
         if (fxK == 1) { double eL, eR; { HW_PROF(FX); effects(send(m), eL, eR); } powerPair(eL, eR, oL, oR); return; }
         // (1.3.1, under 22.05 kHz) fxK effects samples per host sample, each from its share of the inner-rate block
         double eL[kMaxOS], eR[kMaxOS], ua[kMaxOS], ub[kMaxOS]; const int h = OS / fxK;
@@ -620,7 +635,7 @@ private:
     static constexpr double kGlide = 0.03, kGlideRate = 12000;
     int glideStep = 16;
     Params tgt, from; bool gliding = false, running = false, snap = false; int glidePos = 0, glideLen = 1;
-    // (1.4) Speaker out's four paths, mixed after the speaker at the oversampled rate (MIC_MODEL.md 5.1): out = sum spkG[i] x
+    // (1.4) Speaker out's four paths, mixed after the speaker at the oversampled rate: out = sum spkG[i] x
     // spkT[i] x path i. A move glides from the gains it is at to the new position over kSpkGlide (a raised cosine, linear in
     // amplitude: the paths are correlated); settled, only that path is output (Mic (classic) is then 1.3's output exactly)
     static constexpr double kSpkGlide = 0.04;
@@ -744,6 +759,7 @@ private:
     // the DSP's two returns (converters: the oversampling filters; the return stages, gain kRet, swing +/-13.5 V), each
     // into its own power section through that section's input coupling, on the shared supply
     static constexpr double kRet = 1 + hwc::R_RETF / hwc::R_RETG;
+    static constexpr double kGsrc = hwc::R_GSRCB / (hwc::R_GSRCT + hwc::R_GSRCB) * (1 + hwc::R_WFF / hwc::R_WFG);   // the divider ahead of the Gain network times the wiper's follower
     inline void powerPair(double eL, double eR, double& oL, double& oR) {
         double ua[kMaxOS], ub[kMaxOS];
         { HW_PROF(RETURN); ch[0].up.process(eL, ua); ch[1].up.process(eR, ub); }
@@ -754,7 +770,7 @@ private:
         double ya[kMaxOS], yb[kMaxOS];
         for (int k = 0; k < OS; ++k) {
             spkStep(); double ga_, gb_;
-            { HW_PROF(RETURN); gate1Pair(ch[0], ch[1], buf(kRet * ua[k]), buf(kRet * ub[k]), ga_, gb_); }
+            { HW_PROF(RETURN); gate1Pair(ch[0], ch[1], buf(kRet * bkRa2(bkRa(ua[k]))), buf(kRet * bkRb2(bkRb(ub[k]))), ga_, gb_); }
             power2(ga_, gb_, ya[k], yb[k]);
             { HW_PROF(SUPPLY); supply(ch[0], ch[1]); }
         }
@@ -776,28 +792,31 @@ private:
     // 50 Hz) and move a waveform's baseline before the stages that clip it: without them the engine's clipped edges were microseconds off the
     // netlist's (difference R 0.989 at Gain 9.5). Left out: the LM3886 input's 0.70 Hz (0.8 degrees at 50 Hz)
     struct Block { double k = 0, x = 0; void set(double fc, double fs) { k = 1 - std::exp(-2 * kPi * fc / fs); } inline double operator()(double v) { const double y = v - x; x += k * y; return y; } };
-    Block bkJ1, bkJ2, bkB1, bkB3;
+    Block bkJ1, bkJ2, bkB1, bkB3, bkRa, bkRb, bkRa2, bkRb2;   // bkRa / b (2): the effects board's coupling capacitors at the two returns, two in a row
     Biquad coldLd;   // the cold clipper's drain into BU2's divider: the caps across it and on the drain (see setup)
     double coldVx = 0, coldIg = 0, kCold = 0, coldH = 0;   // the cold clipper's bypass cap (its voltage), its gate's conduction, dt / COLD_CS, the cap's net current at the last sample
     double gateR = 1, gateGc = 0, gateRt = 1, gateLn = 0, gcv = 0, gci = 0;   // (option A) the gate's source resistance (cells + R_GATESER), its cap's companion conductance, their parallel and its ln; the cap's voltage and current
-    // (1.4) Clip's bypass crossfade: a dual vactrol pair the switch's bypass deck lights (C: position 0 lights A, 1-10 light B,
+    // (1.4) Clip's bypass crossfade: a dual vactrol pair the switch's bypass deck lights (C: position 0 lights A, 1-11 light B,
     // VTL5C3/2 cells), A's cells between the wiper and the gate and at the post's unity tap, B's between the hold's output
     // network and the gate and at the post's makeup tap: 0 A lit .. 1 B lit, where its fade started; the cells' resistances; the
     // wiper path's gate current at the last sample (the stage reads the wiper under it while both cells conduct)
     Vactrol cfA, cfB; double cfU = 0, cfRA = 0, cfRB = 0, clipPostS = 1; bool cfGlide = false; int cfPos = 0;
-    static constexpr int JY_J = 1, JY_INT = 2, JY_YADD = 3, STACK_PI = 4, PIN_PIADD = 1;   // these capacitors' places among their networks' (in the order build adds them)
+    static constexpr int JY_J = 1, JY_INT = 2, JY_YADD = 3;   // these capacitors' places among their networks' (in the order build adds them)
     Network<5> volN; Network<4> jy; Network<8> stack; Network<2> kn;   // kn: the Clip strings' node (1.4, option A: the hold's replica network, gn, is gone)
     struct Channel {   // one phase inverter, power-character stage, class AB amp, speaker and feedback loop
-        OSUp up; OSDown dn; CoupledGate ga, gb; Network<3> fbN; Network<2> pin;   // pin: the input from the loop's return
+        OSUp up; OSDown dn; CoupledGate ga, gb; Network<3> fbN; Network<3> pin;   // pin: the input from the loop's return
         // (1.4) the LM3886 section (design.py LM_*): the drains' input couplings (hpA, hpB: high-passes, the divider's 1/2 applied
         // after), and from the difference amplifier on, one network (pa)
-        Biquad hpA, hpB; SSNet<14, 10, 3, 6> pa; double paFs = 0;
+        Biquad hpA, hpB, hpC; SSNet<14, 10, 3, 6> pa; double paFs = 0;
         GateCharge<PairQ> g1q;   // the phase inverter's gate-1 junction charge
         Biquad cab0, cab1, cab2, cab3, cab4, cab5, cab6;
-        Biquad dc[4], d57[4];   // (1.4) Speaker out: Dcab (classic -> Cab) and D57 (Cab -> Mic (SM57)), MIC_MODEL.md 4.1
+        Biquad dc[4], d57[4];   // (1.4) Speaker out: Dcab (classic -> Cab) and D57 (Cab -> Mic (SM57))
         DrainCharge dA, dB;   // the pair's drains: C_MILLER and the gate-drain junctions
-        double vfb = 0, vfbPrev = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0, paO1 = 0, paDa = 0, paIx = 0, paDO = 0, paDI = 0; bool paLin = true;   // pa*: the LM3886's look-ahead solve   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
+        double vfb = 0, vfbPrev = 0, vfbPrev2 = 0, iout = 0, vspk = 0, ipi = 0, ipw = 0, vg1 = 0, paO1 = 0, paDa = 0, paIx = 0, paDO = 0, paDI = 0; bool paLin = true;   // pa*: the LM3886's look-ahead solve   // ipi, ipw: the stages' supply currents; vg1: gate 1 (loop in)
         double qa0 = 0, qb0 = 0;   // the phase inverter's drains at rest when the engine was reset (what their coupling capacitors hold)
+        double q2a = 0;   // gate 2's charge, the last step's
+        double vcf = 0;   // C_FB2's voltage (the feedback's coupling into gate 2)
+        double jjd = 0, ig1 = 0;   // the tail junction off its rest at reset, and gate 1's junction current (masterOut)
         double drop1 = 0;   // the phase inverter's gate 1: the last solve's drop across its source (where the next solve starts)
         double mPrev = 0, gaPrev = hwc::PW_BIAS, gbPrev = hwc::PW_BIAS;   // the last sample's gate 1 and power-character gates (ADAA)
     } ch[2];
@@ -846,9 +865,9 @@ private:
         double a2;
         { HW_PROF(GAINNET);
         double g2;
-        { double z = 0; const double w = volN.commit(p1, &z); double vs;
+        { double z = 0; const double w = volN.commit(p1 * kGsrc, &z); double vs;
           if (cfU <= 0) { vs = w; strI = strQ = 0; }   // Clip 0: the follower alone (the strings out of circuit hold no charge)
-          else { const double vb = clipStage(w); vs = cfU >= 1 ? vb : (w * cfRB + vb * cfRA) / (cfRA + cfRB); }   // 1-10: the hold; the fade: both cells
+          else { const double vb = clipStage(w); vs = cfU >= 1 ? vb : (w * cfRB + vb * cfRA) / (cfRA + cfRB); }   // 1-11: the hold; the fade: both cells
           const double vt = (vs / gateR + gateGc * gcv + gci) * gateRt;
           const double g = coldVx + S.cold.gateU(vt - coldVx, gateLn);
           const double ic = gateGc * (g - gcv) - gci;   // the cap's current at the solved gate (its companion's update)
@@ -858,8 +877,8 @@ private:
         // CSBypassed::tick)
         // (2026-12-24, speed) Newton from the forward step, the node's slope from the table's own (as CSBypassed::tick)
         double vd2, dvd, d, vx = coldVx + kCold * coldH;
-        auto hx = [&](double x) { double sg, sr; vd2 = x + S.cold.drainSlopes(g2 - x, S.vddCold - x, sg, sr); dvd = 1 - sg - sr; d = -dvd / COLD_RD - 1 / (COLD_RS - COLD_RS1);
-            return (S.vddCold - vd2) / COLD_RD + coldIg - x / (COLD_RS - COLD_RS1); };
+        auto hx = [&](double x) { double sg, sr; vd2 = x + S.cold.drainSlopes(g2 - x, S.vddCold - x, sg, sr); dvd = 1 - sg - sr; d = -dvd / S.coldRd - 1 / (COLD_RS - COLD_RS1);
+            return (S.vddCold - vd2) / S.coldRd + coldIg - x / (COLD_RS - COLD_RS1); };
         double hv = hx(vx);
         bool ok = false;
         for (int it = 0; it < 8; ++it) {
@@ -889,24 +908,36 @@ private:
         // (1.4) one history for the capacitors that close a loop (GateCharge::takeCurrent): C_YADD and the gate's charge lie across the same
         // nodes, and C_J, C_INT and that pair go round from ground to ground; the loop's current is moved into C_J and C_INT. The nodes' sums stay as they are
         const double y = jy.st[JY_YADD] - v2aq.takeCurrent(); jy.st[JY_YADD] = 0; jy.st[JY_INT] -= y; jy.st[JY_J] += y; }
-        // DC-coupled source follower, tone stack, Master, into the phase inverter's gate 1 (its junction current drawn), or
-        // with the loop in, into the send buffer
+        // DC-coupled source follower (the tone stack, the Master and the send buffer: masterIn, masterOut)
         HW_PROF(STACK);
         const double sf = buf(bkB3(S.sf.tick(vd4)) * (BUF3_GAIN * post));   // the follower, then its buffer (behind its divider, the Clip controller's third gang in its lower leg)
         HW_TAP(2, sf);
-        double Ip = 0;
-        if (!fxOn) { const double v0 = stack.portOpen(0, sf), r = stack.Z[0][0]; const double g = gate1Solve(ch[0], v0, r); Ip = (v0 - g) / r; }
-        const double g1 = stack.commit(sf, &Ip); if (!fxOn) stack.st[STACK_PI] -= ch[0].g1q.takeCurrent();   // gate 1's charge and C_PIADD: one history
-        HW_TAP(3, g1); return g1;
+        return sf;
     }
-    // a return into a phase inverter's gate 1 (22k, 220n, the gate's leak), its junction current drawn at the gate (a port)
+    // the tone stack and the Master, then the send buffer (always in the path)
+    inline double masterIn(double sf) { HW_PROF(STACK); const double g1 = buf(stack.process(sf)); HW_TAP(3, g1); return g1; }   // loop in: the wiper's load goes to ground
+    // loop out: the wiper's load goes on through C_WT to the phase inverters' tail junctions, where the speaker's feedback is (netlist.py RWT, CWT). Both power sections alike, so
+    // one branch with both halves. The junction is the last step's mean, moved on by half that step's change, by what this sample's gate 1 does to it and by the feedback's trend (its last three samples; kj: how far the junction follows a gate)
+    inline double masterOut(Channel& c, double sf) {
+        HW_PROF(STACK);
+        const double kj = stages().pi.kj, kap = kj * kRet, G = 4 * hwc::C_WT * FSI;
+        const double w0 = stack.dot(stack.D * sf, stack.Cv), v0 = stack.portOpen(0, sf), Z = stack.Z[0][0], O = stack.Oi[0];   // the wiper and the branch's node with no current drawn
+        const double A = c.jjd - kap * wtV + 0.5 * kap * (wtV - wtV1) + kj * (2.5 * c.vfb - 3.5 * c.vfbPrev + c.vfbPrev2);
+        const double I = (G * (v0 - A - kap * w0) - wtS) / (1 + G * (Z + kap * O));
+        const double w = stack.commit(sf, &I); wtS = 2 * G * (v0 - Z * I - A - kap * w) - wtS; wtV1 = wtV; wtV = w;
+        const double g1 = buf(w); HW_TAP(3, g1); return g1;
+    }
+    double fbRw = 0;   // the Feedback wiper's own resistance
+    double kFb2 = 0;   // a step's share of C_FB2's time constant
+    double wtS = 0, wtV = 0, wtV1 = 0;   // the branch's capacitor (its companion source) and the wiper's last two samples
+    // a return stage into a phase inverter's gate 1 (10k, 220n, the gate's leak), its junction current drawn at the gate (a port)
     // (2026-12-24, speed) both channels', the pieces side by side
     HW_INLINE inline void gate1Pair(Channel& a, Channel& b, double va, double vb, double& ga, double& gb) {
         const double v0a = a.pin.portOpen(0, va), v0b = b.pin.portOpen(0, vb), ra = a.pin.Z[0][0], rb = b.pin.Z[0][0];
         gate1Open(a); gate1Open(b); const double g0 = gate1Close(a, v0a, ra), g1 = gate1Close(b, v0b, rb), Ia = (v0a - g0) / ra, Ib = (v0b - g1) / rb;
         ga = a.vg1 = a.pin.commit(va, &Ia); gb = b.vg1 = b.pin.commit(vb, &Ib);
-        a.pin.st[PIN_PIADD] -= a.g1q.takeCurrent(); b.pin.st[PIN_PIADD] -= b.g1q.takeCurrent();   // one history (GateCharge::takeCurrent)
     }
+    HW_INLINE inline double gate1One(Channel& c, double v) { const double v0 = c.pin.portOpen(0, v), r = c.pin.Z[0][0]; const double g = gate1Solve(c, v0, r), I = (v0 - g) / r; c.ig1 = I; return c.vg1 = c.pin.commit(v, &I); }   // the same for one (loop out)
     // gate 1 behind (v0, r): its junction charge (g1q) and conduction (the pair's gate solve), committed
     inline double gate1Solve(Channel& c, double v0, double r) { gate1Open(c); return gate1Close(c, v0, r); }
     HW_INLINE inline void gate1Open(Channel& c) { c.g1q.q.at2(2 * c.vfb - c.vfbPrev, Vj); c.g1q.prepare(); }   // gate 2 where the loop will put it (its prediction), not a sample late
@@ -935,15 +966,15 @@ private:
     // -95 dB (hot Gain 10 / Clip 10 / Feedback 10). The one half sample left in it, the power-character drains' ADAA mean ahead of
     // the 80 kHz pole, was tried the Holters way (the mean in place of the bilinear average): Feedback 10's 16-20 kHz convergence
     // against 32x got worse (-0.25 dB at 20 kHz, against +-0.2), so it stays.
-    struct Loop { double v0 = 0, v = 0, oa = 0, ob = 0, sa = 0, sb = 0, vda = 0, vdb = 0, sda = 0, sdb = 0, ga = 0, gb = 0, vta = 0, vtb = 0, sga = 0, sgb = 0, dA = 0, dB = 0, xa = 0, xb = 0; };   // xa, xb: what the gates' coupling sees beside the drains' swing (closeLoop)
+    struct Loop { double m = 0, v0 = 0, v = 0, oa = 0, ob = 0, sa = 0, sb = 0, vda = 0, vdb = 0, sda = 0, sdb = 0, ga = 0, gb = 0, vta = 0, vtb = 0, sga = 0, sgb = 0, dA = 0, dB = 0, xa = 0, xb = 0; };   // xa, xb: what the gates' coupling sees beside the drains' swing (closeLoop)
     // (2026-12-24, speed) in three pieces, so that two channels' (power2) run side by side: the pair, the gates and drains, the amp and the step
     HW_INLINE inline void closeLoop(Channel& c, double m, Loop& L) { loopPair(c, m, L); loopGates(c, L); loopAmp(c, L); }
     HW_INLINE inline void loopPair(Channel& c, double m, Loop& L) {
         const auto& S = stages();
         const double v0 = 2 * c.vfb - c.vfbPrev;   // the prediction: the feedback's last two samples, extrapolated
-        L.v0 = v0;
+        L.v0 = v0; L.m = m;
         double dra, drb;   // the drains' slopes along the rail
-        { const auto at = fxOn ? c.g1q.q.at : S.pi.ta.place(v0, Vj); const double a = c.mPrev - v0, b = m - v0;   // the pair reads u = gate 1 - gate 2: moving gate 2 shifts both ends (its place (v0, Vj) is gate 1's charge's with the loop in: gate1Solve, the same grid; with it out gate 1 is solved a host sample's steps ahead, in the preamp)
+        { const auto& at = c.g1q.q.at; const double a = c.mPrev - v0, b = m - v0;   // the pair reads u = gate 1 - gate 2: moving gate 2 shifts both ends (its place (v0, Vj) is gate 1's charge's with the loop in: gate1Solve, the same grid; with it out gate 1 is solved a host sample's steps ahead, in the preamp)
           L.oa = S.pi.ta.meanShift(at, a, b, L.sa, dra); L.ob = S.pi.tb.meanShift(at, a, b, L.sb, drb); L.sa = -L.sa; L.sb = -L.sb; }
         { double qa, qb; quiescent(qa, qb); const double j0 = qjV;
           // (1.4) the coupling sees the drains themselves: their rest slides with the rail (its current through C_PW moves both gates), and a
@@ -965,16 +996,22 @@ private:
         };
         L.dA = side(c.ga, c.gaPrev, oa, sa, L.ga, L.vda, L.sda, L.vta, L.sga); L.dB = side(c.gb, c.gbPrev, ob, sb, L.gb, L.vdb, L.sdb, L.vtb, L.sgb);
     }
+    // gate 2's charge: Cgd to drain B (vd, absolute), Cgs to the tail, which follows half of either gate; cj: Cgd over its zero-bias value
+    static constexpr double CGS2 = 2.2e-12;
+    inline double gate2Q(double v, double m, double vd, double& cj) const { return CoupledGate::CGD0 * CoupledGate::DQ::q(qjV + v - vd, cj) + 0.5 * CGS2 * (v - m); }
     HW_INLINE inline void loopAmp(Channel& c, Loop& L) {
         // (1.4) the LM3886 section's output (the feedback's source) at the predicted drains, and its slope
         const double xa = LM_HALF * (c.hpA.b0 * L.vda + c.hpA.z1), xb = LM_HALF * (c.hpB.b0 * L.vdb + c.hpB.z1);
-        double ka, kb, kd; const double ba = bufD(xa, ka), bb = bufD(xb, kb), da = bufD(hwc::LM_KD * (ba - bb), kd);
+        double ka, kb, kd; const double ba = bufD(xa, ka), bb = bufD(xb, kb), da = c.hpC.b0 * bufD(hwc::LM_KD * (ba - bb), kd) + c.hpC.z1;
         c.pa.open(); const PASol P = paSolve(c, da); c.paDa = da; c.paO1 = P.o1; c.paIx = P.ix; c.paDO = P.dO; c.paDI = P.dI; c.paLin = P.lin;   // (kept for the commit)
-        const double y = P.po, dy = P.dpo * kd * hwc::LM_KD * LM_HALF * (ka * c.hpA.b0 * L.dA - kb * c.hpB.b0 * L.dB);
-        const double F = fbAmt * (c.fbN.D * y + dotC(c.fbN)), dF = fbAmt * c.fbN.D * dy, den = 1 - dF;
+        // (1.4) gate 2's junction charge, drawn through the Feedback pot's wiper (up to 27k at the middle of its travel, nothing at either end): mostly drain B's
+        // swing through Cgd, -0.4 dB of feedback at 12.5 kHz. Backward Euler, solved with the loop (a step late, or BDF2, it rings near the step's Nyquist at a hot Master)
+        const double sb = L.sb * c.dB.b0, kq = fbRw * FSI * kBdf; double cj; const double q = gate2Q(L.v0, L.m, qbV + c.dB.b0 * L.ob + c.dB.z1, cj);
+        const double y = P.po, dy = P.dpo * c.hpC.b0 * kd * hwc::LM_KD * LM_HALF * (ka * c.hpA.b0 * L.dA - kb * c.hpB.b0 * L.dB);
+        const double F = fbAmt * (c.fbN.D * y + dotC(c.fbN)) - c.vcf - kq * (q - c.q2a), dF = fbAmt * c.fbN.D * dy - kq * (CoupledGate::CGD0 * cj * (1 - sb) + 0.5 * CGS2), den = 1 - dF;
         double v = den > 0.05 ? L.v0 - (L.v0 - F) / den : F;
         if (!rs::isFinite(v)) v = std::numeric_limits<double>::quiet_NaN();   // (1.3.1) a non-finite loop stays NaN, for the output guard (until 1.3.1 the last sample's gate 2 was held: a NaN in the feedback network's state opened the loop for good, unseen)
-        L.v = v; c.vfbPrev = c.vfb; c.vfb = v;
+        L.v = v; c.vfbPrev2 = c.vfbPrev; c.vfbPrev = c.vfb; c.vfb = v;
     }
     // (1.4) the LM3886 (design.py LM_*, the netlist's OPAMP macromodel): a transconductance into the dominant-pole integrator x
     // (LM_C1OP || a0 / gm, clamped LM_XCL outside the supply pins), the second pole y, then the output stage: y less a softplus knee
@@ -1051,7 +1088,11 @@ private:
         using namespace hwc;
         const double dv = L.v - L.v0;
         double oa = L.oa + L.sa * dv, ob = L.ob + L.sb * dv; c.mPrev = m;
+        // the tail junction off its rest (DiffPair::solveJ): the drains' currents, gate 1's junctions' and both leaks', and its rest on this rail
+        { constexpr double c1 = 1 / R_PILEAK, c2 = 1 / R_FB2LEAK; c.jjd = qjV - qjRest + PI_RT / (1 + PI_RT * (c1 + c2)) * (c.ig1 + m * c1 + L.v * c2 - oa / PI_RDA - ob / PI_RDB); }
+        c.vcf += (L.v - c.jjd) * kFb2;   // C_FB2, charged through gate 2's leak from the tail junction
         { HW_PROF(PI); oa = c.dA.commit(oa); ob = c.dB.commit(ob); }
+        { double k; c.q2a = gate2Q(L.v, m, qb + ob, k); }
         HW_PROF(PW);
         const double ga = c.ga.tick(oa + L.xa, pwS(), Vemu, L.ga, L.vta, L.sga), gb = c.gb.tick(ob + L.xb, pwS(), Vemu, L.gb, L.vtb, L.sgb);
         if (&c == &ch[0]) { HW_TAP(4, oa); HW_TAP(5, ga); }
@@ -1071,14 +1112,14 @@ private:
     }
     // the phase inverter's drains at rest, on this rail, and its junction's (qjV): read once a rail value (it moves once a step, in supply())
     inline void quiescent(double& qa, double& qb) { if (!(qV == Vj)) { qV = Vj; stages().pi.rest(Vj, qaV, qbV, qjV); } qa = qaV; qb = qbV; }
-    double qV = -1, qaV = 0, qbV = 0, qjV = 0;
+    double qV = -1, qaV = 0, qbV = 0, qjV = 0, qjRest = 0;
     // (1.4) the class AB amp as built: the LM3886 section (design.py LM_*; until 1.4 a Thevenin source, GV x the drains' difference
     // through 80 kHz behind RO, clamped at the speaker 2.5 V inside each rail). The rails carry its output current.
     HW_INLINE inline double ampStage(Channel& c, double vda, double vdb) { const double y = ampOut(c, vda, vdb); HW_PROF(CAB); return cab(c, y); }
     HW_INLINE inline double ampOut(Channel& c, double vda, double vdb) {   // the speaker's volts
         using namespace hwc;
         HW_PROF(AMP);
-        const double ba = buf(LM_HALF * c.hpA.process(vda)), bb = buf(LM_HALF * c.hpB.process(vdb)), da = buf(LM_KD * (ba - bb));
+        const double ba = buf(LM_HALF * c.hpA.process(vda)), bb = buf(LM_HALF * c.hpB.process(vdb)), da = c.hpC.process(buf(LM_KD * (ba - bb)));
         // the output stage at the committed drains: the look-ahead's solution (closeLoop, at the predicted drains) moved along its
         // slope. The two inputs differ by the loop's prediction error (under 1e-9 V), so the step is exact to its square; where the
         // output is linear (the solve's fast path) it is exact. (Solving again cost 18-23 % of the engine; 1.4)
@@ -1091,7 +1132,7 @@ private:
         const double y = po - sk; c.vspk = y;
         c.fbN.process(po); return y;   // the feedback network committed at the solved loop (c.vfb is the solve's); its source is the amp's output
     }
-    // Clip (1.4, an 11-position switch): the Gain pot's wiper -> a buffer -> the drive
+    // Clip (1.4, a 12-position switch): the Gain pot's wiper -> a buffer -> the drive
     // (an inverting OPA2140 stage, gain -G = -CLIP_RF / CLIP_RG; rail-limited) -> CLIP_RS -> the LED strings (node K) -> a buffer
     // -> the level hold (inverting, CLIP_RG / CLIP_RHIN, then its Gain
     // crossfade) -> B's lit cell and R_GATESER -> the cold clipper's gate (1.4, option A; the gate solved in the gain network's block).
@@ -1109,9 +1150,9 @@ private:
         const double vK = buf(vk), vo = buf(-vK * clipGiz); HW_TAP(8, vo);
         return vo;
     }
-    // (1.4) Clip's switch positions 1-10: each part's value at position s (fractional only while the knob glides between
+    // (1.4) Clip's switch positions 1-11: each part's value at position s (fractional only while the knob glides between
     // positions: the plug-in's smoothing of a switch's step, linear in dB between neighbouring positions)
-    static double clipDeck(const double* t, double s) { s = clampd(s, 1, 10) - 1; const int i = std::min(8, (int)s); return t[i] + (t[i + 1] - t[i]) * (s - i); }
+    static double clipDeck(const double* t, double s) { s = clampd(s, 1, hwc::CLIP_N) - 1; const int i = std::min(hwc::CLIP_N - 2, (int)s); return t[i] + (t[i + 1] - t[i]) * (s - i); }
     // (1.4) a Gain-following law: one P11A module on the Gain shaft (CLIP_NET_RM, taper A / L / F at the shaft's rotation x), in a
     // divider a into a non-inverting OPA2134 stage with the module's network in its feedback, Rin to ground (design.py CLIP_NET_*):
     // rheostat: Rf = r1 + (module || r2); tee: out - r1 + module(T) - J - r2 + module(1 - T) - inverting input, r3 from J to ground.
@@ -1207,14 +1248,14 @@ private:
     }
 
     void buildVol() {   // the gain network (also rebuilt on its own as Bright's cell moves)
-        using namespace hwc; const auto& S = stages();
-        volN.clear(); volN.rs = R_GSRC;
+        using namespace hwc;
+        volN.clear(); volN.rs = R_GSRCT * R_GSRCB / (R_GSRCT + R_GSRCB); volN.R(1, -1, R_GSRCX);
         volN.C(0, 1, C_V1);
         volN.R(1, 2, R_GSER); volN.C(1, 2, C_GSER);
         volN.R(2, 3, Pots::gainHi(gainA));   // (1.4) the upper rheostat (Bright's cap across it)
         volN.C(2, 4, C_BRIGHT); volN.R(4, 3, brV.R); brBuilt = brV.R;   // Bright: the cap is always there, a vactrol cell in series (its own on and off curves: no click)
         volN.R(3, -1, Pots::gainLo(gainA));   // the lower rheostat
-        volN.C(3, -1, C_GADD + C_WIPER);   // (1.4, ruled 12-15: the 47 pF C0G at the wiper) (1.4, option A) the wiper drives op-amp inputs only (the follower; with Clip up the stage's buffer too):
+        volN.C(3, -1, C_GADD + C_WIPER);   // (1.4, decided 12-15: the 47 pF C0G at the wiper) (1.4, option A) the wiper drives op-amp inputs only (the follower; with Clip up the stage's buffer too):
         // the gate's capacitance sits at the gate, behind R_GATESER (the gain network's block), at every Clip position
         volN.out = 3; volN.ports(3); volN.build(FSI);   // the wiper a port (no current drawn: kept for the commit's form)
     }
@@ -1247,20 +1288,13 @@ private:
         plate.set(1.0 + 0.2 * p.reverb, 0.62);
         fxOn = loop;
         if (!tone) { gOut = std::pow(10.0, p.trimDb / 20) * kOut; return; }
-        const auto& S = stages();
-        // the Master's load: the first phase inverter's gate 1 (loop out) or the send buffer (loop in); the two
-        // capacitors there carry their charge across the switch
-        const double piC = C_PIADD;   // gate 1's own capacitance is its junction charge (Channel::g1q)
-        double sCpl = 0, sGnd = 0;
-        if (double* q = capState(stack, 6, 7)) sCpl = *q;
-        if (double* q = capState(stack, 7, -1)) sGnd = *q;
         // gain network: V1's drain -> 22n -> 160k || 1.5n -> pot top; 1M log Gain pot; Bright puts 1n across its upper part
         // (2026-12-24, speed) each network is rebuilt only when something it is built from has moved (the same values give the same matrices, and
         // the states stay): with one knob gliding, one network, not all of them and the cab
         const bool all = force || loop != wasLoop; const double gainWas = gainA;
         gainA = Pots::gainR(p.gain);   // (1.4) the Gain shaft's rotation
         if (all || gainA != gainWas || brV.R != brBuilt) buildVol();
-        jubOn = p.jubilee >= 0.5;   // (1.4) the Clip switch's bypass deck: position 0 lights A (the wiper drives the gate), 1-10 B (the stage does)
+        jubOn = p.jubilee >= 0.5;   // (1.4) the Clip switch's bypass deck: position 0 lights A (the wiper drives the gate), 1-11 B (the stage does)
         if (p.clipSym != symNow || force) {   // TEST ONLY: the suite's symmetric-strings counterfactual
             symNow = p.clipSym; const double nvt = 0.5 * (JUB_UP_NVT + JUB_DN_NVT);
             if (symNow) jub.set(CLIP_VLED, nvt, CLIP_VLED, nvt); else jub.set(JUB_UP_V, JUB_UP_NVT, JUB_DN_V, JUB_DN_NVT);
@@ -1269,8 +1303,8 @@ private:
         // crossfade, and the modules that follow the Gain knob (the hold's and the post's)
         if (all || gainA != gainWas || p.jubilee != was.jubilee) { const double sp = p.jubilee;
           auto dbOf = [](double r, double rg) { return 20 * std::log10(r / rg); };
-          double dr[10], ho[10], po[10];
-          for (int i = 0; i < 10; ++i) { dr[i] = dbOf(CLIP_RF[i], CLIP_RG); ho[i] = dbOf(CLIP_RG, CLIP_RHIN[i]); po[i] = dbOf(CLIP_RPOST[i], CLIP_RGP); }
+          double dr[CLIP_N], ho[CLIP_N], po[CLIP_N];
+          for (int i = 0; i < CLIP_N; ++i) { dr[i] = dbOf(CLIP_RF[i], CLIP_RG); ho[i] = dbOf(CLIP_RG, CLIP_RHIN[i]); po[i] = dbOf(CLIP_RPOST[i], CLIP_RGP); }
           // the stage at position 1 from the switch's first step off 0: the bypass vactrols fade the step in or out (clipCells)
           const double s1 = std::max(1.0, sp); auto at = [&](const double* t) { return clipDeck(t, s1); };
           const double gDb = at(dr);
@@ -1287,7 +1321,7 @@ private:
         jy.R(2, 3, R_INT); jy.C(2, 3, C_INT); jy.R(3, -1, R_Y); jy.C(3, -1, C_YADD);   // V2a's own capacitance is its junction charge (v2aq)
         jy.out = 3; jy.ports(3); jy.build(FSI); }
         // tone stack, driven by the source follower (its output resistance ~1/gm)
-        if (all || p.treble != was.treble || p.bass != was.bass || p.middle != was.middle || p.master != was.master) {
+        if (all || p.treble != was.treble || p.bass != was.bass || p.middle != was.middle || p.master != was.master || loop != wasLoop) {
         const double t = Pots::treble(p.treble), b = Pots::bass(p.bass);   // the pots (Pots, hardware/design.py)
         stack.clear(); stack.rs = R_SSRC;
         stack.C(0, 1, C_TT);
@@ -1301,18 +1335,11 @@ private:
         masA = Pots::master(p.master);
         stack.R(4, 6, R_MASTER * (1 - masA) + 1);   // 6 = Master wiper
         stack.R(6, -1, R_MASTER * masA + 1);
-        stack.C(6, 7, C_PIIN);
-        if (!fxOn) {                                     // 7 = the phase inverter's gate 1, leaking 100k to its tail junction,
-            stack.R(7, -1, R_PILEAK / (1 - S.pi.kj));   // which follows the gate by kj (the leak is bootstrapped)
-            stack.C(7, -1, piC);
-        } else { stack.R(7, -1, R_SEND); stack.C(7, -1, C_SEND); }   // 7 = the send buffer's input
-        stack.out = 7; stack.ports(7); stack.build(FSI); }
-        if (fxOn != wasLoop) {   // the relay moved: the first phase inverter's input caps go with it (a cap's history
-            double* sc = capState(stack, 6, 7); double* sg = capState(stack, 7, -1);   // current scales with C at a fixed voltage)
-            double* pc = capState(ch[0].pin, 0, 1); double* pg = capState(ch[0].pin, 1, -1);
-            if (fxOn) { *pc = sCpl; *pg = sGnd; *sc = sCpl; *sg = sGnd * C_SEND / piC; }
-            else { *sc = *pc; *sg = *pg; }
-        }
+        stack.C(6, -1, C_SEND + C_PIADD);   // the send buffer's input, and what the phase inverter's gate used to be there
+        // the wiper's load, both sections' halves in one: loop in, to ground; loop out, on to the tail junctions (masterOut draws the capacitors' current at node 7)
+        if (fxOn) { stack.R(6, -1, (R_WT + R_WTX) / 2); stack.R(7, -1, R_WTB / 2); stack.ports(-1); if (!wasLoop) wtS = 0; }
+        else { stack.R(6, 7, R_WT / 2); stack.R(7, -1, R_WTB / 2); stack.ports(7); if (wasLoop) { wtS = wtV = wtV1 = 0; } }
+        stack.out = 6; stack.build(FSI); }
         sagR = Pots::sagR(p.sag);   // the Sag pot
         for (auto& c : ch) c.ga.low = c.gb.low = true;   // (1.4, relay-less) the pass devices are always in: the power-character stage can be starved well below its nominal rail
         // the 100k Feedback pot (an L module with R_FBT from its wiper to its top lug), a divider from node F. (1.4) In a glide the pot moves on between the glide's steps:
@@ -1321,13 +1348,13 @@ private:
         { const double fa = Pots::feedback(p.feedback);
           if (running && !snap && !force) { fbRampN = std::max(1, (int)std::lround(glideStep * FSI / fs)); fbAmtD = (fa - fbAmt) / fbRampN; }
           else { fbAmt = fa; fbRampN = 0; }
-          fbAmtT = fa; }
+          fbAmtT = fa; const double mm = Pots::fbPos(p.feedback); fbRw = par(mm * R_FBPOT + 1, par(R_FBPOT * (1 - mm) + 1, R_FBT)); }
         const double rpres = Pots::presenceR(p.presence);
         for (auto& c : ch) {
             // (the drains' stray/Miller capacitance and gate-drain junctions: Channel::dA, dB, a DrainCharge each)
             if (c.paFs != FSI) {   // (1.4) the LM3886 section: fixed parts, built once per rate (its states kept)
                 c.paFs = FSI;
-                c.hpA.hp1(1 / (2 * kPi * LM_CTOT * LM_RTOT), FSI); c.hpB = c.hpA;
+                c.hpA.hp1(1 / (2 * kPi * LM_CTOT * LM_RTOT), FSI); c.hpB = c.hpA; c.hpC.hp1(1 / (2 * kPi * LM_CBLK * LM_RBLK), FSI);   // hpC: LM_CBLK into LM_RBLK, ahead of the LM3886's + input
                 auto& N = c.pa; N = {};
                 // nodes: 0 the + input (after the low-pass), 1 the - input, 2 the output, 3-4 the speaker's inside, 5 its cold end (the
                 // sense resistor), 6 the Zobel, 7 the sense amp's output, 8 CC-RC, 9 RG-CG, 10 the integrator x, 11 the second pole y,
@@ -1335,12 +1362,12 @@ private:
                 // and the global feedback hang there; RF takes the LM3886's own output, node 2)
                 // inputs: 0 the difference amplifier's output, 1 the output stage o1 (behind LM_RO), 2 the integrator clamp's current
                 const double gm = 2 * kPi * LM_GBW * LM_C1OP, Res = SPK_RE * SPK_QMS / SPK_QES, w = 2 * kPi * SPK_FS;
-                N.input(0, 0, 1 / LM_RP, 1 / LM_RP); N.Cap(0, -1, LM_CP);
+                N.input(0, 0, 1 / LM_RP, 1 / LM_RP); N.Cap(0, -1, kWarp * LM_CP);
                 N.R(2, 1, LM_RF); N.R(1, 9, LM_RG); N.Cap(9, -1, LM_CG);
                 N.input(2, 1, 1 / LM_RO, 1 / LM_RO);
                 N.L(2, 12, L_OUT); N.R(12, 13, R_LDCR); N.R(2, 13, R_LOUT);
                 N.R(13, 3, SPK_RE); N.L(3, 4, SPK_LE); N.R(4, 5, Res); N.L(4, 5, Res / (w * SPK_QMS)); N.Cap(4, 5, SPK_QMS / (w * Res));
-                N.R(13, 6, R_ZOB); N.Cap(6, 5, C_ZOB); N.R(5, -1, LM_RS);
+                N.R(13, 6, R_ZOB); N.Cap(6, 5, kWarp * C_ZOB); N.R(5, -1, LM_RS);
                 N.E(7, -1, 5, -1, LM_AS); N.Cap(7, 8, LM_CC); N.R(8, 1, LM_RC);
                 N.G(10, -1, 0, 1, gm); N.Cap(10, -1, LM_C1OP); N.R(10, -1, LM_A0 / gm); N.input(10, 2, 0, -1);
                 N.G(11, -1, 10, -1, 1); N.R(11, -1, 1); N.Cap(11, -1, 1 / (2 * kPi * LM_P2));
@@ -1356,16 +1383,20 @@ private:
             ch[1] = ch[0];
             // the converters: with the relay out the send buffer's input is open, so the DSP's converters have been running on
             // silence; their filters start empty (left alone they replayed the last playing when the loop came back)
-            fxDn.reset(); ch[0].up.reset(); ch[1].up.reset();
+            fxDn.reset(); ch[0].up.reset(); ch[1].up.reset(); for (auto* b : {&bkRa, &bkRb, &bkRa2, &bkRb2}) b->x = 0;
         }
         gOut = std::pow(10.0, p.trimDb / 20) * kOut;
     }
+
+    // (1.4) the trapezoidal step reads a capacitor or an inductor a little large in the top octave (tan x / x, x = pi f / rate: 0.4 % at 14 kHz
+    // at 384 kHz, -0.05 dB where the power section falls steeply); the parts that act on the treble there are scaled to be exact at 14 kHz
+    // kBdf: the same for the junction charges' steps (BDF2: its capacitance reads (w T)^2 / 3 large, 1.7 % at 14 kHz)
+    double kWarp = 1, kBdf = 1;
     template <int N> static double* capState(Network<N>& n, int a, int b) {
         for (int k = 0; k < n.K; ++k) { const auto& e = n.el[(size_t)n.ri[k]]; if (e.type == 1 && e.a == a && e.b == b) return &n.st[k]; }
         return nullptr;
     }
-
-    double kOut = 0.014711;   // (1.3, ruling 2026-11-29) full power held at +5.5 dBFS: the worst output peak over the corners (Gain / Master / Sag / Clip / Bright / Presence / Feedback / tone extremes), 300 fuzz settings and every rate was +12.03 dBFS (Gain 10, Master 10, Sag 0, Feedback 0, tone 10, a chord at 0.25), so kOut came down 6.53 dB from 0.031180 (which had kept 1.2.0's -21.3 LUFS at the defaults while full power ran about 7 dB over 1.2's)
+    double kOut = 0.014711;   // (1.3, decision 2026-11-29) full power held at +5.5 dBFS: the worst output peak over the corners (Gain / Master / Sag / Clip / Bright / Presence / Feedback / tone extremes), 300 fuzz settings and every rate was +12.03 dBFS (Gain 10, Master 10, Sag 0, Feedback 0, tone 10, a chord at 0.25), so kOut came down 6.53 dB from 0.031180 (which had kept 1.2.0's -21.3 LUFS at the defaults while full power ran about 7 dB over 1.2's)
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
     static constexpr double kCab[18] = {140.6013, 2.0000, 686.5056, 7.5798, 4.0000, 567.7448, 12.1356, 0.3000, 5010.5535, -9.1969, 5.0000, 800.0000, -11.2974, 0.7098, 3120.5197, 1.4142, 5553.0855, 2.5000};

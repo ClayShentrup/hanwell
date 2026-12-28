@@ -1,4 +1,4 @@
-"""leak.py: leakage corners, built into a deck (2026-12-16, ruling on the Sag sink; one mechanism for every block, and one
+"""leak.py: leakage corners, built into a deck (2026-12-16, decision on the Sag sink; one mechanism for every block, and one
 table for the three amps: UH-20, Hanwell and Rickhouse read the same sheet figures).
 
 Leakage moves the operating point, so it is a corner of the circuit, like a tolerance, not a measurement. A named corner adds each
@@ -11,8 +11,9 @@ Two kinds of entry.
   SHEET (semiconductors, a current): either
     - one number: the sheet's maximum at 25 C, the only temperature it gives; scaled by doubling per 10 C (DOUBLING_C), a stated
       assumption, not a sheet figure; or
-    - a list of (C, A) sheet maxima, interpolated in log between the points (an assumption: the leakage is exponential in temperature
-      between them; outside them, the end segment's slope). Where the sheet's two points are at different test voltages, the
+    - a list of (C, A) sheet maxima. Between two points: the larger of the straight line on a log scale between them and the colder
+      point doubled per 10 C, never more than the hotter point's maximum (one rule for every amp, 2026-12-25: with two far-apart
+      points the line alone can sit under what silicon does from the cold one; until then the line alone was taken). Where the sheet's two points are at different test voltages, the
       interpolation is between the points as printed (stated per entry).
   CAP (electrolytics, a formula in C and V, not a current): the sheet's leakage bound at rated voltage and its reference temperature,
     a stated temperature factor at the corner, and below rated voltage the bound taken linear in the voltage; cap_leak_r() gives the
@@ -73,16 +74,16 @@ PROV = {
     "TCET1100": "Vishay TCET1100 doc. 83503 rev. 2.5 (14-Apr-2026), p. 3: ICEO 100 nA max at VCE 20 V, IF 0, 25 C only -> doubled. "
                 "Read: text (nA).",
     "BC556B": "onsemi BC556B/D rev. 3 (March 2007), p. 2: ICES 100 nA max at VCES -40 V, 25 C; 4.0 uA max at VCES -20 V, 125 C "
-              "(different voltages: interpolated between the points as printed) -> 0.526 uA at 70 C. Read: rendered page (the "
+              "(different voltages: interpolated between the points as printed) -> 2.26 uA at 70 C. Read: rendered page (the "
               "125 C unit). No Obsolete stamp on this revision (p. 1 checked); the sheet gives no ICBO.",
     "BC546B": "onsemi BC546/D rev. 8 (August 2021), p. 2: ICES 15 nA max at VCE 70 V, VBE 0, 25 C; 4.0 uA max at VCE 30 V, 125 C "
-              "(different voltages: interpolated between the points as printed) -> 0.185 uA at 70 C. Read: rendered page (the "
+              "(different voltages: interpolated between the points as printed) -> 0.339 uA at 70 C. Read: rendered page (the "
               "125 C unit). Stamped Obsolete (View Replacements) on p. 1.",
     "D1N4148": "Vishay / onsemi 1N4148 sheets, per Hanwell's citation (design.py, 2026-12-16), sheet not on disk: IR 25 nA max at "
-               "VR 20 V, 25 C; 50 uA max at VR 20 V, 150 C -> interpolated, 0.386 uA at 70 C; nothing given under 20 V, so the 20 V "
+               "VR 20 V, 25 C; 50 uA max at VR 20 V, 150 C -> 0.566 uA at 70 C; nothing given under 20 V, so the 20 V "
                "figure stands for any reverse bias. Read: neither (not on disk).",
     "BAV199": "NXP BAV199 product data sheet (2001 Oct 12; Nexperia cover notice), PDF p. 4: IR 5 nA max at VR 75 V, 25 C; 80 nA max "
-              "at VR 75 V, Tj 150 C -> interpolated, 13.6 nA at 70 C (Hanwell: 13.5); per diode. Read: text (nA).",
+              "at VR 75 V, Tj 150 C -> 80 nA at 70 C (the 150 C maximum); per diode. Read: text (nA).",
     "UEP": "Nichicon UEP (bipolar) series page, leakage row: after 5 minutes at rated voltage, 20 C, not more than 0.03CV or 3 uA, "
            "whichever is greater (C in uF, V in volts, result in uA). Read: text, an extract on disk whose PDF and revision are not. "
            "Factor x3.5 at 70 C per Hanwell's citation, sheet not on disk: Nichicon CAT.8101C 2-5-2 (2-3x at 65 C, 3-5x at 85 C, "
@@ -104,7 +105,8 @@ def sheet_max(model, temp_c):
     i = 0
     while i < len(pts) - 2 and temp_c > pts[i + 1][0]: i += 1
     (t0, a0), (t1, a1) = pts[i], pts[i + 1]
-    return math.exp(math.log(a0) + (math.log(a1) - math.log(a0)) * (temp_c - t0) / (t1 - t0))
+    line = math.exp(math.log(a0) + (math.log(a1) - math.log(a0)) * (temp_c - t0) / (t1 - t0))
+    return min(max(line, a0 * 2.0 ** ((temp_c - t0) / DOUBLING_C)), a1) if t0 < temp_c < t1 else line
 
 
 def leak_amps(model, corner):
@@ -131,7 +133,7 @@ def cap_leak_r(model, c_farads, v_rated, corner, v_applied=None):
 
 def how(model):
     e = SHEET.get(ALIASES.get(model, model))
-    return "interpolated between sheet points" if isinstance(e, (list, tuple)) and len(e) > 1 else f"the 25 C sheet maximum doubled per {DOUBLING_C:g} C"
+    return "between two sheet points: the larger of the log line and doubling per 10 C, at most the hotter point's maximum" if isinstance(e, (list, tuple)) and len(e) > 1 else f"the 25 C sheet maximum doubled per {DOUBLING_C:g} C"
 
 
 def leak(tag, c, b, model, corner):
@@ -148,7 +150,7 @@ def selftest():
     def chk(name, cond):
         nonlocal ok; ok &= bool(cond); print(f"  {'ok' if cond else 'FAIL'}  {name}")
     near = lambda a, b, rel=1e-3: abs(a - b) <= rel * abs(b)
-    chk("MMBT5551 at 70 C: 3.15 uA (interpolated)", abs(leak_amps("MMBT5551", "sheet70") - 3.1548e-6) < 1e-9)
+    chk("MMBT5551 at 70 C: 3.15 uA (the line; doubling gives 1.13)", abs(leak_amps("MMBT5551", "sheet70") - 3.1548e-6) < 1e-9)
     chk("Q2N5551 alias = MMBT5551", leak_amps("Q2N5551", "sheet70") == leak_amps("MMBT5551", "sheet70"))
     chk("MMBT5401 at 70 C: 3.15 uA", abs(leak_amps("MMBT5401", "sheet70") - 3.1548e-6) < 1e-9)
     chk("Q2N3904 at 70 C: 1.13 uA (doubled)", abs(leak_amps("Q2N3904", "sheet70") - 1.13137e-6) < 1e-10)
@@ -160,10 +162,10 @@ def selftest():
     # the Hanwell entries: every sheet point reproduced at its own temperature, and the 70 C figures quoted in PROV / by Hanwell
     for m in ("BC556B", "BC546B", "D1N4148", "BAV199"):
         chk(f"{m} sheet points reproduced at their temperatures", all(near(sheet_max(m, t), a, 1e-12) for t, a in SHEET[m]))
-    chk("BC556B at 70 C: 0.526 uA (Hanwell 0.53)", near(leak_amps("BC556B", "sheet70"), 0.5257e-6))
-    chk("BC546B at 70 C: 0.185 uA (Hanwell 0.185)", near(leak_amps("BC546B", "sheet70"), 0.1852e-6))
-    chk("D1N4148 at 70 C: 0.386 uA (Hanwell 0.39); 1N4148 alias", near(leak_amps("D1N4148", "sheet70"), 0.3858e-6) and leak_amps("1N4148", "sheet70") == leak_amps("D1N4148", "sheet70"))
-    chk("BAV199 at 70 C: 13.6 nA (Hanwell 13.5)", near(leak_amps("BAV199", "sheet70"), 13.56e-9))
+    chk("BC556B at 70 C: 2.26 uA (doubling; the line gives 0.526)", near(leak_amps("BC556B", "sheet70"), 2.2627e-6))
+    chk("BC546B at 70 C: 0.339 uA (doubling; the line gives 0.185)", near(leak_amps("BC546B", "sheet70"), 0.3394e-6))
+    chk("D1N4148 at 70 C: 0.566 uA (doubling; the line gives 0.386); 1N4148 alias", near(leak_amps("D1N4148", "sheet70"), 0.5657e-6) and leak_amps("1N4148", "sheet70") == leak_amps("D1N4148", "sheet70"))
+    chk("BAV199 at 70 C: 80 nA (doubling gives 113, over the 150 C maximum; the line gives 13.6)", near(leak_amps("BAV199", "sheet70"), 80e-9))
     hw = lambda c, vr=25.0: vr / (3.5 * max(0.03e-6 * c * 1e6 * vr, 3e-6))   # Hanwell's leak_r_uep, as its design.py states it
     chk("UEP 10 uF 25 V: 952 k at 70 C, = Hanwell's formula", near(cap_leak_r("UEP", 10e-6, 25.0, "sheet70"), 952.38e3) and near(cap_leak_r("UEP", 10e-6, 25.0, "sheet70"), hw(10e-6), 1e-12))
     chk("UEP 1 uF 25 V: the 3 uA floor (2.38 M)", near(cap_leak_r("UEP", 1e-6, 25.0, "sheet70"), 2.381e6) and near(cap_leak_r("UEP", 1e-6, 25.0, "sheet70"), hw(1e-6), 1e-12))

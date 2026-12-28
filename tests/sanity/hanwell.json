@@ -56,6 +56,12 @@
   "sag",
   "master"
  ],
+ "knob_ranges": {
+  "clip": [
+   0,
+   11
+  ]
+ },
  "base": {
   "gain": 6.2079,
   "clip": 0,
@@ -127,7 +133,7 @@
   ],
   "clip": [
    0,
-   10
+   11
   ],
   "gain": [
    2.0691,
@@ -297,11 +303,11 @@
   "gain": 6.78,
   "clip": 0,
   "bass": 7.11,
-  "middle": 8.13,
+  "middle": 8.32,
   "treble": 7.66,
   "presence": 5.11,
   "master": 4.3,
-  "sag": 0.6724,
+  "sag": 0.71,
   "feedback": 5.69,
   "echo": 0,
   "reverb": 0
@@ -416,10 +422,10 @@
    }
   },
   {
-   "name": "gain 10, clip 10, feedback 10, tone 0, master 6.9, sag 3.9",
+   "name": "gain 10, clip 11, feedback 10, tone 0, master 6.9, sag 3.9",
    "knobs": {
     "gain": 10,
-    "clip": 10,
+    "clip": 11,
     "feedback": 10,
     "bass": 0,
     "middle": 0,
@@ -1260,35 +1266,35 @@
  "tone_min_db_contexts_note": "2026-11-29: re-derived at the re-derived tone contexts (the recipe: the stack's own 0-to-10 total, taper-independent, less ~7%). Bass (10.6-11.0 dB here; stock 8.2-8.7), Treble (6.8-7.8) and Presence (6.6-6.8; the stock 2203 network 5.3-5.6) are over the suite's 5 dB, so their floors are DROPPED and the generic 5 dB applies (stricter; Treble's was 3.6 at gain 8 / master 8). Middle measures 4.6 dB at all four contexts (the stock 2203 stack's middle can't reach 5), so its floor is 4.3 at each (was 1.8 at gain 8 / master 8 and 3.4 at gain 5 / master 8: stricter)",
  "touch_contexts": [
   {
-   "name": "clip 10, lead",
+   "name": "clip 11, lead",
    "knobs": {
     "gain": 7.6963,
     "master": 5,
-    "clip": 10
+    "clip": 11
    }
   },
   {
-   "name": "clip 10, lead M9.5",
+   "name": "clip 11, lead M9.5",
    "knobs": {
     "gain": 7.6963,
     "master": 9.5,
-    "clip": 10
+    "clip": 11
    }
   },
   {
-   "name": "clip 10, gain 9 M5",
+   "name": "clip 11, gain 9 M5",
    "knobs": {
     "gain": 9.1784,
     "master": 5,
-    "clip": 10
+    "clip": 11
    }
   },
   {
-   "name": "clip 10, gain 10 M10",
+   "name": "clip 11, gain 10 M10",
    "knobs": {
     "gain": 10,
     "master": 10,
-    "clip": 10
+    "clip": 11
    }
   }
  ],
@@ -2937,7 +2943,7 @@
    }
   }
  },
- "_clip_switch_note": "2026-12-09 (1.4): Clip is an 11-position switch, so its first step on is position 1 (switch_in at 1, switches 0 <-> 1); settings between positions round to the nearest one in the engine, as in the plug-in",
+ "_clip_switch_note": "2026-12-28 (1.4): Clip is a 12-position switch (0..11), so its first step on is position 1 (switch_in at 1, switches 0 <-> 1); settings between positions round to the nearest one in the engine, as in the plug-in",
  "_pots_note": "2026-12-10 (1.4, the owner: no digital pots): the knobs are plain pots (hardware/design.py, the pots block). Every knob setting here was renumbered to the same pot position (the old laws are git 92fce3b's): base, defaults, contexts, overlays, grids, corners, ranges. Context names (\"lead M9.5\" etc.) keep their old labels. Left as they were: the rules' own numbers (quarter_half_max, tone_dead_share, default_shape, tone_min_db's values (its context keys renamed with the settings), small_signal, quarter_floors, switch_in) and quarter_monotone_netlist (Bass, Presence and Master keep their laws: custom-taper modules)",
  "post_note_infra": {
   "line": "cab_off",
@@ -2957,7 +2963,8 @@
     7,
     8,
     9,
-    10
+    10,
+    11
    ],
    "bright": [
     0,

@@ -18,6 +18,7 @@ LIST = [
     (r"BJ2|BE2", "the second channel's quiescent load on the JFET rail"),
     (r"VSGAUX|VSGPC|SSGPU", "the Sag servo's auxiliary winding mean and the power-on sequence's timing"),
     (r"EDSP(_2)?", "the effects loop's DSP at unity: converters are full scale at a level the stages either side set"),
+    (r"EWTJ", "loop-out single-channel deck: mirrors ch1's tail junction onto ch2's Master load resistor (identical twin section)"),
 ]
 FORMS = [dict(jubilee=0), dict(jubilee=1), dict(jubilee=10, gain=10), dict(jubilee=4, sag_form="parts", sag=5), dict(jubilee=4, supply="mains", sag_form="parts"),
          dict(jubilee=0, supply="mains", sag_form="parts", mains_off=1.0)]
@@ -31,7 +32,7 @@ if "-v" in sys.argv:
     for n, w in sorted(seen.items(), key=lambda v: v[1]): print(f"  {n:9s} {w}")
 for n, l in bad.items(): print(f"UNLISTED {n}: {l[:200]}")
 # op-amps on the core without an input range: named, with the reason
-PLAIN = {r"XPA(_2)?": "LM3886: no input range in this core; its inputs' excursion is printed by the margin run (cmrange/same.py)"}
+PLAIN = {r"XPA(_2)?": "LM3886: no input range in this core; its inputs' excursion was read with the op-amps' margins"}
 pl = set()
 for kn in FORMS: pl |= {l.split()[0] for l in N.cir(dict(N.DEFAULTS, **kn), "DC 0", "", ["v(spk)"]).splitlines() if re.search(r"\sOPAMP\s", l)}
 un = [n for n in sorted(pl) if not any(re.fullmatch(p, n) for p in PLAIN)]

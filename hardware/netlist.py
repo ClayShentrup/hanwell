@@ -49,7 +49,7 @@ def pots(k):
     return dict(gA=gain_f(k.get("gain", 4)), mA=soft_ends(_custom([0, *D["L131_MASTER_LAW_X"]], [0, *D["L131_MASTER_LAW"]])(clamp(k.get("master", 5) / 10, 0, 1)), 0.0005, 0.9995), fa=soft_ends(pot_l(k.get("feedback", 5) / 10), 2e-5, 0.9995),
                 t=soft_ends((D["R_TA"] * xt + D["R_TL"] * pot_l(xt)) / (D["R_TA"] + D["R_TL"]), 0.002, 0.998),
                 b=soft_ends(bass_law(k.get("bass", 5) / 10), 0.001, 0.999),
-                rmid=par(D["R_MIDA"] * xm + D["R_MIDL"] * pot_l(xm), D["R_MIDPAR"]) + D["R_MIDMIN"],
+                rmid=par(par(D["R_MIDA"] * xm, D["R_MIDAP"]) + D["R_MIDL"] * pot_l(xm), D["R_MIDPAR"]) + D["R_MIDMIN"],
                 rpres=D["R_PRESPOT"] * (D["L131_PRES_K"] ** (1 - pr) - 1) / (D["L131_PRES_K"] - 1) + D["R_PRESMIN"],
                 reff=D["SAG_REFF"] * sag_share(sg / 10) if sg >= 0.05 else 0.0)
 
@@ -83,9 +83,9 @@ def net_stage(a, nm, nin, nout, n, x, sat, part="OPA2134", dc=False):
     else: a(f"R{nm}1 {nout} {nm}j {n[2] + RM * T}"); a(f"R{nm}2 {nm}j {nm}f {n[3] + RM * (1 - T)}"); a(f"R{nm}3 {nm}j 0 {n[4]}")
 
 def clip_switch(jub, gain):
-    """(1.4) the Clip switch at the knob's setting (a position, 0-10) and the Gain knob (0-10): None at position 0 (the bypass deck),
+    """(1.4) the Clip switch at the knob's setting (a position, 0 to the last) and the Gain knob (0-10): None at position 0 (the bypass deck),
     else the position's parts and the post's Gain-following stage's gain (hardware/design.py)"""
-    s = int(round(clamp(jub, 0, 10)))
+    s = int(round(clamp(jub, 0, len(D["CLIP_RF"]))))
     if s < 1: return None
     i = s - 1
     return dict(s=s, rf=D["CLIP_RF"][i], rhin=D["CLIP_RHIN"][i], rpost=D["CLIP_RPOST"][i], rb=D["HOLD_RB"][i], hpt=D["CLIP_HPT"][i],
@@ -99,7 +99,7 @@ def clip_post_gain(cs):
 DEFAULTS = dict(gain=4, bass=5, middle=5, treble=6, presence=5, feedback=5, sag=2, master=5, jubilee=0, bright=0)
 
 def sag_parts(a, k, reff, loop):
-    """(1.4, 2026-12-16) the Sag servo in parts (design.py, THE SAG SERVO IN PARTS; from sagservo/bench.py and powerbench.py): both rails,
+    """(1.4, 2026-12-16) the Sag servo in parts (design.py, THE SAG SERVO IN PARTS): both rails,
     the Linear FETs (k['lfc'] '12n' (default) or '650p'), every op-amp an OPA2140 on the +-15 V regulators' outputs. Nodes sg*."""
     a(f".include {H}/sag.lib")
     mlf = "MLF650" if k.get("lfc", "12n") == "650p" else "MLF12N"; R = ("v15p", "v15n")
@@ -116,7 +116,9 @@ def sag_parts(a, k, reff, loop):
     if fx_il: a(f"ISGFXP bpo 0 {fx_il}"); a(f"ISGFXN 0 bno {fx_il}")
     if k.get("sag_fix_istep"):   # a load step of that many A on each rail, on at 20 ms and off at 30 ms (1 us edges), unsensed
         st = float(k["sag_fix_istep"]); w = f"PWL(0 0 20m 0 20.001m {st} 30m {st} 30.001m 0)"; a(f"ISGSTP bpo 0 {w}"); a(f"ISGSTN 0 bno {w}")
-    op = lambda n, i, m, o: op_stage(a, n, i, m, o, "OPA2140", R)
+    def op(n, i, m, o):
+        op_stage(a, n, i, m, o, "OPA2140", R)
+        if n[:3] in ("SGR", "SGS", "SGT", "SGM"): a(f"CF{n} {o} {m} {D['CFB']['SG']}")   # design.py CFB: the stages with kilohms in the feedback
     sh = max(reff / D["SAG_REFF"], 0.0) * par(D["SAG_RMOD"], D["SAG_RPAR"]); share = 1 / (1 / sh - 1 / D["SAG_RPAR"]) if sh > 0 else 0.0   # the Sag module's section as a rheostat (CCW end to wiper), SAG_RPAR across it
     trim = D["SAG_RIN_NOM"] - D["SAG_RTIN"]   # the taper leg's trimmer as calibrated
     # the standing-drop trimmer's wiper (calibration step 1: SAG_DSTAND at rest): the bias current SAG_DSTAND / 4 / SAG_REIN through SAG_RBIAS and the divider's own resistance
@@ -124,9 +126,9 @@ def sag_parts(a, k, reff, loop):
     # per channel: the cold-end shunt (RSNS, 0.1 ohm, in the power section) read by an inverting x10: sg{c} = -i (1 V/A)
     for c, sh in (("a", "sk"), ("b", "sk_2" if loop else "sk")):   # loop out: the second channel is the first one's twin
         a(f"RSGI{c} {sh} sgn{c} {D['SAG_RSH_IN']}"); a(f"RSGF{c} sgn{c} sg{c} {D['SAG_RSH_F']}"); op(f"SGA{c}", "0", f"sgn{c}", f"sg{c}")
-    # the auxiliary gate supply for the + rail's follower: powerbench.py's pump (RPUMP 470, CPUMP 10 uF, two 1N4007 from the + winding end)
+    # the auxiliary gate supply for the + rail's follower: a pump (RPUMP 470, CPUMP 10 uF, two 1N4007 from the + winding end)
     # reduced as the reservoirs are, to its no-load voltage over the reservoir behind its source resistance; clamped at bp + 12 V
-    if k.get("supply", "dc") == "mains":   # the pump itself (powerbench.py): RPUMP 470, CPUMP 10 uF and two 1N4007 from the + winding end
+    if k.get("supply", "dc") == "mains":   # the pump itself: RPUMP 470, CPUMP 10 uF and two 1N4007 from the + winding end
         a("RSGPU mta sgpu 470"); a("CSGPU sgpu sgpx 10u"); a("DSGP1 bp sgpd D1N4007"); a("DSGP2 sgpx sgaux D1N4007")
         # TEST FIXTURE (the operating point only): the pump joins the winding through a switch closed at 1 ms (ngspice found no operating point
         # with the pump's floating middle node joined; the fixture stand-in below carries the auxiliary supply until the pump has charged)
@@ -140,7 +142,7 @@ def sag_parts(a, k, reff, loop):
         Q = lambda nm: f"sg{nm}{r}"
         for c in "ab":   # precision half-wave rectifier: + rail passes i > 0 (sg < 0) as +; - rail passes i < 0 as -
             a(f"RSGR1{r}{c} sg{c} {Q('rn'+c)} {D['SAG_RRECT']}"); a(f"RSGR2{r}{c} {Q('ro'+c)} {Q('rn'+c)} {D['SAG_RRECT']}"); op(f"SGR{r}{c}", "0", Q('rn'+c), Q('ru'+c))
-            # (1.4, the leakage ruling 2026-12-16) the two diodes are one BAV199 (a series pair, its common pin at the op-amp's
+            # (1.4, the leakage decision 2026-12-16) the two diodes are one BAV199 (a series pair, its common pin at the op-amp's
             # output): 5 nA at 25 C, 80 nA at 150 C against the 1N4148's 25 nA / 50 uA
             if r == "p": a(f"DSGR1{r}{c} {Q('ru'+c)} {Q('ro'+c)} BAV199"); a(f"DSGR2{r}{c} {Q('rn'+c)} {Q('ru'+c)} BAV199")
             else: a(f"DSGR1{r}{c} {Q('ro'+c)} {Q('ru'+c)} BAV199"); a(f"DSGR2{r}{c} {Q('ru'+c)} {Q('rn'+c)} BAV199")
@@ -158,7 +160,7 @@ def sag_parts(a, k, reff, loop):
         # the error amp: inverting PI summer of D / 4 and the difference amp; a 1N4148 against wind-up; the standing-drop injection
         a(f"RSGE1{r} {Q('dc')} {Q('em')} {D['SAG_REIN']}"); a(f"RSGE2{r} {Q('m')} {Q('em')} {D['SAG_REIN']}")
         a(f"RSGEZ{r} {Q('em')} {Q('ez')} {D['SAG_RZ']}"); a(f"CSGEZ{r} {Q('ez')} {Q('e')} {D['SAG_CI']}"); op(f"SGE{r}", "0", Q('em'), Q('e'))
-        a(f"DSGAW{r} {Q('em')} {Q('e')} BAV199" if r == "p" else f"DSGAW{r} {Q('e')} {Q('em')} BAV199")   # (1.4, leakage ruling) one BAV199 half
+        a(f"DSGAW{r} {Q('em')} {Q('e')} BAV199" if r == "p" else f"DSGAW{r} {Q('e')} {Q('em')} BAV199")   # (1.4, leakage decision) one BAV199 half
         eo = Q('e')
         if k.get("sag_break") == r:
             eo = Q('eb'); a(f"LSGBRK{r} {Q('e')} {eo} 1e6"); a(f"CSGBRK{r} {eo} sginj 1e6"); a("VSGINJ sginj 0 DC 0 AC 1")
@@ -195,7 +197,10 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     _FORM[0] = k.get("op_form"); plain = _FORM[0] == "plain"
     if _FORM[0] not in (None, "plain"): raise ValueError(f"op_form {_FORM[0]!r}: plain, or leave it out")
     P = pots(k); gA, t, b, mA, fa, rpres = P["gA"], P["t"], P["b"], P["mA"], P["fa"], P["rpres"]
-    jub = k.get("jubilee", 0); cs = clip_switch(jub, k.get("gain", 4))
+    jub = k.get("jubilee", 0); cs = clip_switch(jub, k.get("gain", 4)); at0 = False
+    if k.get("clip0") not in (None, "full"): raise ValueError(f"clip0 {k['clip0']!r}: full, or leave it out")
+    if cs is None and k.get("clip0") == "full":   # NAMED FORM clip0="full": position 0 with the Clip stage built too (its decks on position 1's contacts, the post tap at the string's top), both B cells dark
+        at0 = True; cs = dict(clip_switch(1, k.get("gain", 4)), hpt=0.)
     reff = P["reff"]   # the Sag pot
     nch = 2 if two_channels else 1
     # NAMED CORNER spk_qms, spk_fs (family, 2026-12-24): the click rows' speaker, Qms 20 at 50 and 120 Hz, the rest as this amp's own
@@ -234,7 +239,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     def df(k):   # (1.4) a J201's drain feed from the +30 V rail: R_DF into C_DF (HW_NODF: straight from the rail, as until 1.4)
         if os.environ.get("HW_NODF"): return "vpre"
         a(f"RDF{k} vpre vdf{k} {D['R_DF']}"); a(f"CDF{k} vdf{k} 0 {D['C_DF']}"); return f"vdf{k}"
-    if k.get("supply", "dc") == "mains":   # (2026-12-16, the reduction check) powerbench.py's supply: the named transformer's windings (design.py MAIN_TX; k['mains'] x, at
+    if k.get("supply", "dc") == "mains":   # (2026-12-16) the mains supply: the named transformer's windings (design.py MAIN_TX; k['mains'] x, at
         # k['mains_hz'], 60 by default; each with its own resistance and R_SEC), the bridge into the reservoirs (10 mF, 10 mohm ESR); each winding starts
         # at its peak so the operating point finds the reservoirs charged
         tw_ = design.MAIN_TX["windings"]["sec1"]; pk = round(tw_[0] * 2 ** 0.5, 4) * float(k.get("mains", 1.0)); hz = float(k.get("mains_hz", 60))
@@ -263,7 +268,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     _qk = design.LM3886_IQ_MAXK if k.get("lm_iq") == "max" else design.LM3886_IQ_TYPK   # the figure's shape, the table's level
     if k.get("lm_iq") not in (None, "typ", "max"): raise ValueError(f"lm_iq corner {k.get('lm_iq')!r}: typ or max")
     iq1 = "({!r}*pwl(abs(V(bpo)-V(bno))/2, {}))".format(_qk, ", ".join(f"{v:g}, {i:g}" for v, i in design.LM3886_IQ_FIG6))   # one chip
-    # (1.4, 2026-12-16, ruling) the simulated LM3886 (XPA) sits on the real rails bpo / bno, so its quiescent current
+    # (1.4, 2026-12-16, decision) the simulated LM3886 (XPA) sits on the real rails bpo / bno, so its quiescent current
     # (the family macro's iq x q table: the same curve) and its output current are drawn there, once. BCH2P / BCH2N now carry only what is
     # not simulated: the second channel's chip when one power section stands for two (nch 2, not loop: the same quiescent and output
     # current as the simulated one); in the loop form (both sections built) nothing. Before, the macro sat on behavioral copies of the
@@ -304,13 +309,16 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
         hp, hn = f"(V(vop)-{dr + kn})", f"(-V(von)-{dr + kn})"
         side = lambda u, l: f"(({u}) <= {l} ? ({u}) : {l} + {kn}*(({u})-{l})/{kn}/(1+(({u})-{l})/{kn}))"
         return f"(({x}) >= 0 ? {side(x, hp)} : -{side(f'-({x})', hn)})"
-    def tnet(nm, ra_end, rb_end):   # (1.4) the Clip's NTC T network (design.py): Ra, Rb in series, the shunt CLIP_TRSER + NTC (at k's temp_c, 25 C)
-        a(f"RTA{nm} {ra_end} tm{nm} {D['CLIP_TRA']}"); a(f"RTB{nm} tm{nm} {rb_end} {D['CLIP_TRB']}")
+    def tnet(nm, ra_end, rb_end, ra=None):   # (1.4) the Clip's NTC T network (design.py): Ra, Rb in series, the shunt CLIP_TRSER + NTC (at k's temp_c, 25 C)
+        a(f"RTA{nm} {ra_end} tm{nm} {ra or D['CLIP_TRA']}"); a(f"RTB{nm} tm{nm} {rb_end} {D['CLIP_TRB']}")
         a(f"RTS{nm} tm{nm} tn{nm} {D['CLIP_TRSER']}"); a(f"RNTC{nm} tn{nm} 0 {design.ntc_r(float(k.get('temp_c', 25.0)))!r}")
     def stage_g(name, inp, out, part, rf, rg):   # a non-inverting stage, gain 1 + rf / rg
-        op_stage(a, name, inp, f"{name}f", out, part); a(f"R{name}F {out} {name}f {rf}"); a(f"R{name}G {name}f 0 {rg}")
+        pin = f"{name}q" if name == "BU5" else out; op_stage(a, name, inp, f"{name}f", pin, part); a(f"R{name}F {out} {name}f {rf}"); a(f"R{name}G {name}f 0 {rg}")
+        a(f"CF{name} {pin} {name}f {D['CFB'][name.replace('BU', 'B')]}")   # design.py CFB
+        if pin != out: a(f"RSER{name} {pin} {out} {D['R_OSER']}")
     def buffer(name, node, out, gain=1.0):   # AC-coupled buffer: C_BUFIN 47 nF into R_BUFIN 10M, then the op-amp (an OPA2134 half) at this gain
-        a(f"C{name} {node} {name}i {D['C_BUFIN']}"); a(f"R{name} {name}i 0 {D['R_BUFIN']}")
+        b1 = name == "BU1"   # V1's: C_B1IN 470 nF into R_B1IN 1M
+        a(f"C{name} {node} {name}i {D['C_B1IN' if b1 else 'C_BUFIN']}"); a(f"R{name} {name}i 0 {D['R_B1IN' if b1 else 'R_BUFIN']}")
         if plain: a(f"B{name} {out} 0 V={sat(f'{gain!r}*V({name}i)' if gain != 1.0 else f'V({name}i)')}")
         elif gain == 1.0: op_stage(a, name, f"{name}i", out, out, "OPA2134")
         else: stage_g(name, f"{name}i", out, "OPA2134", D["R_B1F"], D["R_B1G"])
@@ -318,12 +326,12 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
         if plain: a(f"B{name} {out} 0 V={sat(f'V({node})')}")
         else: op_stage(a, name, node, out, out, part)
     def wiper_follower():   # WF, DC-coupled at the Gain wiper, at every Clip position: makes up the drop ahead of the pot (design.py R_GSRCT)
-        if plain: op_stage(a, "WF", "w", "wfb", "wfb", "OPA2140")
-        else: stage_g("WF", "w", "wfb", "OPA2140", D["R_WFF"], D["R_WFG"])
+        if plain: op_stage(a, "WF", "w", "wb", "wb", "OPA2140")
+        elif cs is None: stage_g("BU5", "w", "wb", "OPA2182", D["R_WFF"], D["R_WFG"])   # (2026-12-25) the Clip buffer itself: one follower on the wiper, not two. Hot, the second one's input current through the wiper's 59k was the larger part of the click when a Clip deck came late
     # input buffer, pad, V1
     # (1.4) the op-amps' rails (the preamp's 30 V supply about its middle, the signal ground), then the input buffer (an OPA2134 half at the
     # jack: C_JIN into R_JBIAS, R_JBLEED from the tip) into the low-impedance pad and J1's gate stopper
-    # (1.4, ruled 2026-12-16) the op-amps' +-15 V: the regulator pair from the main reservoirs, each rail through R_OPF / C_OPF
+    # (1.4, decided 2026-12-16) the op-amps' +-15 V: the regulator pair from the main reservoirs, each rail through R_OPF / C_OPF
     reg("RP15", "bp", "v15p", D["REG_R2_OP"]); reg("RN15", "bn", "v15n", D["REG_R2_OP"], neg=True)
     if k.get("op_rails_wide"):   # TEST FIXTURE (the op-amp table: demand read from wide rails): the preamp's op-amps on ideal +-op_rails_wide V
         w_ = float(k["op_rails_wide"]); a(f"VOPW vop 0 {w_}"); a(f"VONW von 0 {-w_}")
@@ -338,8 +346,8 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     # gain network, cold clipper
     buffer("BU1", "d1", "b1", D["BUF1_GAIN"]); 
     if plain: a(f"RGSRC b1 b1s {D['R_GSRC']}")
-    else: a(f"RGSRT b1 b1s {D['R_GSRCT']}"); a(f"RGSRB b1s 0 {D['R_GSRCB']}")   # (2026-12-23) design.py R_GSRCT: the drop that keeps the wiper's followers in range
-    a(f"C1 b1s a1 {D['C_V1']}"); a(f"RGS a1 pt {D['R_GSER']}"); a(f"CGS a1 pt {D['C_GSER']}")
+    else: a(f"RGSRT b1 b1s {D['R_GSRCT']}"); a(f"RGSRB b1s 0 {D['R_GSRCB']}"); a(f"RGSRX a1 0 {D['R_GSRCX']}")   # (2026-12-23) design.py R_GSRCT: the drop that keeps the wiper's followers in range
+    a(f"C1 b1s a1 {D['C_V1'] if not plain else 220e-9}"); a(f"RGS a1 pt {D['R_GSER']}"); a(f"CGS a1 pt {D['C_GSER']}")
     # (1.4) the pot's two parts on the Gain shaft (design.py, the pots block): upper R_GUS from the top lug, then the 220k linear module
     # (far end to wiper = the Gain wiper), R_GUPAR across; lower: the linear module's other section (wiper to its near end) with R_GQ
     # across it, then the 220k L module (near end to its wiper), R_GLA to ground, R_GLPAR across the whole lower leg
@@ -347,40 +355,41 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     a(f"RPGA w gpa {D['R_GUP'] * gA + 1e-3}"); a(f"RPGQ w gpa {D['R_GQ']}"); a(f"RPGL gpa gpl {D['R_GLP'] * pot_l(gA) + 1e-3}"); a(f"RPGLA gpl 0 {D['R_GLA']}"); a(f"RPGLP w 0 {D['R_GLPAR']}")
     a(f"CBR pt brs {D['C_BRIGHT']}"); a(f"RBRS brs w {D['R_BRSW_ON'] if k.get('bright') else D['R_BRSW_OFF']}")   # Bright: the cap and its switch
     a(f"CGA w 0 {D['C_GADD']}")
-    a(f"CWIP w 0 {D['C_WIPER']}")   # (1.4, ruled 12-15) the 47 pF C0G at the Gain wiper: restores the load the released amp had
-    if cs is not None:   # Clip (1.4, positions 1-10): buffer, inverting drive (rail-limited op-amp), Rs, the strings,
+    a(f"CWIP w 0 {D['C_WIPER']}")   # (1.4, decided 12-15) the 47 pF C0G at the Gain wiper: restores the load the released amp had
+    if cs is not None:   # Clip (1.4, positions 1-11): buffer, inverting drive (rail-limited op-amp), Rs, the strings,
         # buffer, inverting hold, its Gain crossfade (a tapped string, buffered), B's cell and R_GATESER into the gate
         # (2026-12-14) the op-amps are the BOM's parts (op_stage, OPA2134); the ideal 1e5 stages and their 2 pF summing-node aids
         # are gone (design.py OP_*)
         if plain: buffer("BU5", "w", "wb")
-        else: stage_g("BU5", "w", "wb", "OPA2140", D["R_WFF"], D["R_WFG"])   # (2026-12-23) DC-coupled at the wiper, as WF
+        else: stage_g("BU5", "w", "wb", "OPA2182", D["R_WFF"], D["R_WFG"])   # (2026-12-23) DC-coupled at the wiper, as WF
         din = "wb"   # (option A) no CPAD: the gate no longer hangs on the wiper at any position
         # (2026-12-23) no capacitor from the wiper to the cold clipper's gate: one there charges on clipped notes (design.py, DC on the Clip switch)
-        # (1.4, ruled 2026-12-16) the drive's input leg is the NTC T network (design.py clip_zt), Ra at the input, Rb to the summing node
-        tnet("1", din, "cfi"); a(f"RCF cfi vd {cs['rf']}")
-        op_stage(a, "OA", "0", "cfi", "vd", "OPA2140")
+        # (1.4, decided 2026-12-16) the drive's input leg is the NTC T network (design.py clip_zt), Ra at the input, Rb to the summing node
+        n_, sA, sB = len(D["CLIP_RF"]) + 1, D["CLIP_STR_A"], D["CLIP_STR_B"]; s_ = max(cs["s"], 1)   # decks A and B: the string above and below the position's tap, the tap's own resistor (design.py CLIP_STR_*)
+        a(f"RCFT {din} cam {sum(sA[:n_ - s_])}"); a(f"RCFL cam 0 {sum(sA[n_ - s_:])}"); a(f"RCFC cam caw {D['CLIP_RCA'][s_ - 1]}"); tnet("1", "caw", "cfi", D["CLIP_TRA1"]); a(f"RCF cfi vd {D['CLIP_RFD']}")
+        op_stage(a, "OA", "0", "cfi", "vd", "OPA2182"); a(f"CFOA vd cfi {D['CFB']['OA']}")
         a(f"RCS vd kk {D['CLIP_RS']}")
         for n in range(int(D["N_STRINGS"])):
-            # (1.4) the strings from design.py STR_UP / STR_DN (red LEDs first, then 1N4007): up a red LED and two 1N4007; (JL, ruled
+            # (1.4) the strings from design.py STR_UP / STR_DN (red LEDs first, then 1N4007): up a red LED and two 1N4007; (JL, decided
             # 2026-12-15) down one red LED alone
             for sd, (nl, nd), top, bot in (("U", design.STR_UP, "kk", "0"), ("D", design.STR_DN, "0", "kk")):
                 parts = ["TLHR5400"] * nl + ["D1N4007"] * nd; nodes = [top] + [f"{sd.lower()}{j + 1}_{n}" for j in range(len(parts) - 1)] + [bot]
                 for j, m in enumerate(parts): a(f"D{sd}{j + 1}_{n} {nodes[j]} {nodes[j + 1]} {m}")
-        a(f"RKB kk 0 {D['R_BUFIN']}"); op_stage(a, "BK", "kk", "kb", "kb", "OPA2140")
+        a(f"RKB kk 0 {D['R_BUFIN']}"); op_stage(a, "BK", "kk", "kbf", "kbq", "OPA2182"); a(f"RSERBK kbq kb {D['R_OSER']}"); a(f"RBKF kb kbf {D['R_BKF']}"); a(f"CFBK kbq kbf {D['CFB']['BK']}")   # design.py CFB
         kin = "kb"
         # the hold's feedback is the second NTC T network, Ra at the output (clh), Rb to the summing node
-        a(f"RCF2 {kin} chn {cs['rhin']}"); tnet("2", "clh", "chn"); op_stage(a, "OH", "0", "chn", "clh", "OPA2140")
+        a(f"RCF2T {kin} chm {sum(sB[:s_])}"); a(f"RCF2L chm 0 {sum(sB[s_:])}"); a(f"RCF2C chm chw {D['CLIP_RCB'][s_ - 1]}"); a(f"RCF2 chw chn {D['CLIP_RHO']}"); tnet("2", "clh", "chn"); op_stage(a, "OH", "0", "chn", "clq", "OPA2182"); a(f"CFOH clq chn {D['CFB']['OH']}"); a(f"RSEROH clq clh {D['R_OSER']}")
         # the hold's Gain following (design.py HOLD_*): a linear module on the Gain shaft as a divider from the hold's output to node J (deck D's resistor to
         # ground), RL from its wiper to the output, the wiper into a follower
         a(f"RHMA clh clw {D['HOLD_RM'] * cs['x'] + 1e-3}"); a(f"RHMB clw clj {D['HOLD_RM'] * (1 - cs['x']) + 1e-3}"); a(f"RHL clh clw {D['HOLD_RL']}"); a(f"RHJ clj 0 {cs['rb']}"); follow("EB", "clw", "cle", "OPA2140")
         # (1.4, option A, design.py R_GATESER) the hold's output (the ear-tap buffer, DC-coupled) through B's lit cell into the node the
         # wiper follower's A cell also feeds (A dark here: R_BRSW_OFF), then R_GATESER into the gate
         wiper_follower()
-        a(f"RVB cle ws {D['R_BRSW_ON']}")
-        if not plain: a(f"RVAD wfb ws {D['R_BRSW_OFF']}")   # (2026-12-23) the dark A cell's leak
+        a(f"RVB cle ws {D['R_BRSW_OFF' if at0 else 'R_BRSW_ON']}")
+        if at0 or not plain: a(f"RVA{'' if at0 else 'D'} {'wb' if plain else 'wb'} ws {D['R_BRSW_ON' if at0 else 'R_BRSW_OFF']}")   # (2026-12-23) the dark A cell's leak
         a(f"RSER ws wgt {D['R_GATESER']}"); cg = "wgt"
     else:   # Clip 0: the wiper's follower through A's lit cell and R_GATESER into the gate (B dark: the hold behind it is not built at 0; 0.5 V through 10M against 1k is under -100 dB of the wiper's)
-        wiper_follower(); a(f"RVA wfb ws {D['R_BRSW_ON']}"); a(f"RSER ws wgt {D['R_GATESER']}"); cg = "wgt"
+        wiper_follower(); a(f"RVA wb ws {D['R_BRSW_ON']}"); a(f"RSER ws wgt {D['R_GATESER']}"); cg = "wgt"
     a(f"XJ2 d2 {cg} s2 J201MX"); a(f"RD2 {df('2')} d2 {D['COLD_RD']}"); a(f"RS2 s2 sx2 {D['COLD_RS1']}"); a(f"RS2B sx2 0 {D['COLD_RS'] - D['COLD_RS1']}"); a(f"CS2 sx2 0 {D['COLD_CS']}")
     # node J, the Clip strings, node Y
     if plain: buffer("BU2", "d2", "b2")
@@ -399,18 +408,18 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     a(f"XJ3 d3 y s3 J201MX"); a(f"RD3 {df('3')} d3 {D['V2A_RD']}"); a(f"RS3 s3 0 {D['V2A_RS']}")
     a(f"XJ4 {df('4')} d3 s4 J201MX"); a(f"RS4 s4 0 {D['SF_RS']}")
     # tone stack, Master
-    # (1.4, ruled 2026-12-16: BBU3) the follower's divider as parts: C_B3IN, R_B3T over the lower leg, a unity OPA2134 follower. The lower
-    # leg is the Clip switch's post deck: R_B3B at position 0, CLIP_RPD[s] + the build trimmer TR-CLIP (at its middle) at 1-10
+    # (1.4, decided 2026-12-16: BBU3) the follower's divider as parts: C_B3IN, R_B3T over the lower leg, a unity OPA2134 follower. The lower
+    # leg is the Clip switch's post deck: R_B3B at position 0, CLIP_RPD[s] + the build trimmer TR-CLIP (at its middle) at 1-11
     a(f"CB3 s4 b3c {D['C_B3IN']}"); a(f"RB3T b3c b3d {D['R_B3T']}")
-    if cs is None: a(f"RB3B b3d 0 {D['R_B3B']}")
+    if cs is None or at0: a(f"RB3B b3d 0 {D['R_B3B']}")
     else: a(f"RB3P b3d b3r {D['CLIP_RPD'][cs['s'] - 1]}"); a(f"RTRC b3r 0 {D['TR_CLIP'] / 2}")
     op_stage(a, "BU3", "b3d", "b3p", "b3p", "OPA2134")
     if cs is None: a(f"RVPA b3p pbi {D['R_BRSW_ON']}")   # (1.4) position 0: the post's unity tap through A's lit cell into the tap's buffer
     else:   # (1.4) the post makeup's Gain crossfade: its Gain-shaft module stage (CLIP_NET_P), and a tap at CLIP_HPT of a 10k string
         # between the two (deck F), buffered
-        net_stage(a, "KP", "b3p", "pk", D["CLIP_NET_P"], cs["x"], sat)
-        a(f"RPT b3p cpt {1e4 * cs['hpt'] + 1e-3}"); a(f"RPB cpt xptq {1e4 * (1 - cs['hpt']) + 1e-3}"); a(f"CPB xptq pk {D['C_CLIPDC']}"); a(f"RVPB cpt pbi {D['R_BRSW_ON']}")
-        if not plain: a(f"RVPAD b3p pbi {D['R_BRSW_OFF']}")   # the dark A cell's leak
+        net_stage(a, "KP", "b3p", "pk", D["CLIP_NET_P"], cs["x"], sat); a(f"CFKP pk KPf {D['CFB']['KP']}")
+        a(f"RPT b3p cpt {1e4 * cs['hpt'] + 1e-3}"); a(f"RPB cpt xptq {1e4 * (1 - cs['hpt']) + 1e-3}"); a(f"CPB xptq pk {D['C_CLIPDC']}"); a(f"RVPB cpt pbi {D['R_BRSW_OFF' if at0 else 'R_BRSW_ON']}")
+        if at0 or not plain: a(f"RVPA{'' if at0 else 'D'} b3p pbi {D['R_BRSW_ON' if at0 else 'R_BRSW_OFF']}")   # the dark A cell's leak
     op_stage(a, "PB", "pbi", "b3", "b3", "OPA2134")   # the post tap's buffer (A's or B's lit cell into it)
     a(f"RSSRC b3 s4b {D['R_SSRC']}")
     a(f"CT s4b tt {D['C_TT']}"); a(f"RT1 tt tw {D['R_TREB'] * (1 - t) + 1}"); a(f"RT2 tw tb {D['R_TREB'] * t + 1}")
@@ -420,7 +429,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
     def section(x, inp):
         """one power section, node and part names suffixed x, its phase inverter's gate 1 coupled from node inp"""
         # phase inverter: gate 1 through 220n (100k to the tail junction), gate 2 from the feedback node
-        a(f"CPI{x} {inp} g5{x} {D['C_PIIN']}"); a(f"RL5{x} g5{x} jj{x} {D['R_PILEAK']}"); a(f"CPA{x} g5{x} 0 {D['C_PIADD']}")
+        a(f"CPI{x} {inp} g5{x} {D['C_PIIN']}"); a(f"RL5{x} g5{x} jj{x} {D['R_PILEAK']}")
         a(f"RFP1{x} f{x} fw{x} {D['R_FBPOT'] * (1 - fa) + 1}"); a(f"RFP2{x} fw{x} 0 {D['R_FBPOT'] * fa + 1}"); a(f"RFT{x} f{x} fw{x} {D['R_FBT']}")   # (1.4) R_FBT: wiper to top
         a(f"CF2{x} fw{x} g6{x} {D['C_FB2']}"); a(f"RL6{x} g6{x} jj{x} {D['R_FB2LEAK']}")
         a(f"XJ5{x} pa{x} g5{x} st{x} J201MX"); a(f"XJ6{x} pb{x} g6{x} st{x} J201MX"); a(f"RDA{x} vj pa{x} {D['PI_RDA']}"); a(f"RDB{x} vj pb{x} {D['PI_RDB']}")
@@ -441,7 +450,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
         kd = repr(L_["LM_KD"])
         if plain: a(f"BDA{x} da{x} 0 V={sat(f'{kd}*(V(boa{x})-V(bob{x}))')}")
         else:   # the difference amplifier (an OPA2134 half, matched 20k / 10k)
-            a(f"RDP1{x} boa{x} dap{x} {L_['LM_RDA']}"); a(f"RDP2{x} dap{x} 0 {L_['LM_RDB']}"); a(f"RDN1{x} bob{x} dan{x} {L_['LM_RDA']}"); a(f"RDN2{x} dan{x} da{x} {L_['LM_RDB']}")
+            a(f"RDP1{x} boa{x} dap{x} {L_['LM_RDA']}"); a(f"RDP2{x} dap{x} 0 {L_['LM_RDB']}"); a(f"RDN1{x} bob{x} dan{x} {L_['LM_RDA']}"); a(f"RDN2{x} dan{x} da{x} {L_['LM_RDB']}"); a(f"CFDA{x} da{x} dan{x} {D['CFB']['DA']}")
             op_stage(a, f"DA{x}", f"dap{x}", f"dan{x}", f"da{x}", "OPA2134")
         a(f"CLI{x} da{x} dac{x} {D['LM_CBLK']}"); a(f"RLB{x} dac{x} 0 {D['LM_RBLK']}"); a(f"RLF{x} dac{x} inp{x} {L_['LM_RP']}")   # (1.4) LM_CBLK / LM_RBLK
         a(f"CLF{x} inp{x} 0 {L_['LM_CP']}")
@@ -457,7 +466,7 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
         a(f"CSA{x} sa{x} cs{x} {L_['LM_CC']}"); a(f"RSA{x} cs{x} pn{x} {L_['LM_RC']}")
         # (1.4, 2026-12-16) on the real rails (was: behavioral copies BVP / BVN); iq at the corner's level (lm_iq: typ 50 mA, max 85 mA at +-28 V)
         iqc = L_["LM_IQ"] * (design.LM3886_IQ_MAXK if k.get("lm_iq") == "max" else design.LM3886_IQ_TYPK) / design.LM3886_IQ_TYPK
-        # (2026-12-24, ruled) a fuse in each LM3886's own rail leads (R_CHIPF, its cold resistance), after the Sag device and its sensing: a chip shorted from rail to rail is cut off alone,
+        # (2026-12-24, decided) a fuse in each LM3886's own rail leads (R_CHIPF, its cold resistance), after the Sag device and its sensing: a chip shorted from rail to rail is cut off alone,
         # long before F2 / F3 or the Sag devices feel it. The chip and its supply-pin capacitors stand on bpc / bnc; a mirrored second channel (BCH2) draws from the rail itself.
         a(f"RFUP{x} {rp} bpc{x} {D['R_CHIPF']}"); a(f"RFUN{x} {rn} bnc{x} {D['R_CHIPF']}")
         a(f"XPA{x} {inq} pn{x} pq{x} bpc{x} bnc{x} OPAMP gbw={L_['LM_GBW']} sr={L_['LM_SR']} a0={L_['LM_A0']} p2={L_['LM_P2']} dhi={L_['LM_DHI']} "
@@ -474,36 +483,55 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
         # feedback and presence
         a(f"RNF{x} spa{x} f{x} {D['R_NFB']}"); a(f"RFS{x} f{x} 0 {D['R_FBSHUNT']}"); a(f"CPR{x} f{x} pp{x} {D['C_PRES']}"); a(f"RPR{x} pp{x} 0 {rpres}")
         a(f"RST{x} f{x} fs{x} {D['R_STEP']}"); a(f"CST{x} fs{x} 0 {D['C_STEP']}")
-    if not loop: section("", "mw")
-    else:
-        # the send: 220n into the buffer's 137k (the phase inverter's input, as the Master sees it at low frequencies) and its 10p
-        a(f"CSND mw snd {D['C_PIIN']}"); a(f"RSND snd 0 {D['R_SEND']}"); a(f"CSNA snd 0 {D['C_SEND']}")
-        kret = 1 + D["R_RETF"] / D["R_RETG"]
-        for x, gx in (("", loop[0]), ("_2", loop[1])):   # the DSP (a gain per return), each return stage, 22k, its power section
-            if plain: a(f"BRT{x} rt{x} 0 V={sat(f'{kret * gx}*V(snd)')}")
-            else:   # the send buffer and the return stage as OPA2134 halves, the DSP between them its gain
-                if x == "": op_stage(a, "SND", "snd", "sndb", "sndb", "OPA2134")
-                a(f"EDSP{x} dsp{x} 0 sndb 0 {gx!r}"); op_stage(a, f"RT{x}", f"dsp{x}", f"rtf{x}", f"rt{x}", "OPA2134")
-                a(f"RRTF{x} rt{x} rtf{x} {D['R_RETF']}"); a(f"RRTG{x} rtf{x} 0 {D['R_RETG']}")
-            a(f"RRET{x} rt{x} ri{x} {D['R_RET']}")
-            section(x, f"ri{x}")
+    # (2026-12-25) the send buffer and the return stage are always in; the loop's relay picks the return op-amp's input: the send buffer itself, or the DSP's output. Behind the op-amp the 22k is
+    # split so that the mute's two shunts (the block) stand on 1k and 2k: on the Master's wiper the gate's charge clicked at 27 mV as they closed
+    # (2026-12-26) the Master's load, one branch per power section, back to that section's tail junction through the second loop relay's contact (closed: 50 milliohm); with the loop in the contact
+    # takes it to R_WTX and ground, and the capacitor stands idle on its bleed. Loop out: the second section is the first one's twin, so its tail is a copy of the first one's (EWTJ)
+    if not loop: a("EWTJ jj_tw 0 jj 0 1")
+    for h, tail in (("A", "jj"), ("B", "jj_2" if loop else "jj_tw")):
+        a(f"RWT{h} mw wc{h} {D['R_WT']}"); a(f"CWT{h} wn{h} {tail} {D['C_WT']}"); a(f"RWTB{h} wn{h} 0 {D['R_WTB']}"); a(f"RWTX{h} wx{h} 0 {D['R_WTX']}"); a(f"RKW{h} wc{h} {'wx' if loop else 'wn'}{h} 0.05")
+    a(f"CSNA mw 0 {D['C_SEND']}"); a(f"CPA mw 0 {D['C_PIADD']}")
+    kret = 1 + D["R_RETF"] / D["R_RETG"]
+    if plain: a(f"BSND sndb 0 V={sat('V(mw)')}")
+    else: op_stage(a, "SND", "mw", "sndf", "sndq", "OPA2182"); a(f"RSERSND sndq sndb {D['R_OSERT']}"); a(f"RSNF sndb sndf {D['R_SNF']}"); a(f"CFSND sndq sndf {D['CFB']['SND']}")   # as the strings' buffer: it drives the relay's wiring and the effects board
+    for x, gx in (("", loop[0]), ("_2", loop[1])) if loop else (("", None),):   # the DSP (a gain per return), each return stage, its power section
+        if loop: a(f"EDSP{x} dsp{x} 0 sndb 0 {gx!r}"); a(f"CRTI{x} dsp{x} rtc{x} {D['C_RETI']}"); a(f"RRTC{x} rtc{x} 0 {D['R_RETC']}"); a(f"CRTJ{x} rtc{x} rti{x} {D['C_RETI']}"); a(f"RRTD{x} rti{x} 0 {D['R_RETC']}")   # the relay's DSP contact, at 0 V
+        ri = f"rti{x}" if loop else "sndb"; a(f"RRTI{x} {ri} 0 {D['R_RETI']}")
+        if plain: a(f"BRT{x} rt{x} 0 V={sat(f'{kret}*V({ri})')}")
+        else: op_stage(a, f"RT{x}", ri, f"rtf{x}", f"rtq{x}", "OPA2182"); a(f"RSERRT{x} rtq{x} rt{x} {D['R_OSERT']}"); a(f"CFRT{x} rtq{x} rtf{x} {D['CFB']['RT']}"); a(f"RRTF{x} rt{x} rtf{x} {D['R_RETF']}"); a(f"RRTG{x} rtf{x} 0 {D['R_RETG']}")
+        a(f"RMUA{x} rt{x} mua{x} {D['R_MUA']}"); a(f"RMUB{x} mua{x} mub{x} {D['R_MUB']}"); a(f"RRET{x} mub{x} ri{x} {D['R_RET']}"); section(x, f"ri{x}")
+    if k.get("leak_ib") not in (None, "+", "-") or (k.get("leak_ib") and k.get("leak") != "70C"): raise ValueError(f"leak_ib {k['leak_ib']!r}: + or -, with leak=70C")
     if k.get("leak") == "70C":   # NAMED CORNER (design.py LEAK70, its provenance there): data-sheet maximum leakage at 70 C where the paper check
         # found it not negligible. Diodes: the reverse current, cathode to anode, while reverse-biased (a smooth 0.1 V turn-on); the Clip DC
         # network's bipolar electrolytics: the linear bound's resistance across each.
-        lk = design.LEAK70; add = []
+        add = []
+        on = lambda p, q: f"(0.5+0.5*tanh((V({p})-V({q})-0.1)/0.03))"; sub = False; none = set()
         for ln in L:
-            m = re.match(r"^(DSG(?:AW|R1|R2|C)\w*) (\S+) (\S+) (D1N4148|BAV199)", ln)
-            if m: add.append(f"BLK{m.group(1)} {m.group(3)} {m.group(2)} I={lk['I_' + m.group(4)]!r}*(0.5+0.5*tanh((V({m.group(3)})-V({m.group(2)})-0.1)/0.03))")
-            m = re.match(r"^(CX[GFHTB]|CE[TB]|CPB|CK[MEP]G)(\S*) (\S+) (\S+) (\S+)$", ln)
-            if m: add.append(f"RLK{m.group(1)}{m.group(2)} {m.group(3)} {m.group(4)} {design.leak_r_uep(float(m.group(5)))!r}")
-            m = re.match(r"^(C(?:BU\d|1|2|B3|C[ab]|BI[ab]|LI|GB|SA))(\S*) (\S+) (\S+) (\S+)$", ln)   # (2026-12-23) the DC-blocking films into megohm nodes, and the LM3886's three
-            if m: add.append(f"RLK{m.group(1)}{m.group(2)} {m.group(3)} {m.group(4)} {design.leak_r_film(float(m.group(5)))!r}")
+            # (2026-12-25) every diode, transistor and JFET at the top level: its sheet's leakage, or a written reason (design.py LEAK_NONE); anything else stops the build
+            if not sub and " OPAMPX " in ln:
+                q = ln.split(); ib = design.LEAK_IB[float(re.search(r"gbw=(\S+)", ln).group(1))] * (-1 if k.get("leak_ib") == "-" else 1); add.append(f"IBI{q[0]} 0 {q[1] if q[1] != '0' else q[2]} {ib!r}")
+            w = ln.split(); low = ln.lower(); sub = (sub or low.startswith(".subckt")) and not low.startswith(".ends")
+            if w and not sub and (w[0][0] in "DQMJ" or (w[0][0] == "X" and re.search(r"J201|JFET|MOS|DIODE|BJT", ln))):
+                nm = w[0]; mod = next((q for q in w[3:6] if q in design.LEAK_SEMI), None)
+                if any(re.fullmatch(p, nm) for p in design.LEAK_NONE): none.add(nm)
+                elif mod is None: raise ValueError(f"leak corner: {nm} ({' '.join(w[1:6])}) has no leakage figure and no written reason (design.py LEAK_SEMI, LEAK_NONE)")
+                else:
+                    kind, i = design.LEAK_SEMI[mod]
+                    if kind == "D": add.append(f"BLK{nm} {w[2]} {w[1]} I={i!r}*{on(w[2], w[1])}")   # cathode to anode
+                    elif kind == "NPN": add.append(f"BLK{nm} {w[1]} {w[2]} I={i!r}*{on(w[1], w[2])}")   # collector to base
+                    elif kind == "PNP": add.append(f"BLK{nm} {w[2]} {w[1]} I={i!r}*{on(w[2], w[1])}")   # base to collector
+                    elif kind == "JFET": add.append(f"BLK{nm} {w[1]} {w[2]} I={i!r}*{on(w[1], w[2])}")   # drain to gate
+                    else: add.append(f"BLK{nm} {w[1]} {w[3]} I={i[0]!r}*{on(w[1], w[3])}"); add.append(f"BLG{nm} {w[2]} {w[3]} I={i[1]!r}*{on(w[2], w[3])}")   # drain to source; gate to source
+            # (2026-12-25) EVERY capacitor at the top level: its class's hot leakage (design.py LEAK_CAP), or a written reason (LEAK_CAP_NONE); anything else stops the build
+            if w and not sub and w[0][0] == "C" and len(w) >= 4:
+                r = design.leak_cap(re.sub(r"_2$", "", w[0]), w[3])
+                if r: add.append(f"RLK{w[0]} {w[1]} {w[2]} {r!r}")
         L += add
     a(analysis)
     a(".options reltol=1e-4 abstol=1e-11 vntol=1e-6 gmin=1e-12 itl4=200")   # (1.4) gmin: ngspice's default (1e-11 until then leaked 0.39 nA through the reverse-biased gate junctions into PI gate 2's 1M leak: drain B 19 mV off at rest)
     if save: a(".save " + " ".join(save))
     a(".control"); a("run"); a(f"wrdata OUT {' '.join(probes)}"); a(".endc"); a(".end")
-    L[1:1] = deck_notes(k)
+    L[1:1] = deck_notes(k, two_channels, loop)
     # (2026-12-23) each deck's title carries a hash of its own text, so the runner compares a deck with the one it was built as, not with
     # the last one built
     L[0] += " deck " + hashlib.sha256("\n".join(L).encode()).hexdigest()[:12]
@@ -512,20 +540,34 @@ def cir(k, source, analysis, probes, two_channels=True, loop=None, save=None):
 
 _HOW = {}     # title -> (knobs, two_channels, loop), for the start seeds
 _BUILT = {}   # title -> deck, as cir() returned it (treecheck: a deck built by anything else is flagged)
-CORNERS = ("supply", "mains", "mains_hz", "lfc", "temp_c", "reg_vdo", "leak", "reg_tol", "lm_iq", "lf_kp", "cres", "lm_ofs", "ofs_trim", "spk_qms", "spk_fs", "spk_qes", "spk_re", "spk_le")   # the builder's named forms and corners
+CORNERS = ("clip0", "supply", "mains", "mains_hz", "lfc", "temp_c", "reg_vdo", "leak", "leak_ib", "reg_tol", "lm_iq", "lf_kp", "cres", "lm_ofs", "ofs_trim", "spk_qms", "spk_fs", "spk_qes", "spk_re", "spk_le")   # the builder's named forms and corners
 KNOWN = set(DEFAULTS) | set(re.findall(r'\bkk?(?:\.get\(|\[)"(\w+)"', open(os.path.abspath(__file__)).read()))   # every setting this file reads
+# What a deck of cir()'s leaves out of the built amp, by name; each deck lists its own and the runner's stamp prints them (corner=left_out:...).
+# verify/left_out.py builds every knob's ends, every corner and every form and fails on any part that goes missing without being named here.
+LEFT_OUT = dict(
+    block="the speaker switch, its mute and DC detector, the heatsink cutoffs, the mains side (soft start, fuses, inlet), the LED drivers of the light-dependent cells (the cells are resistors): separate netlists (speaker_switch/, verify/)",
+    aux="the +30 V rail's own rectifier: a DC source, VAUX (verify/aux_supply.py has the rest)",
+    mains="supply='dc': the transformer, the bridge and the Sag gate supply's pump, as DC sources behind their resistances (no ripple), and the reservoirs' 10 mohm of their own; supply='mains' builds them",
+    servo="sag_form='reduced': the Sag servo's parts and the LM3886s' supply-pin capacitors, as the droop they are set to make; 'parts' builds them",
+    ch2="loop out: the second power section, as the currents it draws (the first one's twin)",
+    one_ch="two_channels=False: the second power section, and its currents",
+    loop="loop out: the effects loop's send buffer, return stages and DSP (its relay takes them off the Master)",
+    clip0="Clip 0: the Clip stage behind the switch's dark cells (drive, strings, hold, post makeup); clip0='full' builds it")
+def left_out(k, two_channels, loop, form):
+    o = ["block", "aux"] + ["mains"] * (k.get("supply", "dc") != "mains") + ["servo"] * (form != "parts") + ([] if loop else ["loop", "ch2" if two_channels else "one_ch"])
+    return o + ["clip0"] * (clip_switch(k.get("jubilee", 0), k.get("gain", 4)) is None and k.get("clip0") != "full")
 FIXTURES = ("sag_rails", "sag_break", "sag_fix_drop", "sag_fix_iload", "sag_fix_istep", "op_rails_wide", "mains_off", "op_form")   # its test fixtures, off unless named
-def deck_notes(k):
+def deck_notes(k, two_channels=True, loop=None):
     """the deck's corner and fixture lines, which the runner prints in its stamp (corner= / stim=)"""
     form = os.environ.get("HW_SAG", k.get("sag_form", "reduced"))
     val = lambda v: re.sub(r"\s+", "_", str(v))
-    return ([f"* corner sag={val(form)}"] + [f"* corner {c}={val(k[c])}" for c in CORNERS if k.get(c) is not None]
+    return ([f"* corner sag={val(form)}", "* corner left_out=" + "+".join(left_out(k, two_channels, loop, form))] + [f"* corner {c}={val(k[c])}" for c in CORNERS if k.get(c) is not None]
             + [f"* stimulus fixture_{c}={val(k[c])}" for c in FIXTURES if k.get(c)])
 
 def _out(net, path):
     """the deck with its data file named: the word OUT on wrdata lines only (until 2026-12-23 every OUT in the deck was replaced, which
     renamed CJOUT, LOUT and RLOUT: harmless to the circuit, but the stamp read it as an edit)"""
-    return re.sub(r"(?m)^(\s*wrdata\s+)OUT\b", lambda m: m.group(1) + path, net)
+    o, n = re.subn(r"(?m)^(\s*wrdata\s+)OUT\b", lambda m: m.group(1) + path, net); assert n >= 1, "no wrdata OUT line"; return o
 
 def _analysis_end(net):
     """the analysis that runs (a .control command before a dot card) and its end: ('tran', tstop) / ('ac' or 'noise', fstop)"""
@@ -570,7 +612,7 @@ def start_seeds(title):
         ns = lambda V: "".join(f".nodeset v({n})={v!r}\n" for n, v in V.items()); put = lambda t, V: t.replace("\n", "\n" + ns(V), 1)
         kd = {q: v for q, v in k.items() if q != "op_form"}
         V, s0 = _op_nodes(cir(dict(kd, op_form="plain"), "DC 0", ".op", ["v(spk)"], two, loop))
-        full = cir(kd, "DC 0", ".op", ["v(spk)"], two, loop); core = re.sub(r"(?m)^(X\w+ .*) OPAMPX (.*?) vcml=\S+ vcmh=\S+ isrc=\S+ isnk=\S+", r"\1 OPAMP \2", full)
+        full = cir(kd, "DC 0", ".op", ["v(spk)"], two, loop); core, nx = re.subn(r"(?m)^(X\w+ .*) OPAMPX (.*?) vcml=\S+ vcmh=\S+ isrc=\S+ isnk=\S+", r"\1 OPAMP \2", full); assert nx == full.count(" OPAMPX ") > 0, nx
         V, s1 = _op_nodes(put(core, V)); _SEEDS[key] = ns(V).splitlines() if V else []
         print(f"start seeds: {len(_SEEDS[key])} nodes (earlier form {s0}, then the plain core {s1})", file=sys.stderr, flush=True)
     return _SEEDS[key]

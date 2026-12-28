@@ -28,22 +28,22 @@ D = {}
 # is 19-84 mV (the stages' 0.09-0.38 mA), under a tenth of the LM317's own +-4 % setting tolerance. The power-character gate bias
 # (PW_BIAS) is a divider from the same rail, R_VBT over R_VBB, with C_VB across R_VBB (its own RC, 1.1 Hz).
 D.update(R_DF=220.0, C_DF=470e-6, R_VBT=100e3, R_VBB=3.09e3, C_VB=47e-6)   # 100k / 3.09k: 0.897 V on the 29.93 V rail against PW_BIAS 0.9 (3 mV, far inside the J201s' spread)
-# (1.4, rulings 2026-12-16) the regulators as parts. Each is an LM317 (LM337 for the negative) with its divider R1
+# (1.4, decisions 2026-12-16) the regulators as parts. Each is an LM317 (LM337 for the negative) with its divider R1
 # (output to ADJ) and R2 (ADJ to ground), ADJ current 50 uA (LM337 65 uA) typ, CADJ 10 uF across R2 with its protection diode (ADJ to
 # OUT; a 1N4007), 10 uF on the output; dropout REG_VDO as a range (typ to the sheet's worst over current and temperature); R1 120 ohm
-# for the sheet's 10 mA minimum load. CADJ is fitted for the ripple rejection the sheet states and credited with no noise (ruled).
+# for the sheet's 10 mA minimum load. CADJ is fitted for the ripple rejection the sheet states and credited with no noise (decided).
 #   +30 V preamp rail (the J201 drains, drain feeds, gate bias): from its own small 28 V transformer's reservoir (VAUX_DC, its mean at 120 V,
 #     verify/aux_supply.py; AUX_TX below), an LM317HV, R2 2.74k: 29.93 V nominal (PRE_VDD is that value).
-#   +-15 V (ruled 2026-12-16, replacing the mid-rail: the preamp's op-amps on a split supply about true ground) from the main reservoirs
+#   +-15 V (decided 2026-12-16, replacing the mid-rail: the preamp's op-amps on a split supply about true ground) from the main reservoirs
 #     (ahead of the Sag pass devices, so Sag never moves them), R2 1.32k: 15.07 V nominal; the servo's op-amps on the regulators'
-#     outputs directly, the preamp's (and the sense amps') behind R_OPF / C_OPF per rail (a first pair shared with the servo: kept
-#     only if the counted hiss and the servo's signal-correlated current pass, ledger row 58).
+#     outputs directly, the preamp's (and the sense amps') behind R_OPF / C_OPF per rail. One pair serves both: the hiss stays under 1.3.1's
+#     in every audible third octave, and what the servo's current puts on the preamp's rails is @@SERVO@@ dB under the signal at the phase inverter (a held chord at Sag 10).
 D.update(REG_VREF=1.25, REG_IADJ=50e-6, REG_IADJ_N=65e-6, REG_R1=120.0, REG_R2_PRE=2.74e3, REG_R2_OP=1.32e3, REG_CADJ=10e-6, REG_COUT=10e-6,
          REG_VDO=(2.0, 3.0), VAUX_DC=44.1, R_OPF=2.2, C_OPF=1000e-6)
-# THE TRANSFORMERS (2026-12-24), from their makers' sheets; hardware/winding_check.py holds the netlist to them. Until then the +30 V rail was drawn from a 28 V winding of the 300 VA toroid that no such toroid has.
+# THE TRANSFORMERS (2026-12-24), from their makers' sheets; hw/winding_check.py holds the netlist to them. Until then the +30 V rail was drawn from a 28 V winding of the 300 VA toroid that no such toroid has.
 #   main: Antek AN-3225, 25.4 V at no load at 120 V, all windings 6.3 V / 2.63 A = 2.40 ohm seen from the primary (short-circuit test), half of it taken as the primary's: a secondary while both conduct sees
 #   its own half and the primary's twice, 0.215 ohm. +30 V: Triad FS28-085-C2, 2.5 VA, 2 x 14 V in series, 25 % regulation, inherently limited (no fuse), into an LM317HV (verify/aux_supply.py)
-#   In each secondary, after its fuse: R_SEC, two 0.43 ohm wirewounds (Vishay AC10) in parallel (0.22 ohm ruled 2026-12-24): it holds the fuses' and the winding's current down at the true worst case (Treble 0, Feedback 0, everything else up).
+#   In each secondary, after its fuse: R_SEC, two 0.43 ohm wirewounds (Vishay AC10) in parallel (0.22 ohm decided 2026-12-24): it holds the fuses' and the winding's current down at the true worst case (Treble 0, Feedback 0, everything else up).
 R_SEC = 0.43 / 2
 MAIN_TX = dict(part="AN-3225", primary=120.0, windings=dict(sec1=(25.4, 0.215), sec2=(25.4, 0.215)))
 AUX_TX = dict(part="FS28-085-C2", primary=115.0, v_full=28.0, i_rated=0.085, windings=dict(series=(28.0 * 1.25 * 120 / 115, 28.0 * 0.25 / 0.085)))
@@ -82,7 +82,7 @@ D.update(VNL=VNL_, RSRC=RSRC_, R_SEC=R_SEC, CRES=10e-3, IQ=_iq_idle(), PRE_VDD=r
 # lasts, and it comes back as the playing eases, with the reservoir's time constant R x C, the same way down and up. The
 # 10 mF reservoir here is stiff, so the Sag circuit puts that impedance back:
 #   each rail reaches the LM3886s through a pass device, servoed by an op-amp so that the rail is the reservoir's voltage less a
-#     droop voltage D plus a standing drop SAG_DSTAND, at every Sag setting: (1.4, rulings 2026-12-14/15) the
+#     droop voltage D plus a standing drop SAG_DSTAND, at every Sag setting: (1.4, decisions 2026-12-14/15) the
 #     pass devices are Linear FETs (IPB017N10N5LF, a rated DC linear safe-operating area) on both rails, the + rail's a source
 #     follower with its gate lifted from an auxiliary supply 12 V above the reservoir; there is no Sag-0 relay: at Sag 0 D is
 #     0 and the rail sits SAG_DSTAND under the reservoir, so the knob is continuous through 0 (until 1.4, IRF9540N / IRF540N
@@ -95,7 +95,7 @@ D.update(VNL=VNL_, RSRC=RSRC_, R_SEC=R_SEC, CRES=10e-3, IQ=_iq_idle(), PRE_VDD=r
 #     gate drive, at most 2.0x that at Tj 175 C (the sheet's Diagram 9), times the worst peak a device carries (both channels
 #     into the 6.4 ohm minimum load at clipping, 2 x 34.5 / 6.4 + IQ = 10.8 A) is 37 mV, under the 1.15 V standing drop, so
 #     the model has no on-resistance term;
-#   (1.4, ruling 2026-12-16) the clamp: the droop amplifier's output is clamped at a quarter-scale 4.00 V
+#   (1.4, decision 2026-12-16) the clamp: the droop amplifier's output is clamped at a quarter-scale 4.00 V
 #     reference, so D never exceeds SAG_DMAX = 16 V. It is a working part of the circuit, not protection only: it is reached on
 #     a sustained full-power chord at Gain, Master and Sag 10 (the Linear-FET operating points, 2026-12-14). Its job is to keep
 #     deep Sag a squash and never a dropout (the rails at the limit against the LM3886's under-voltage figures: owed with the
@@ -106,7 +106,7 @@ D.update(VNL=VNL_, RSRC=RSRC_, R_SEC=R_SEC, CRES=10e-3, IQ=_iq_idle(), PRE_VDD=r
 #     falls away.
 # Until 1.3 the droop charged through an ideal diode in 2 ms and leaked back over 0.1 s: a peak detector, which held the
 # rail down after each pick attack and let it come back while the note decayed, so held notes swelled.
-# 1.3's law (ruling, as Rindu's): the travel is spent evenly in brown-out, about 1.2 LU per quarter at Gain 4,
+# 1.3's law (decision, as Rindu's): the travel is spent evenly in brown-out, about 1.2 LU per quarter at Gain 4,
 # Master 8, Feedback 3 (4.8 dB at 10): subtle in the lower half, dramatic at the top, where the drooping rail meets the swing
 # and the playing breaks up; until then Sag 10 was 9.4 ohm and its first three quarters did little.
 # The servo's range (SAG_DMAX) is 12 V (it was 16): at Gain 10 / Master 10 / Sag 10 a hard chord's droop, recovering as the
@@ -119,32 +119,32 @@ D.update(VNL=VNL_, RSRC=RSRC_, R_SEC=R_SEC, CRES=10e-3, IQ=_iq_idle(), PRE_VDD=r
 # C1) puts 1.2 LU in each quarter: 7.2 / 10.0 / 12.5 / 15.1 ohm, with the servo's range 16 V so it never clamps there. Steady level
 # -5.1 dB at Sag 10 (the range check allows 6.5), soft-pick THD -21.0 / -18.5 / -15.5 dB at Sag 0 / 5 / 10, the held-chord tail
 # slower; the pump check (Gain 2-10, Master 3-10, Feedback 0 / 10, Clip 0 / 10) adds at most 0.41 dB of rise (limit 1.0)
-# (1.4, ruling 2026-12-14: depth) SAG_REFF 17.5 (15.1 until then) and the law a custom-taper 10k module (until 2026-12-24; its quarters 4.26 / 6.25 / 8.333,
+# (1.4, decision 2026-12-14: depth) SAG_REFF 17.5 (15.1 until then) and the law a custom-taper 10k module (until 2026-12-24; its quarters 4.26 / 6.25 / 8.333,
 # tenths of the module's resistance at the quarters; until then a 10k linear rheostat with 15k across it, 3.57 / 6.25 / 8.33): judged by the
 # sustained level against Sag 0 at Gain 8, the note train, 1.4 at 17.5 sits nearest 1.3.1 over the whole region (within 0.2 dB at Master 10
 # from Sag 5 up); 1.3.1's extra contrast between Master 8 and 10 came partly from its speaker DC, which 1.4 does not copy, and a droop
 # dead zone would be a contrivance. The first quarter is lifted to close Sag 2.5 at Master 10.
-# (1.4, ruling 2026-12-14: the droop in real parts) D is read from the LM3886s' own cold-end shunts (each rail its half
+# (1.4, decision 2026-12-14: the droop in real parts) D is read from the LM3886s' own cold-end shunts (each rail its half
 # of both channels' output current: no quiescent current, no JFET-rail feed), and the servo holds a deliberate standing drop SAG_DSTAND
 # (set at the bench) so that it never saturates: with 0.1 % difference-amp resistors and every op-amp at its worst offset it would
 # otherwise sit hard on at rest in half the corners and take 5 ms to come out at the first hard note, 3 V short of D
 # The drop is then D + SAG_DSTAND at every Sag setting (relay-less), D at most SAG_DMAX.
-# (ruled 2026-12-24) the custom tapers (Bass, Presence, Master) are smooth: monotone cubics, no straight lines between knots.
+# (decided 2026-12-24) the custom tapers (Bass, Presence, Master) are smooth: monotone cubics, no straight lines between knots.
 # (1.4, the family check 2026-12-16, from UH-20's Sag) LEAKAGE AT 70 C: the netlist's named corner leak="70C" (netlist.py)
 # puts each part's data-sheet maximum leakage at 70 C on the nodes where it is not negligible (the paper check: the error amp's
 # anti-windup diode, the precision rectifiers' and the clamp's diodes in the Sag servo; the Clip DC network's electrolytics). Provenance:
-#   1N4148: IR <= 25 nA at VR 20 V, 25 C; <= 50 uA at 20 V, 150 C (Vishay / onsemi 1N4148 sheets). At 70 C 0.39 uA, the two maxima
-#     interpolated log-linearly (assumption: the leakage is exponential in temperature between them); the sheet gives nothing under 20 V,
+#   1N4148: IR <= 25 nA at VR 20 V, 25 C; <= 50 uA at 20 V, 150 C (Vishay / onsemi 1N4148 sheets). At 70 C 0.57 uA (leak.py's rule: the
+#     larger of the log line between the two and doubling per 10 C, at most the hotter maximum; the line alone, 0.39, until 2026-12-25); the sheet gives nothing under 20 V,
 #     so the 20 V figure is taken at any reverse bias over 0.1 V.
-#   BAV199 (the Sag servo's rectifiers, one series pair each, and its anti-windup diodes, one half each: ruling 2026-12-16):
-#     IR <= 5 nA at 75 V, 25 C; <= 80 nA at 75 V, 150 C (Nexperia BAV199). At 70 C 13.5 nA, the two maxima interpolated log-linearly (the
-#     same assumption); 80 nA is the ceiling. Paper, 70 C: the anti-windup half leaks into the PI summing node (100k inputs; drop error
+#   BAV199 (the Sag servo's rectifiers, one series pair each, and its anti-windup diodes, one half each: decision 2026-12-16):
+#     IR <= 5 nA at 75 V, 25 C; <= 80 nA at 75 V, 150 C (Nexperia BAV199). At 70 C 80 nA by the same rule, the hotter
+#     maximum (13.5 by the line alone until 2026-12-25; the paper figures here are for that, the ceiling's in brackets are now the ones that count). Paper, 70 C: the anti-windup half leaks into the PI summing node (100k inputs; drop error
 #     4 x 100k x I) 5.4 mV, inside the 10 mV calibration step (ceiling 32 mV; a 1N4148 there: 154 mV); the rectifiers 0.135 mV each, 4.7 mV
 #     of drop at Sag 10 (both channels, taper 4.375, x 4; ceiling 28 mV). The
-#     10k-input / 22k + 6.8 nF alternative fails both of the ruling's conditions: the D input is the follower through the clamp's 1k
+#     10k-input / 22k + 6.8 nF alternative fails both of the conditions set for it: the D input is the follower through the clamp's 1k
 #     (SAG_RCL), not an op-amp output (10k there takes 9 % off D), and the clamp sinks its current through that 1k (up to 9.5 mA; 100 ohm
 #     would be 95 mA), and the standing-drop injection SAG_RBIAS would load the trimmer's 100k / 1k divider ten times harder.
-#   (History: the stages KM, KE left with the hold's one-module divider, 2026-12-23.) The Clip's hold and ear Gain-shaft module stages (KM, KE: one dual) are OPA2140s (ruling 2026-12-16: the far ends of the Clip DC
+#   (History: the stages KM, KE left with the hold's one-module divider, 2026-12-23.) The Clip's hold and ear Gain-shaft module stages (KM, KE: one dual) are OPA2140s (decision 2026-12-16: the far ends of the Clip DC
 #     network held near zero by the circuit, not by a leakage requirement). Paper, the Clip
 #     0 <-> 1 step at J2's gate on leak="70C" at every op-amp's sheet maximum over temperature (OPA2134 Vos 3.5 mV, Ib 5 nA; OPA2140
 #     0.22 mV, 3 nA), worst signs: as built 8.4 mV (the modules' DC gain rises to 1.3 / 2.2 with leaky legs: KE 2.4, KM 2.1, OH 1.7 mV,
@@ -154,7 +154,7 @@ D.update(VNL=VNL_, RSRC=RSRC_, R_SEC=R_SEC, CRES=10e-3, IQ=_iq_idle(), PRE_VDD=r
 #   Bipolar electrolytic (Nichicon UEP): <= 0.03CV or 3 uA, whichever is greater, after 5 minutes at rated voltage, 20 C; x 3.5 at 70 C
 #     (Nichicon CAT.8101C 2-5-2: 2-3x at 65 C, 3-5x at 85 C; the upper bounds interpolated); below rated voltage taken linear in the
 #     voltage (a bound: CAT.8101C Fig. 2-2's leakage falls faster than the voltage below rating; the sheet guarantees nothing lower).
-# (ruling 2026-12-16: the 150 C maximum is not a 70 C bound) a diode's 70 C figure is the log-linear interpolation
+# (decision 2026-12-16: the 150 C maximum is not a 70 C bound) a diode's 70 C figure is the log-linear interpolation
 # between its sheet's two maxima (25 C and 150 C at the same reverse voltage), stated as that; the 150 C maximum is the ceiling beside it.
 _ilin = lambda i25, i150, t=70.0: i25 * (i150 / i25) ** ((t - 25) / 125)
 #   BC556B (the mute hold's follower): ICES <= 100 nA at VCES -40 V, 25 C; <= 4.0 uA at -20 V, 125 C (onsemi BC556B/D rev. 3, March 2007,
@@ -168,21 +168,75 @@ LEAK70 = dict(I_D1N4148=_LK.leak_amps("D1N4148", "sheet70"), I_BAV199=_LK.leak_a
               CEIL_D1N4148=_LK.sheet_max("D1N4148", 150.0), CEIL_BAV199=_LK.sheet_max("BAV199", 150.0),
               I_BC556B=_LK.leak_amps("BC556B", "sheet70"), I_BC546B=_LK.leak_amps("BC546B", "sheet70"),
               UEP_HOT=_LK.CAP["UEP"]["hot"][70.0], UEP_K=_LK.CAP["UEP"]["k"], UEP_MIN=_LK.CAP["UEP"]["floor"])
+# (2026-12-25) THE HOT CORNER COUNTS EVERY SEMICONDUCTOR. Until now it carried the Sag rectifiers' diodes and the capacitors only, and said nothing of the rest. netlist.py now looks at each diode, transistor and
+# JFET it built: a model in LEAK_SEMI gets its element, a part in LEAK_NONE has its reason, anything else stops the build. leak.py's figures first; these from the makers' sheets, read 2026-12-25:
+#   BAV99: onsemi BAV99LT1/D rev. 14 (September 2026), p. 2: IR 1.0 uA max at 100 V, 25 C; 30 uA max at 25 V, 150 C (different voltages: taken as printed): 23 uA at 70 C
+#   1N4007: onsemi 1N4001/D rev. 18 (June 2024): 10 uA max at 25 C, 50 uA at 100 C, both at 1000 V: 50 uA at 70 C
+#   PN4338 (InterFET IF35007.R01): IGSS 0.1 nA max at 25 C, 100 nA at 150 C, both at VGS -30 V. 2.3 nA at 70 C (doubling; the line gives 1.2)
+#   IPB017N10N5LF (Infineon rev. 2.3): IDSS 10 uA max at 25 C, 100 uA at 125 C, 100 V: 100 uA at 70 C; IGSS 5 uA max at 25 C, no hot point: doubled per 10 C, our assumption, not the sheet's
+#   GBU8D (onsemi GBU8B/D rev. 3, the same part from a second maker): 5 uA max at 25 C, 500 uA at 100 C a diode, at 200 V: 113 uA at 70 C
+_P2 = lambda t0, a0, t1, a1, t=70.0: min(max(a0 * (a1 / a0) ** ((t - t0) / (t1 - t0)), a0 * 2 ** ((t - t0) / 10)), a1)   # leak.py's rule
+LEAK_SEMI = {m: ("D", _LK.leak_amps(m, "sheet70")) for m in ("D1N4148", "BAV199", "BZX79C12", "BZX79C15")}
+LEAK_SEMI.update(DBRG=("D", _P2(25, 5e-6, 100, 500e-6)), BAV99=("D", _P2(25, 1e-6, 150, 30e-6)), D1N4007=("D", _P2(25, 10e-6, 100, 50e-6)), Q2N5551=("NPN", _LK.leak_amps("Q2N5551", "sheet70")), Q2N5401=("PNP", _LK.leak_amps("Q2N5401", "sheet70")),
+                 QREF=("NPN", _LK.leak_amps("Q2N3904", "sheet70")), J201MX=("JFET", _P2(25, 0.1e-9, 150, 100e-9)), MLF12N=("MOS", (_P2(25, 10e-6, 125, 100e-6), 5e-6 * 2 ** 4.5)))
+# the op-amps' input current over temperature, the sheets' maxima (OPA2134 +/-5 nA to 85 C, OPA2140 +/-3 nA to 125 C, OPA2182 +/-1 nA, 0 to 85 C, OPA1612 350 nA to 85 C): at the + input, or at the - input where the + one is ground; all into
+# the inputs, or all out of them (leak_ib "-"): a check runs both and takes the worse
+LEAK_IB = {8e6: 5e-9, 11e6: 3e-9, 5e6: 1e-9, 40e6: 350e-9}   # by the macro's gain-bandwidth, which names the part (parts_check.py)
+LEAK_NONE = {   # element name (a pattern) -> why the hot corner gives it no element
+    r"D[UD]1_\d+": "the strings' LEDs: reverse-biased by the other string's forward drop, 1.6 to 2.7 V, where the sheet gives no figure (10 uA max at 6 V). Bounded by a run instead: at 0.113 uA each, from 0.1 V up, 1N4007s alike, the level moves under 0.1 dB and no third octave within 30 dB of the loudest by 0.5 dB. The parts check in the guide holds them to that (5 nA at 25 C, doubling every 10 C: 0.113 uA at 70 C)",
+    r"DU[23]_\d+": "the strings' 1N4007s: the same run and the same parts check (the sheet gives a leakage only at 1000 V)",
+}
+def leak_r_pp(c):   # polypropylene (C1, 220 nF ahead of the Gain pot): 100 Gohm at 20 C up to 0.33 uF (WIMA MKP 2 and MKP 4 sheets) against the PET film's 15, the same factors for age and heat
+    return min(100e9, 30000.0 / c) * 0.5 / 25   # 30000 s above 0.33 uF
 def leak_r_film(c):
     """the leak corner's resistance across a PET film: 25 C minimum 15 Gohm up to 0.33 uF, 5000 Mohm uF above (KEMET R82), x 0.5 after endurance, / 25 at
     85 C (the 2026-12-15 leakage audit's basis; taken at 70 C too, the worse side)"""
     return (15e9 if c <= 0.33e-6 else 5000e6 / (c * 1e6)) * 0.5 / 25
-def leak_r_uep(c, vr=25.0):   # the linear bound's leakage resistance of a bipolar electrolytic of c farads, vr volts, at 70 C
-    return _LK.cap_leak_r("UEP", c, vr, "sheet70")
-# (2026-12-24, ruled) the Sag knob is a STOCK part: a 22k linear dual module, each section a rheostat with SAG_RPAR across it, in place of a 10k custom taper (4.26 / 6.25 / 8.333 at the quarters):
+import re
+# Every electrolytic by maker and type, with that sheet's leakage at 20 C: after 2 minutes (Panasonic), 1 minute (UES) or 5 (LGU) at the rated voltage, C in uF, V in volts, uA. No sheet gives a figure at 70 C. The factor is Nichicon's
+# general guide's, for aluminum electrolytics as a kind, not a series' own (Technical Notes CAT.8101C, 2-5-2: "2~3 times at 65 C and 3~5 times at 85 C"): the upper ends, straight between them, 3.5 at 70 C. Panasonic's FR, FC and
+# its general guide give none. Below the rated voltage the leakage is taken in proportion to it, a resistance; the guide's Fig. 2-2 has it fall faster.
+ELCO_HOT = 3.5
+ELCO_FR = lambda c, v: 0.01 * c * v                    # Panasonic FR-A (ABA0000C1259); the same line in FC-A (ABA0000C1209), 3 uA at least; NHG-A: 100 uA at 100 uF, 100 V (the maker's product page)
+ELCO_UES = lambda c, v: 0.03 * c * v                   # Nichicon UES, MUSE, bipolar (CAT.8100N): 352.5 uA for the 470 uF, 35.25 for the 47 uF, in its own table
+ELCO_LGU = lambda c, v: 3 * (c * v) ** 0.5             # Nichicon LGU (CAT.8100M)
+ELCO = [   # (names, uF, rated volts, order code, the sheet's maximum)
+    (r"CJ", 560, 50, "EEU-FR1H561", ELCO_FR), (r"CDF\d", 470, 50, "EEU-FR1H471", ELCO_FR), (r"CEMU|CVB|CREF", 47, 50, "EEU-FR1H470", ELCO_FR), (r"COP[PN]", 1000, 25, "EEU-FR1E102", ELCO_FR),
+    (r"C[AO]R(P15|N15|PRE)|CSGZR", 10, 50, "EEU-FR1H100", ELCO_FR), (r"CSGAUX", 100, 25, "EEU-FR1E101", ELCO_FR), (r"CSGPU", 10, 100, "EEU-FC2A100", ELCO_FR), (r"CB[PN]", 10000, 63, "LGU1J103MELC", ELCO_LGU),
+    (r"CSGD[pn]\d", 47, 50, "EEU-FR1H470", ELCO_FR), (r"CAUX", 1000, 100, "ECA-2AHG102", ELCO_FR), (r"CPB", 47, 25, "UES1E470MPM", ELCO_UES), (r"CKPG", 470, 25, "UES1E471MHM", ELCO_UES)]
+def leak_r_elco(name, c):
+    """an electrolytic's hot leakage as a resistance, from its own sheet; one without a maker and type, or with another value than the ordered one, stops the build"""
+    e = next((e for e in ELCO if re.fullmatch(e[0], name)), None); u = c * 1e6
+    if e is None or (e[1] and abs(u / e[1] - 1) > .005): raise ValueError(f"leak corner: electrolytic {name}, {u:g} uF, has no maker and type at that value (design.py ELCO)")
+    return e[2] / (ELCO_HOT * max(e[4](u, e[2]), 3.0) * 1e-6)
+    return 1 / (3.5 * 0.01 * c)
+LEAK_CAP = [   # (names, class): every capacitor of the deck, by the part the list names; the first pattern that matches counts
+    (r"C1|CB3|CPI|CBU1|CWT[AB]", "pp"),   # polypropylene: hot leakage would leave DC on a switch's or the loop relay's contact (the sweep of 2026-12-25, DESIGN)
+    (r"CX[GFHTB]\S*|CE[TB]\S*|CPB\S*|CK[MEP]G\S*", "uep"),
+    (r"CJIN|CJOUT|CGS|CS[12]|CINT|C2|CT|CT[BM]|CBR|CPR|CST|CZB|CF2|CBU[2-9]|CC[ab]|CBI[ab]|CLI|CGB|CSA|CRT[IJ]|CSGRC[pn]|CSGH[pn]\d", "film"),
+    (r"CFB(U\d|K)|CF(OA|OH|KP|DA|RT|SND)|CFSG\S+|CGIN|CGA|CWIP|CYA|CJJ|CB2[TB]|CPA|CLF|CDT[ab]|CDB[ab]|CSGEZ[pn]", "c0g"),
+    (r"CJ|CEMU|CVB|CREF|CDF\d|COP[PN]|CAR(P15|N15|PRE)|COR(P15|N15|PRE)|CB[PN]|CSGD[pn]\d|CSG(AUX|PU|ZR)", "alu")]
+LEAK_CAP_NONE = {   # element name (a pattern) -> why the hot corner gives it no element
+    r"CES": "the speaker's own motion, not a part",
+    r"CM[AB]|CSNA": "the wiring's stray capacitance and an op-amp's input, not parts",
+    r"Cd[pn]": "the Sag circuit reduced to its law; sag_form='parts' builds the real ones, with their leakage"}
+def leak_cap(name, value):
+    """the hot corner's resistance across capacitor `name`, or None where a written reason stands; a name in neither list stops the build"""
+    if any(re.fullmatch(p, name) for p in LEAK_CAP_NONE): return None
+    k = next((k for p, k in LEAK_CAP if re.fullmatch(p, name)), None)
+    if k is None: raise ValueError(f"leak corner: capacitor {name} has no class and no written reason (design.py LEAK_CAP, LEAK_CAP_NONE)")
+    c = float(re.sub("u$", "e-6", value))
+    return float(leak_r_elco(name, c) if k in ("uep", "alu") else dict(pp=leak_r_pp, film=leak_r_film, c0g=lambda c: 10e9 / 25)[k](c))   # C0G: 10 Gohm at 25 C, the usual class 1 figure, over the films' 25
+# (2026-12-24, decided) the Sag knob is a STOCK part: a 22k linear dual module, each section a rheostat with SAG_RPAR across it, in place of a 10k custom taper (4.26 / 6.25 / 8.333 at the quarters):
 # 2.89 / 5.50 / 7.85 (3.01 / 5.64 / 7.95 with 75k, below), the same 17.5 ohm at 10. SAG_RPAR by the suite's half rule at Gain 6.775, Master 10 (0-5 of the supply composite, at most 60 %, no quarter dead), on the supply of 2026-12-24
-# (AN-3225, R_SEC): 33.2k 66 % and 7.5-10 dead (it had 56 % on the softer supply before), 44.2k 63 %, 68.1k 59 %, 100k 55 %, 150k 53 %, none 48 % and 0-2.5 dead (supply/sagpar_sup.log, sag100k.log).
-# each LM3886's own fuses (2026-12-24, ruled): Littelfuse 273 004, 4 A very fast, 125 V AC / DC, breaks 10 kA DC, melts at 1.38 A2s, 20.2 mohm cold (the maker's sheet), in both its rail leads
+# (AN-3225, R_SEC): 33.2k 66 % and 7.5-10 dead (it had 56 % on the softer supply before), 44.2k 63 %, 68.1k 59 %, 100k 55 %, 150k 53 %, none 48 % and 0-2.5 dead.
+# each LM3886's own fuses (2026-12-24, decided): Littelfuse 273 004, 4 A very fast, 125 V AC / DC, breaks 10 kA DC, melts at 1.38 A2s, 20.2 mohm cold (the maker's sheet), in both its rail leads
 D.update(R_CHIPF=0.0202)
-# SAG_DSTAND 1.15 V (2026-12-24, ruled; 0.10 until then): it takes that much off the LM3886s' supply and hands the heat to the Sag devices, so the chips' output devices keep at least 21 % to their pulse
+# (2026-12-25, accepted) with every part leaking its most at 70 C the standing drop is 1.175 V where the same circuit cold stands at 1.135, the same at Sag 0 and 10: 0.03 V more off the LM3886s than was thought, about 0.01 dB of full power.
+# SAG_DSTAND 1.15 V (2026-12-24, decided; 0.10 until then): it takes that much off the LM3886s' supply and hands the heat to the Sag devices, so the chips' output devices keep at least 21 % to their pulse
 # limit over 1 ms (SNAS091C Fig. 4 and 11, less 20 %) in the hardest playing: Clip 8, 132 V, 12 in of heatsink a chip (length scaling estimated on the cautious side) with this device's own heat on it too, the
 # washer joint at 0.20 C/W, the poorest calibration accepts. There 1.1 V leaves 20.9 %, 1.2 V 21.5, 1.4 V 22.7.
-# CJ 560 uF and SAG_RPAR 75k (2026-12-25, ruled: a held chord's level never comes back by more than 0.3 dB, 0.5 dB with the parts at their tolerance ends, at 108, 120 and 132 V). With 220 uF the JFET
+# CJ 560 uF and SAG_RPAR 75k (2026-12-25, decided: a held chord's level never comes back by more than 0.3 dB, 0.5 dB with the parts at their tolerance ends, at 108, 120 and 132 V). With 220 uF the JFET
 # rail followed the droop (0.10 s against 20 ms) and pulled the drive down after the rail had already fallen: the load let go, the droop with it, and at Sag 10 the output rose again by 1.55 dB at 108 V, 0.55 at
 # 120. A rail as fast as the droop is worse (100 / 47 / 22 / 4.7 uF: 3.4 / 4.6 / 4.9 / 4.5 dB at 108 V). 470 uF: 0.08, but 0.52 with everything at its tolerance end; 560 uF: at most 0.32 there (20 % low, the
 # feed 5 % low, the 20 ms 6 % long). The slower rail takes a little from the knob's first quarter; 75k across the Sag section gives it back (the quarter's largest component 1.04 dB; 82.5k 1.005, 1.0 asked).
@@ -198,15 +252,15 @@ D.update(L131_SAG_Q=(7.2, 10.0, 12.5), L131_SAG_REFF=15.1)
 # (100k inputs, SAG_RZ + SAG_CI, a 1N4148 anti-windup), the standing-drop trimmer (10k across the servo's +-15 V, wiper through
 # 100k / 1k and SAG_RBIAS), the level shifter (2N5551 / 2N5401, 1k base, SAG_REQ emitter) into the Linear FETs. Every op-amp an OPA2140
 # on the +-15 V regulators' outputs directly (one pair shared with the preamp, which sits behind R_OPF / C_OPF).
-# The taper leg (ruled 2026-12-16: cover a +-20 % module): with 75k across a 22k section, the section's end is 14.25k .. 19.53k, so the leg must span 3.258k .. 4.463k. SAG_RTIN
+# The taper leg (decided 2026-12-16: cover a +-20 % module): with 75k across a 22k section, the section's end is 14.25k .. 19.53k, so the leg must span 3.258k .. 4.463k. SAG_RTIN
 # 3.09k 0.1 % (at most 3.093k: 165 ohm, 5 %, under the low end) + SAG_TRIN 2k 25-turn cermet (+-10 %: at least 1.8k, so the leg reaches
 # at least 4.887k: 424 ohm, 9.5 %, over the high end); set to 3.888k nominal (the trimmer at 798 ohm, 40 % of its travel). Resolution:
 # 1 ohm of the leg moves D by 0.026 %, 1.0 mV at the calibration's 4.04 V reading; a turn is 80 ohm (83 mV), so the 10 mV reading is
 # 0.12 turn. (3.24k with 100k across until 12-25; 12-24 until the new supply: 33.2k and 2.21k + 2k.)
-# The auxiliary supply in the netlist: powerbench.py's pump (RPUMP 470, CPUMP 10 uF and two 1N4007 from the + winding end, into CAUX
+# The auxiliary supply in the netlist: a pump (RPUMP 470, CPUMP 10 uF and two 1N4007 from the + winding end, into CAUX
 # across the reservoir) reduced as the reservoirs are: its no-load voltage over bp, twice the winding's 35.9 V peak less two diode drops
 # (SAG_AUX_NL 70.5 V), behind 470 + 1 / (50 Hz x 10 uF) (SAG_AUX_R 2.47k), clamped at bp + 12 V by a BZX79C12.
-# The + rail's level shifter's emitter resistor SAG_REQ_P 1.5k (powerbench 470): at 470 the error amp's full swing put 30 mA through the
+# The + rail's level shifter's emitter resistor SAG_REQ_P 1.5k (470 at first): at 470 the error amp's full swing put 30 mA through the
 # mirror, twice that from the auxiliary supply, which collapsed it under the reservoir and left the follower's gate unable to rise: a
 # stable latched state (the + rail 7.6 V under the reservoir, the error amp saturated), and the operating point ngspice found. At 1.5k the
 # most the swing can ask is 9.3 mA, 18.6 from the pump, inside the 23 mA it gives at the clamp, so the state does not exist; the
@@ -225,15 +279,20 @@ D.update(SAG_RSH_IN=1e3, SAG_RSH_F=10e3, SAG_RRECT=10e3, SAG_RSUM=10e3, SAG_RTIN
 # the idle hiss at every setting (RIN2 82 %, RIN1 11.5 %; J1 6 %): no hold law could fix it. Buffered, the gate sees 1.05k + R_GSTOP.
 # The 105k also made 2-5 kHz harmonics with J1's junction charge; a stopper large enough to keep them costs hiss in proportion
 # (10k: 12 % of the character for 3.4 dB, 47k: 50 % for 8 dB), and the engine's difference to the old
-# pad is under the suite's audible line at every setting tried (voice2.py), so the stopper is sized for the gate alone.
-# The buffer: the jack through C_JIN into R_JBIAS (to ground: 1.4's op-amps run on +-15 V about ground, ruled 2026-12-16; until then
+# pad is under the suite's audible line at every setting tried, so the stopper is sized for the gate alone.
+# The buffer: the jack through C_JIN into R_JBIAS (to ground: 1.4's op-amps run on +-15 V about ground, decided 2026-12-16; until then
 # a mid-rail), R_JBLEED from the tip to ground (no plug-in step), unity, then C_JOUT into the pad (it keeps the buffer's offset off J1's grounded gate): input impedance
-# 1.1M || 10M = 0.99M (1.3.1: 0.94M); high-passes 1.4 Hz and 1.7 Hz; its swing (+-13.5 V) is nearly 4x the 3.5 V at which J1's gate
+# 1.1M || 10M = 0.99M (1.3.1: 0.94M); high-passes 1.4 Hz and 20.6 Hz (C_JOUT, below); its swing (+-13.5 V) is nearly 4x the 3.5 V at which J1's gate
 # starts to conduct, so J1 reaches its limits first. An OPA1642 there (5.1 nV/rtHz against 8) lowers the hiss 0.02 dB: not worth a part
 # (1.4) C_GIN, J1's gate to ground: the old pad's 105k against J1's input capacitance rolled the top off (-0.6 dB at 15 kHz);
 # from 2.05k (the pad's 1.05k and the stopper) 2.0 nF C0G puts that corner back: jack to speaker within 0.032 dB of 1.3.1's pad from
 # 50 Hz to 20 kHz at Gain 2 / 8, Clip 0 / 10, Bright 0 / 1 (ngspice). A capacitor adds no hiss.
-D.update(RIN1=8.2e3, RIN2=1.2e3, R_GSTOP=1e3, C_GIN=2.0e-9, C_JIN=100e-9, R_JBIAS=1.1e6, R_JBLEED=10e6, C_JOUT=10e-6)
+# C_JOUT 0.82 uF, 5 % film (2026-12-25; 10 uF until then, 1.7 Hz): a string pushed sideways as it is damped gives a slow swing of up to 50 mV
+# at the jack. At Clip 7 to 10 it moved the hard-driven stages off center for some 10 ms, and the note fell into a hole deeper than the playing's
+# own. At the worst place of the four published recordings (Gain 9.6, Sag 0, Master 10; level over 80 Hz in 10 ms) the fall at the speaker in
+# ngspice: Clip 10 8.1 -> 5.4 dB, Clip 7 3.9 -> 2.9, the input's own 8.1. Cost, whole amp, ngspice .ac: -0.26 dB at 82 Hz (-0.29 at the part's
+# low end, limit 0.3: hence 5 %), -0.41 at 65, -0.97 at 41, -1.58 at 31 Hz; hiss and power-on settling unchanged.
+D.update(RIN1=8.2e3, RIN2=1.2e3, R_GSTOP=1e3, C_GIN=2.0e-9, C_JIN=100e-9, R_JBIAS=1.1e6, R_JBLEED=10e6, C_JOUT=0.82e-6)
 # (1.4, 2026-12-16) Input protection: the amp family's one shared block (UH-20's guarded clamp, Rickhouse's copy), with the series
 # resistor chosen per amp. A BAV199 antiparallel pair from the clamp node (C_JIN's far end) to a guard node; the guard driven from the
 # jack follower's output through R_JGD 1k and held inside the op-amps' own +-15 V by a BAV99; R_PI from the clamp node into the
@@ -260,14 +319,14 @@ D.update(BUF_SWING=13.5, BUF_KNEE=0.5, R_BUFIN=10e6, C_BUFIN=47e-9)   # each buf
 # gain network, k = 10: V1 -> buffer -> 3.83k -> 220n -> 16k || 15n -> 100k Gain pot (Bright: 3.3n through a vactrol across
 # its upper part)
 # Bright: the vactrol (an LED-lit LDR, a VTL5C3 cell: about 1k lit), its LED on a ramp and an exponential converter (VAC_*, below), so
-# the switch never clicks. (1.3, ruling 2026-11-29: a reference beats a generic threshold) the stock 2203 bright
+# the switch never clicks. (1.3, decision 2026-11-29: a reference beats a generic threshold) the stock 2203 bright
 # cap's lift: 500 pF across a 1M volume pot (Mojotone's 2203/2204 parts figure), 5 nF at this impedance; 3.3n + the lit
 # vactrol's 1k matches its treble lift within 0.85 dB at 3 and 8 kHz from Gain 4 up (small signal, ngspice), and, like the
 # stock network, it is a big lift at low Gain that fades as Gain rises (on vs off, the puzzle DI at Master 4: +8.2 LU at Gain
 # 0, +3.8 at 2, +1.0 at 4, +0.3 at 8). 1.2-1.3's 330p + 22k (+0.3 LU at most) was nearly inaudible above Gain 3
 # -> wiper -> cold clipper gate (+100p)
 K_G = 10.0
-# (1.4, ruling 2026-12-09: the part's own curves, not a symmetric fade) the vactrols (Bright's; Clip's bypass
+# (1.4, decision 2026-12-09: the part's own curves, not a symmetric fade) the vactrols (Bright's; Clip's bypass
 # pair) are VTL5C3 cells (VTL5C3/2 for the dual), LED at 10 mA: about 1k lit, at least 10M 10 s after dark. Turn-on: the cell's
 # conductance rises first-order to its lit value, 63 % in 2.5 ms (the datasheet's typical turn-on). Turn-off is slow and not
 # exponential: the datasheet's decay curve (after 40 mA) passes 1.5k at 0, about 15k at 5 ms, 100k at 20 ms (35 ms max), 1M at
@@ -284,8 +343,8 @@ K_G = 10.0
 # decade: the ramp scaled to 240 mV), so the LED's current climbs VAC_IMIN (1 uA) to 10 mA a decade every 25 ms, and falls the same way
 # (the cell's own decay is slower, and sets the turn-off).
 D.update(VAC_TON=2.5e-3, VAC_R1=1.5e3, VAC_T0=0.85e-3, VAC_N=1.314, VAC_TLED=0.047, VAC_GAMMA=1.0, VAC_RAMP=0.1, VAC_IMIN=1e-4)
-D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=220e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=3.3e-9, C_GADD=100e-12, C_WIPER=47e-12, R_BRSW_ON=1e3, R_BRSW_OFF=10e6)
-# cold clipper: J201, Rd 68k, Rs 1.5k (1.3: warmed from 1.2's 4.7k, ruling 2026-11-29: with the bypass mod's
+D.update(K_GAIN=K_G, R_GSRC=3.83e3, C_V1=470e-9, R_GSER=16e3, C_GSER=15e-9, R_GAIN=100e3, C_BRIGHT=3.3e-9, C_GADD=100e-12, C_WIPER=47e-12, R_BRSW_ON=1e3, R_BRSW_OFF=10e6)
+# cold clipper: J201, Rd 68k, Rs 1.5k (1.3: warmed from 1.2's 4.7k, decision 2026-11-29: with the bypass mod's
 # gain, 4.7k's bias nearly half-wave rectified the signal (its buffer's H2 -8.7 dB at Gain 9, -18 dBFS; the speaker's H2 -10.6 dB,
 # more even content than any capture: JCM800 -24.6, Plexi -23.7, BE-100 HG -36.5, Recto -27.8). At 1.5k (drain 18.7 V) the
 # speaker's H2 is -21.5 to -24.5 dB at Gain 3-10, inside the captures' range; still a cold stage: it clips first and one-sided)
@@ -314,7 +373,7 @@ D.update(K_JUB=K_J, R_JSRC=14.3e3, C_COLD=100e-9, R_J=10e3, C_J=1e-9, R_INT=100e
 #     against one 1N4007, 2.74 / 0.48 V, which overshot the Jubilee's distortion at Gain 10); a unity buffer reads their node;
 #   level hold: an inverting stage, CLIP_RHIN[s] in and CLIP_RG as its feedback (10^(Hb / 20) / G: below the strings' knee the
 #     stage is unity, up to the hold's makeup), its Gain crossfade, then B's lit cell and R_GATESER into the cold clipper's gate.
-#   (1.4, ruling 2026-12-14, option A) The gate's feed: the Gain wiper drives an OPA2140 follower (DC-coupled;
+#   (1.4, decision 2026-12-14, option A) The gate's feed: the Gain wiper drives an OPA2140 follower (DC-coupled;
 #     the wiper carries no gate current any more), the follower A's lit cell, the hold's output B's, both into one node and R_GATESER
 #     (15.0k 0.1 %) into the gate, at every Clip position. Until then the wiper drove the gate directly at Clip 0 and the hold drove
 #     it through a replica of the Gain network's source (two more Gain-shaft modules, 220 nF, 16k || 15 nF): on a hard pick the gate
@@ -338,7 +397,7 @@ LED_N, LED_IS, LED_RS, D_N, D_IS, D_RS = 2.0, 2.5e-16, 12.0, 1.80803, 7.02767e-9
 # (1.4, the owner 2026-12-10) the strings are the Jubilee 2555's lead clipper's (LED3 + D1 + D2 one way, D3 + LED2 the other): each string
 # one red LED and two 1N4007 up, one red LED and one 1N4007 down (1.3 - 1.4 before: two red LEDs up, one 1N4007 down). A string's
 # V(I) = sum n_k Vt ln(1 + I / Is_k): one exponential with N = sum n_k (hardware/spice/string_iv.py)
-# (1.4, ruling 2026-12-15: JL) the down side is one red LED alone (TLHR5400), the up side unchanged (a red LED and two
+# (1.4, decision 2026-12-15: JL) the down side is one red LED alone (TLHR5400), the up side unchanged (a red LED and two
 # 1N4007): 1.90 / 1.42 V with five sharing 1 mA. JL's H2 and its 1.7:1 asymmetry are recorded in DESIGN. No LED bin: the build trimmer
 # TR-CLIP (in the post's lower leg, below) takes out a lot's forward-voltage offset from one meter reading.
 STR_UP, STR_DN = (1, 2), (1, 0)   # (red LEDs, 1N4007) per side
@@ -347,7 +406,7 @@ def _side(leds, dio):
     return nvt, v, leds * LED_RS + dio * D_RS
 up_nvt, up_v, up_rs = _side(*STR_UP)   # one string at 1 mA
 dn_nvt, dn_v, dn_rs = _side(*STR_DN)
-# (1.4, ruling 2026-12-16) the drive's input leg and the hold's feedback are each an identical T network instead of a
+# (1.4, decision 2026-12-16) the drive's input leg and the hold's feedback are each an identical T network instead of a
 # 10k resistor: Ra, Rb in series, from their middle a shunt Rc = CLIP_TRSER + an NTC (TDK B57330V2103F260, 10k 1 %, B25/85 3435 1 %,
 # 0603, beside the strings: the 1 C side-by-side layout rule) to ground (through a 4.7 uF film until 2026-12-23).
 # Transfer impedance Zt = Ra + Rb + Ra Rb / Rc: 10.0k at 25 C. The drive is RF / Zt and the hold Zt / RHIN, so their product (the clean
@@ -356,7 +415,7 @@ dn_nvt, dn_v, dn_rs = _side(*STR_DN)
 # the hold's Ra at its output. The NTC is sole-sourced (another maker's part needs its own refit); its life drift (2 %) is the sheet's
 # typical, the one typical term in the stack. The engine takes Zt at 25 C (CLIP_RG).
 D.update(CLIP_TRA=2800.0, CLIP_TRB=6083.0, CLIP_TRSER=5250.0, CLIP_NTC25=10e3, CLIP_NTC_B2585=3435.0, CLIP_NTC_B2550=3380.0)
-def ntc_r(T):   # the NTC at T C (B shifting linearly with T through the B25/50 and B25/85 pairs' mid points, as tnet.py)
+def ntc_r(T):   # the NTC at T C (B shifting linearly with T through the B25/50 and B25/85 pairs' mid points)
     b = D["CLIP_NTC_B2585"] * (D["CLIP_NTC_B2550"] + (D["CLIP_NTC_B2585"] - D["CLIP_NTC_B2550"]) * (T - 37.5) / (55 - 37.5)) / D["CLIP_NTC_B2585"]
     return D["CLIP_NTC25"] * math.exp(b * (1 / (273.15 + T) - 1 / 298.15))
 def clip_zt(T=25.0):
@@ -373,17 +432,16 @@ D.update(LED_TT=9e-8, DIO_TT=1e-7)   # (1.3) the silicon side: the 1N4007 model'
 # the side's impedance sum R_k / (1 + s TT_k) has the first moment of R / (1 + s TT) at TT = sum n_k TT_k / sum n_k
 D.update(JUB_UP_TT=(STR_UP[0] * LED_N * D["LED_TT"] + STR_UP[1] * D_N * D["DIO_TT"]) / (STR_UP[0] * LED_N + STR_UP[1] * D_N),
          JUB_DN_TT=(STR_DN[0] * LED_N * D["LED_TT"] + STR_DN[1] * D_N * D["DIO_TT"]) / (STR_DN[0] * LED_N + STR_DN[1] * D_N))
-# (1.4) Clip is an 11-position rotary switch (B1). Position 0: the switch's bypass deck takes the stage out and the wiper's
-# follower feeds the cold clipper's gate through R_GATESER (option A; until then the wiper joined the gate directly, as 1.3's pot switch at 0). Positions 1-10 put the stage in, every part on the switch's own decks (0.1 %
+# (1.4) Clip is a 12-position rotary switch, 0 to 11. Position 0: the switch's bypass deck takes the stage out and the wiper's
+# follower feeds the cold clipper's gate through R_GATESER (option A; until then the wiper joined the gate directly, as 1.3's pot switch at 0). Positions 1-11 put the stage in, every part on the switch's own decks (0.1 %
 # resistors, E192), so each part follows the Clip knob alone, plus three stages that follow the Gain knob alone, each one module on the Gain shaft (rule A,
 # 2026-12-08: no part depends on two knobs, no controller computes a law from two):
-#   drive (deck A): the inverting stage's feedback CLIP_RF[s] over CLIP_RG. Positions 1-10 walk the strings' clip level in from
-#     above anything the wiper carries at Gain 6 to the knee (CLIP_VLED / G = CLIP_VKNEE at 10): u = 0, 0.75, 1 at positions 0,
-#     5, 10, a monotone cubic, the level moving evenly in dB along u (1.3's law at Gain 6, without its Gain dependence).
+#   drive (deck A): the inverting stage's feedback CLIP_RF[s] over CLIP_RG. Positions 1-11 walk the strings' clip level in from
+#     above anything the wiper carries at Gain 6 to the knee (CLIP_VLED / G = CLIP_VKNEE at 11), by the drives in _DRIVE_DB.
 #   (B1, 2026-12-01 to 12-12, retired) positions 1-5 carried that walk and 6-10 kept the full drive with an emphasis pair
 #     around the strings (decks G, H: a divider of Ra[s], 10k and 11 nF before the drive and its op-amp twin after them, an
 #     exact inverse, -2.4 to -12 dB above 1.45 kHz), so the strings clipped the bass harder: the "thick, furry chord grind"
-#     the owner picked on 2026-11-30. Retired by ruling (Hanwell #4, 2026-12-12; the owner asked for a first-principles
+#     the owner picked on 2026-11-30. Retired (Hanwell #4, 2026-12-12; the owner asked for a first-principles
 #     call): with the LEDs' travel spread over 0-10 every step of the neutral stage is already audible (texture R 0.957-0.982
 #     over 5-10 on the four real DIs), so the pair no longer earned its two decks, 12 resistors, two caps and one OPA2134
 #     package; Clip does one job (squash to hard edge); Clip 10 sits closer to the Jubilee's own balance (on a 220 Hz sine at
@@ -394,12 +452,12 @@ D.update(JUB_UP_TT=(STR_UP[0] * LED_N * D["LED_TT"] + STR_UP[1] * D_N * D["DIO_T
 #   post makeup (decks E, F): at the follower's divider, 1.3's third gang's place: CLIP_RPOST[s] / CLIP_RG, then the same kind of
 #     crossfade (tap CLIP_HPT[s]) with the post's Gain-following stage (CLIP_NET_P).
 #   bypass crossfade (deck C): two dual-cell vactrols (VTL5C3/2, the same material as Bright's, each LED on its RC-fed V-to-I
-#     driver: VAC_*). Position 0 lights A, positions 1-10 light B; the paths cross over 20-100 ms after the switch. A's cells: the wiper follower to the gate node, and the post's unity
+#     driver: VAC_*). Position 0 lights A, positions 1-11 light B; the paths cross over 20-100 ms after the switch. A's cells: the wiper follower to the gate node, and the post's unity
 #     tap; B's: the hold's output to the gate node (both then through R_GATESER), and the post's makeup tap. The step between the bypass and position 1 (the strings'
 #     small-signal load is lopsided, 0.4 % on one half-wave at clean) fades instead of switching, so Clip clicks no more than any
 #     other knob; a dark cell's leak (10M against the networks' 0.1-14k) is under -50 dB and left out.
 # The hold's Gain following (2026-12-23) is one linear P11A module on the Gain shaft read as a DIVIDER: from the hold stage's output (the Gain 0 end) to a node J that
-# deck D returns to ground through HOLD_RB[s] (one value at position 1, one at 2-10), HOLD_RL from the wiper to the output, an OPA2140 follower on the wiper. A
+# deck D returns to ground through HOLD_RB[s] (one value at positions 1-10, one at 11), HOLD_RL from the wiper to the output, an OPA2140 follower on the wiper. A
 # divider's law is a ratio, so the module's +-20 % total hardly moves it. It replaces two modules (one linear, one log) as rheostats in two op-amp stages with two
 # buffered crossfades, whose laws nearly cancelled: +8.8 to -0.5 dB and -11.2 to -3.8 dB for a sum that moves 2 dB. With the modules at their sheet's ends that sum
 # was off by up to 3 dB at middle Gains; the divider by 0.22 dB. A wiper that lifts leaves RL: Gain 0's hold.
@@ -423,16 +481,15 @@ D.update(CLIP_U=(0.0, 0.194, 0.372, 0.528, 0.656, 0.75, 0.824, 0.892, 0.948, 0.9
 _GA6 = round(10 ** (-7.55 / 20), 5)   # the pre-pot (1.3.1) Gain law's wiper at Gain 6 (L131_GAIN_LAW's 0.6 knot): the drive's design point
 # positions 1-10: 20 log10 G along u, G from JUB_DN_V / (CLIP_VPK gA(6)) to CLIP_VLED / CLIP_VKNEE (1.4, TLHR5400: computed
 # here from the strings, so the drive follows the LED; until then a table for the old LED: -8.5814, 1.2294, 7.0384, 11.3214, 13.1225)
-# (2026-12-23) Position 1 is the released amp's best-loved setting (ruled: it comes before even steps): 1.3.1's Clip 4.7 at Gain 9.5, where its strings barely
+# (2026-12-23) Position 1 is the released amp's best-loved setting (decided: it comes before even steps): 1.3.1's Clip 4.7 at Gain 9.5, where its strings barely
 # touch and its hold drives the cold clipper 1.3 dB less. Drive 8.53 dB, the hold -1.55 dB there, following 1.3.1's own law over Gain within 0.21 dB
-# from Gain 1 to his, 0.28 dB at 10 (HOLD_*). Positions 2-10 (drive 22.25 dB at 10) are placed on the DC-coupled circuit, on the suite's difference measure at three settings (his
-# knobs, lead, crunch) over the four published DIs: first the step 1-2 audible at all three (mean R 0.985 or under), then 2 to 10 as even as they go
-# As built (steps.py): step 1-2 R 0.960 / 0.973 / 0.979; steps 2-3 to 9-10 0.981 to 0.988,
-# the largest distance 1.18 x the smallest at worst. Hold: the three settings' mean. Post and its Gain-following stage: see _HPT.
-_DRIVE_DB = (8.53, 11.75, 13.03, 14.27, 15.65, 17.16, 18.56, 19.92, 21.18, 22.25)   # dB, positions 1-10
-_HB = (0.021, 0.023, -0.123, -0.296, -0.449, -0.583, -0.64, -0.713, -1.278, -1.93)   # dB, positions 1-10 (at Gain 0; with HOLD_* the hold at his Gain is what the scans placed)
-_PB = (0.19, 0.213, 0.201, 0.269, 0.34, 0.44, 0.161, -0.342, -0.194, 0.422)   # dB, positions 1-10
-_HPT = (0, 0, 0, 0, 0, 0, 0.232, 0.648, 0.968, 1)   # (2026-12-23: with _PB, each position's loudness against Clip 0 over Gain 2-10 and at the owner's knobs within 0.22 LU: clipfit/gfit.py, fitP2.py; positions 1-6 need no Gain following)
+# from Gain 1 to his, 0.28 dB at 10 (HOLD_*). Positions 2-11 (drive 22.25 dB at 11; 2026-12-26): every step from 1 to 9 is as large as the tick limit
+# lets it be, a late deck included, at Gain 2.5, 5, 9.6 and 10 on the four published DIs (0.95 of a plain 3.0 dB step of level at the speaker; worst @WORST@). The last two take what is left of the
+# travel. The hold's fall is set so that the played distortion stays within 0.20 dB of its target and the tone moves away from Clip 0 at every step. Post and its Gain-following stage: see _HPT.
+_DRIVE_DB = (8.53, 9.496, 10.514, 11.665, 12.897, 14.139, 15.616, 17.378, 19.111, 20.667, 21.85)   # dB, positions 1-11
+_HB = (0.021, -0.1304, -0.2638, -0.3317, -0.4633, -0.6662, -0.8937, -1.07, -1.2325, -1.5559, -1.8433)   # dB, positions 1-11 (at Gain 0; with HOLD_* the hold at his Gain is what the scans placed)
+_PB = (0.19, 0.2586, 0.3266, 0.3876, 0.382, 0.4236, 0.396, 0.2366, 0.1875, -0.0073, 0.25)   # dB, positions 1-11
+_HPT = (0, 0, 0, 0, 0, 0, 0.033, 0.177, 0.396, 0.793, 1)   # (2026-12-23: with _PB, each position's loudness against Clip 0 over Gain 2-10 and at the owner's knobs within 0.22 LU; positions 1-6 need no Gain following)
 _NET_P = (0, 1, 568992.0, 1e12, 0.0, 550992.0, 0.5722)   # (top 0 rheo / 1 tee, taper 0 A / 1 L / 2 F, +3 = wired from the other end, r1, r2, r3, rin, a), unsnapped
 E96 = E192[::2]   # E192's every other value
 _NET_RM = 22e3   # the Gain-shaft stages' module, P11A 22k (2026-12-23, from 100k: with Gain at 0 the 100k networks' own noise is most of the Clip
@@ -448,11 +505,32 @@ def _string(h, rt=10e3):   # a tapped series string of E192 parts (total about r
     for x in h:
         step = rt * (x - prev); acc += snap(step, E192) if step > 1 else 0.0; prev = x; out.append(acc)
     return tuple(v / out[-1] for v in out)
-_RF = tuple(snap(D["CLIP_RG"] * 10 ** (_DRIVE_DB[s - 1] / 20), E192) for s in range(1, 11))
+CLIP_N = len(_DRIVE_DB)   # the positions above 0
+# THE SWITCH'S CHAINS (how it is wired: below, with the follower's divider). One 0.1 % E192 resistor a step, each step taking up what the ones before it left over; the circuit's values are the sums
+# drive and hold (2026-12-26): a string from the stage's own buffer to ground (the drive's 2k, the hold's 1k), a tap a position, a resistor from each tap to its contact (CLIP_RCA, CLIP_RCB), and from the wiper one fixed resistor into the
+# stage (the drive: the T network's Ra, CLIP_TRA1, with one fixed feedback resistor CLIP_RFD; the hold: CLIP_RHO). While the switch joins two contacts the wiper stands between the two taps, so
+# the gain moves in two smaller steps, up and down alike, at every pair; a contact that is lost leaves the stage silent, never louder.
+CLIP_STR_A = (83.5, 149, 261, 187, 152, 106, 75.9, 65.7, 53, 41.2, 35.2, 291)   # from the Clip buffer down: the first tap is the last position's
+CLIP_STR_B = (11.4, 127, 111, 98.8, 95.3, 85.6, 83.5, 76.8, 61.2, 48.1, 30.1, 169)  # from the strings' buffer down: the first tap is position 1's
+CLIP_RCA = (62, 62, 56, 51, 47, 39, 39, 51, 130, 620, 560)   # positions 1 and up
+CLIP_RCB = (820, 430, 240, 180, 130, 120, 110, 120, 120, 130, 270)   # graded, so that the bridged contacts stand near the middle of every step: a deck that is late leaves least there
+CLIP_RFD, CLIP_RHO, CLIP_TRA1 = 130e3, 25.5e3, 2100.0
+CLIP_CHAIN_HOLD = (5620, 1870, 10)   # node J to the tap of position 11; the last two in series from there to the tap of positions 1 to 10. (2026-12-27) 10 left the second tap: from 9 to 10 the whole 0.4 dB fell at one contact, on top of the hold's own step
+CLIP_CHAIN_POST = (44800, 657, 1210, 374, 493, 397, 226)
+CLIP_POST_TAP = (2, 3, 4, 5, 5, 6, 5, 3, 2, 1, 3)   # the tap of positions 1 and up (0 would be the one after the first resistor; the first two are one step)
+CLIP_POST_0 = (4370, 39.2)   # position 0's own, in series
+def _cum(c): return tuple(float(sum(c[:i + 1])) for i in range(len(c)))
+def _tap(st, k): a, b = float(sum(st[:k + 1])), float(sum(st[k + 1:])); return b / (a + b), a * b / (a + b)   # tap k (0 the top): its share of the buffer's voltage, its source resistance
+def _drive(s):   # the drive's gain at position s, 25 C
+    q, r = _tap(CLIP_STR_A, CLIP_N - s); rc, rb = D["CLIP_TRSER"] + ntc_r(25.0), D["CLIP_TRB"]; ra = r + CLIP_RCA[s - 1] + CLIP_TRA1; return q * CLIP_RFD / (ra + rb + ra * rb / rc)
+def _holdr(s): q, r = _tap(CLIP_STR_B, s - 1); return (r + CLIP_RCB[s - 1] + CLIP_RHO) / q
+# the engine and the laws below take each stage as one resistor: the feedback over CLIP_RG that gives the drive's gain, the hold's input resistor that gives the same current
+_RF = tuple(round(_drive(s) * D["CLIP_RG"], 1) for s in range(1, CLIP_N + 1))
+D.update(CLIP_STR_A=tuple(map(float, CLIP_STR_A)), CLIP_STR_B=tuple(map(float, CLIP_STR_B)), CLIP_RCA=tuple(map(float, CLIP_RCA)), CLIP_RCB=tuple(map(float, CLIP_RCB)), CLIP_RFD=CLIP_RFD, CLIP_RHO=CLIP_RHO, CLIP_TRA1=CLIP_TRA1)
 D.update(CLIP_RF=_RF,
-         CLIP_RHIN=tuple(snap(_RF[i] * 10 ** (-_HB[i] / 20), E192) for i in range(10)),
+         CLIP_RHIN=tuple(round(_holdr(s), 1) for s in range(1, CLIP_N + 1)),
          CLIP_RPOST=None,   # set with the follower's divider below (the post deck's resistors in its lower leg)
-         CLIP_HPT=_string(_HPT), HOLD_RM=47e3, HOLD_RL=1.87e3, HOLD_RB=(7.5e3,) + (5.62e3,) * 9,
+         CLIP_HPT=_string(_HPT), HOLD_RM=47e3, HOLD_RL=1.87e3, HOLD_RB=(float(sum(CLIP_CHAIN_HOLD)),) * 10 + (float(CLIP_CHAIN_HOLD[0]),) * (CLIP_N - 10),
          CLIP_NET_RM=_NET_RM, CLIP_NET_P=_net(_NET_P))
 # (1.4) DC on the Clip switch: every contact has the same DC on both sides at every position, so moving it steps nothing; a blocking
 # cap after a switch would only turn a step into a pulse. Every op-amp
@@ -472,15 +550,14 @@ D.update(CLIP_RF=_RF,
 #     so the cold clipper's gate current sees the same source at every position. The ear-tap buffer pair (BXB / BEB, one dual) is an OPA2140 (Vos 0.22 mV,
 #     Ib 10 pA at 25 C, 3 nA max at 125 C): its output sits at Vos + Ib x R_CLIPTAP (680k since 2026-12-23: with 1M, hot op-amps and capacitors that do not leak, the 0 <-> n step was 3.62 mV; 2.66 now), which position 0 does not have, so the 0 <-> 1
 #     move steps J2's gate by that, less the wiper follower's own offset (option A: an OPA2140 too, Vos 0.22 mV, its Ib through the
-#     pot's lower leg). Worst Clip 0 <-> 1 step at the gate (potdc.py gate_step: each source's sensitivity in both positions): 0.45 mV at
+#     pot's lower leg). Worst Clip 0 <-> 1 step at the gate (each source's sensitivity in both positions): 0.45 mV at
 #     25 C; hot 0.8-1.0 mV with the OPA2140's Ib doubling per 10 C (0.64 nA at 85 C), 3.4-3.7 mV with its 125 C maximum (3 nA) taken at
 #     85 C (1.4 before option A: 0.23 / 3.2 mV). With an OPA2134 there (3.5 mV + 5 nA x 1M) it was 8.5 mV, 41 mV at the speaker through the
 #     vactrols' 20 ms fade; a coupling cap and return at the gate instead (2026-12-14, 220 uF / 2.2k or 470 uF / 1k) made a
 #     0.34 Hz high-pass in a chain whose other couplings pass the strings' slow envelope, and changed the waveform on hot plucks
 #     at Clip 1 (difference R 0.914 against DC-coupled).
 def _e192(ideal): return min((m * 10 ** e for e in range(2, 6) for m in E192), key=lambda x: abs(math.log(x / ideal)))
-D.update(CLIP_RF=tuple(_e192(D["CLIP_RG"] * 10 ** (_DRIVE_DB[s - 1] / 20)) for s in range(1, 11)),   # the drive's switched feedback
-         C_CLIPDC=47e-6, C_CLIPMOD=470e-6)
+D.update(C_CLIPDC=47e-6, C_CLIPMOD=470e-6)
 def _netdb(n, x):   # the laws' closed form (the engine's netLawDb, netlist.py net_law_db), for the test's check values
     k = n[1] % 3; T = x if k == 0 else (D["POT_LK"] ** x - 1) / (D["POT_LK"] - 1) if k == 1 else 1 - (D["POT_LK"] ** (1 - x) - 1) / (D["POT_LK"] - 1)
     T = 1 - T if n[1] >= 3 else T
@@ -491,15 +568,15 @@ def _netdb(n, x):   # the laws' closed form (the engine's netLawDb, netlist.py n
 def _holddb(rb, x):   # the hold's Gain-following divider in closed form (the engine's holdLawDb, netlist.py hold_law_db)
     a = D["HOLD_RM"] * x + 1e-9; a = a * D["HOLD_RL"] / (a + D["HOLD_RL"]); s = a + D["HOLD_RM"] * (1 - x); return 20 * math.log10(1 - a / (s + rb))
 
-# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (14k / 10k: x2.4; 1.1-1.2 had a unity
+# V1's buffer: a non-inverting OPA2134 stage of gain BUF1_GAIN ahead of the Gain pot (14.9k / 10k: x2.49, x2.4 until 2026-12-25; 1.1-1.2 had a unity
 # buffer): about 7.6 dB more into the Gain pot, which with GAIN_LAW puts Gain 10 just past the Recto waypoint (about 12 % at -36 dBFS
 # against its 9.3 %) from the preamp alone
-D.update(BUF1_GAIN=2.4)
+D.update(BUF1_GAIN=2.49)
 # the Gain pot's law (1.3: a 100k digital pot set by the head's controller; 1.4 plain pot modules, below), on a monotone
 # cubic law (C1, Rootstock CustomTaper) through GAIN_LAW, its wiper's ratio at the knob positions GAIN_LAW_X, so the brief's
 # waypoints land on their numbers with the power section out of the picture (Master 4, THD at -36 / -18 dBFS: Gain 0-1 clean,
 # 3 edge, 5-6 Plexi / Astoria, 8 BE-100 HG, 9-10 Recto) and the drive per knob unit changes gradually along the travel.
-# (1.3, ruling 2026-11-29: re-derived from the plug-in measured along the wiper, on an identity-law build) The
+# (1.3, decision 2026-11-29: re-derived from the plug-in measured along the wiper, on an identity-law build) The
 # drive in dB re the full wiper is -28.3 / -23.5 / -18.7 / -13.9 / -9.1 / -7.55 / -6.0 / -4.5 / -2.3 / -0.8 at Gain 1-10: 4.8 dB a
 # unit up to the Plexi (Gain 1 clean on hard picks needs -28 dB: 1.45 % at -18 dBFS), 1.5 dB a unit across 5-8 (the cold
 # clipper's knee: 1.2 % at -36 dBFS at -9 dB, 6.2 % at -4.5, so the brief's Plexi-to-BE-100 span is only about 5 dB of drive),
@@ -519,7 +596,7 @@ D.update(L131_MASTER_LAW_X=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1
 D.update(L131_GAIN_LAW_X=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
          L131_GAIN_LAW=tuple(round(10 ** (d / 20), 5) for d in (-30.7, -28.3, -23.5, -18.7, -13.9, -9.1, -7.55, -6.0, -4.5, -2.3, -0.8)))
 # V2a: J201, Rd 100k, Rs 3.9k unbypassed; then a J201 source follower (56k), DC-coupled like the valve cathode follower.
-# (1.3, ruling 2026-11-29: V2a's knee) 1.2's Rs 2.2k (gain about 45, the valve stage's) saturated hard on the
+# (1.3, decision 2026-11-29: V2a's knee) 1.2's Rs 2.2k (gain about 45, the valve stage's) saturated hard on the
 # softest pick from Gain 5 (its gate conduction clamping against the interstage's 100k), so at the brief's low-level THD the
 # preamp compressed 2.5-5x more than the captures (Gain 5: 1.5 % at -36 dBFS with 0.8 dB out for 15.6 dB in; DR PLEXI 1.4 % with
 # 2.07, Astra 3TS 1.5 % with 4.1). A 2203's V2a is the stage with headroom (an 820R warm bias: the cold clipper's clean lobe
@@ -536,35 +613,55 @@ D.update(L131_BASS_Q=(0.03, 0.1, 0.18), L131_MID_K=10.0)
 # 2.5k lin middle; 100k log Master; its wiper -> 220n -> the phase inverter's gate 1 (100k leak to the tail junction, +330p)
 K_S = 10.0
 D.update(K_STACK=K_S, R_SSRC=78.0, C_TT=4.7e-9, R_TREB=25e3, R_SLOPE=3.3e3, C_TB=220e-9, C_TM=220e-9, R_BASS=100e3, R_MID=2.5e3, R_MIDMIN=5.0, R_MASTER=100e3,
-         C_PIIN=220e-9, R_PILEAK=100e3, C_PIADD=330e-12)
+         C_PIIN=220e-9, R_PILEAK=100e3, C_PIADD=345e-12)
 # the follower's buffer: a divider (BUF3_GAIN: 100k over 5.04k, -26.4 dB) ahead of a unity OPA2134 follower, so the tone stack, the
-# Master and the phase inverter get BUF3_GAIN of the follower's swing (1.0 before 1.3's gain map). (ruling,
+# Master and the phase inverter get BUF3_GAIN of the follower's swing (1.0 before 1.3's gain map). (decision,
 # 2026-11-29) Its amount is set against the brief's own cranked-Plexi waypoint: Gain 5 at Master 10 gives about 1.4 % at -36 dBFS and 2.3 dB out for 15.6 dB in
 # (DR PLEXI through Hanwell's cab: 1.4 %, and 2.07 dB), so Master 10 cleans up on soft picks as that amp does. At 1.0 the preamp's saturated
 # output overdrove the power section by 25 dB or more from Master 4-5 up at any crunch Gain (no picking dynamics, and soft notes
 # distorted as much as hard ones at Master 10); with it, Master 2-8 is the preamp's sound and Master 8-10 adds the power section's
-# (1.4, ruling 2026-12-16: BBU3) the divider as parts: the follower's output through C_B3IN (0.47 uF PET film: with the
+# (1.4, decision 2026-12-16: BBU3) the divider as parts: the follower's output through C_B3IN (0.47 uF PET film: with the
 # divider's 1.05M a 0.32 Hz corner, where the generic buffer's 47 nF / 10M put it) into R_B3T over the lower leg, then a unity OPA2134
 # follower. The lower leg is the Clip switch's post deck: R_B3B at position 0; at 1-10 the deck's resistor CLIP_RPD[s] in series with
 # the build trimmer TR-CLIP (a 10k cermet multi-turn, at its middle here; one setting from a meter reading takes out the strings' lot:
-# ruled 2026-12-15). BUF3_GAIN is position 0's division (until 1.4 a round 0.048 for "100k over 5.04k"), CLIP_RPOST the equivalent the
+# decided 2026-12-15). BUF3_GAIN is position 0's division (until 1.4 a round 0.048 for "100k over 5.04k"), CLIP_RPOST the equivalent the
 # engine and the switch description use (CLIP_RGP x the position's division over position 0's).
 # (2026-12-23) ten times the first form's impedance (100k / 5.05k / 4.7 uF): that load, with its capacitor charged to the source's 21 V, cut the
 # follower off below about 7 V at its source on loud playing.
 D.update(R_B3T=1e6, R_B3B=50.5e3, TR_CLIP=10e3, C_B3IN=0.47e-6)
 D.update(BUF3_GAIN=D["R_B3B"] / (D["R_B3T"] + D["R_B3B"]))
-_RPD = tuple(snap(D["R_B3T"] * gs / (1 - gs) - D["TR_CLIP"] / 2, E192) for gs in (D["BUF3_GAIN"] * 10 ** (p / 20) for p in _PB))
+_RPD = tuple(_cum(CLIP_CHAIN_POST)[k] for k in CLIP_POST_TAP)
 D.update(CLIP_RPD=_RPD, CLIP_RPOST=tuple(D["CLIP_RGP"] * ((r + D["TR_CLIP"] / 2) / (D["R_B3T"] + r + D["TR_CLIP"] / 2)) / D["BUF3_GAIN"] for r in _RPD))
+# THE SWITCH AS WIRED (2026-12-25). The switch is a shorting one (make-before-break): with an opening one the drive loses its feedback and the post divider its lower leg between two positions,
+# a full-power burst (21 to 23 dB over the playing). And no two positions' resistors may stand in parallel while neighbors are bridged (as separate resistors they halved the post divider: 5.9 dB
+# down for as long as the knob rests between two positions). So the values above are totals of chains:
+#   drive (deck A) and hold (deck B): the two strings above, CLIP_STR_A and CLIP_STR_B. A string resistor that opens is a fault to repair: the positions beyond it are silent, the ones before it
+#     louder (the hold by 15 dB at the last position), no harm to the amp.
+#   the hold's Gain following (deck D): 5.62k from node J to position 11's tap, then 1.88k to the one tap of positions 1-10, the wiper (ground) at the far end too.
+#   post (deck E): a chain from the divider, its taps in the order of their totals (positions 10; 1, 8 and 9; 2; 3; 4, 5 and 7; 6 and 11), the wiper at its far end, and from the wiper TR-CLIP to
+#     ground. A lost contact gives position 6's value (at most 0.5 dB louder), where separate resistors opened the divider's lower leg: 26 dB. Position 0's contact goes to ground through
+#     CLIP_POST_0 beside TR-CLIP, with the whole chain in: R_B3B with the trimmer at its middle; from end to end the trimmer moves position 0 by -0.4 / +0.1 dB.
+#   post tap (deck F): the 10k string, as it was. Position 0's contact is tied to position 1's on decks A, B and D, and to the string's top on deck F.
+# Each step is one 0.1 % resistor or two in series; the sums are the totals above to the last digit (position 0's post within one in a million), so the netlist and the engine use the totals.
+_g0 = (lambda r: r / (D["R_B3T"] + r))(sum(CLIP_CHAIN_POST) + 1 / (1 / sum(CLIP_POST_0) + 2 / D["TR_CLIP"]))
+for _what, _is, _law in (("drive", [20 * math.log10(r / D["CLIP_RG"]) for r in D["CLIP_RF"]], _DRIVE_DB), ("hold", [20 * math.log10(a / b) for a, b in zip(D["CLIP_RF"], D["CLIP_RHIN"])], _HB),
+                         ("post", [20 * math.log10(r / D["CLIP_RGP"]) for r in D["CLIP_RPOST"]], _PB), ("position 0's post", [20 * math.log10(_g0 / D["BUF3_GAIN"])], [0.0])):
+    for _a, _b in zip(_is, _law, strict=True): assert abs(_a - _b) < 0.03, f"the Clip switch, {_what}: the chain gives {_a:.3f} dB, the law {_b:.3f}"
 g_pi = PI["a"] * V2A["b"]
 D.update(R_PIIN=0.0)
-# effects loop, switched in by a relay when Echo or Reverb is up. Send: the Master's wiper -> 220n -> a JFET-input op-amp
-# buffer biased through 137k (about 10p at its input), the load the phase inverter's input puts on the Master at low
-# frequencies (its 100k leak, bootstrapped by the tail junction, looks like 138k), and no DC reaches the converters. The
-# gate's own 368p (330p plus the junction's 38p) is left to the return side, so the loop adds no second treble pole. Returns: each of the DSP's two outputs drives its own
-# power section from a non-inverting op-amp stage (gain 1 + 15.8k/100k, +/-13.5 V) through 22k -> 220n -> that phase
-# inverter's gate 1. The 22k is about the Master's own output resistance, so the gate's junction conducts (and blocks)
-# against the return as it does against the Master with the loop out; the stage's gain makes up the 22k / 138k divider.
-D.update(R_SEND=137e3, C_SEND=10e-12, R_RET=22e3, R_RETF=15.8e3, R_RETG=100e3)
+# the power section's input (2026-12-25): the Master's wiper -> the send buffer (an OPA2182 half, with 345p (330p + 15p) and its own 10p: the load the phase inverter's input put on the Master:
+# its 100k leak, bootstrapped by the tail junction, looks like 138k, and its gate and capacitor like 368p) -> each channel's return op-amp, gain 1 + R_RETF / R_RETG -> 1k -> 1k -> R_RET -> 220n -> that
+# phase inverter's gate 1. The loop's relay picks the return op-amp's input: the send buffer, or the DSP's output through 1u (100k to ground on both sides of the contact; no board's sheet says what DC it
+# puts out, and a converter's pins rest at half its supply). R_MUA + R_MUB + R_RET are 3k: against the 10k first tried (the Master's own output resistance)
+# the four recordings at Master 4.3 and 10 read within 0.07 dB in every third, 0.01 points of distortion and 0.004 LU, a soft note after a loud one the same, and hiss at Master 0 is lower. The gate's junction conducts, and the stage blocks, as it did against the
+# Master itself; the gain makes up what they lose into the 138k. The mute's shunts stand behind the first and the second 1k: straight on the Master's wiper the charge of one PN4393's gate (12 pF at the
+# sheet's most) made 27 mV at the speaker as it closed, here 6. OPA2182s, because their offset is what a closing shunt takes away
+# The Master's load (2026-12-26): when the wiper fed the phase inverters' gates straight, their 100k leaks ended at the tail junctions, where the speaker's feedback is, so the
+# wiper's own resistance (about 9k at Master 4.3, 25k at 7 to 8.5) and the leak were a small second feedback path. A load to ground instead took up to 0.39 dB from the lows at Master 7 to 8.5
+# (a linear effect: the same with a signal 80 dB down). So the load ends where it did: per power section R_WT -> a contact of the second loop relay -> C_WT -> its tail junction. R_WTB keeps the
+# contact at 0 V. With an effect up the path would close a loop through the effects board (at most -17.4 dB round, the board's own gain up to +28 dB with Echo and Reverb full up): the contact
+# then takes R_WT to R_WTX and ground, sized so that an effect switched on at zero mix moves no third from 40 Hz to 10 kHz by more than 0.5 dB.
+D.update(R_WT=200e3, C_WT=100e-9, R_WTB=1e6, R_WTX=165e3, C_SEND=10e-12, R_RET=1000, R_RETF=294, R_RETG=17.4e3, R_MUA=1e3, R_MUB=1e3, C_RETI=1e-6, R_RETI=100e3, R_RETC=100e3)
 # phase inverter: J201 pair, same topology as the valve original (self-biased tail)
 D.update(PI_RDA=PI["rda"], PI_RDB=PI["rdb"], PI_RB=PI["rb"], PI_RT=PI["rt"], PI_VDD=PI.get("vdd", 33.0), C_MILLER=10e-12)
 # PI -> power-character stage: coupling cap + series resistor + 220k leak to a +0.75 V bias, ratio a_pwr * b_PI
@@ -585,8 +682,8 @@ D.update(PW_RD=PW["rd"], PW_RS=PW["rs"])
 # thermal voltage of ngspice's 27 C: 1.4, until then its source switched to the rail behind 0.1 ohm)
 b_pw = PW["b"]
 D.update(GV=0.485 * b_pw * 0.7, RO=72.0, AMP_BW=80e3, AMP_DROP=2.5, CLAMP_IS=1e-12, CLAMP_N=0.05, CLAMP_RS=0.01, CLAMP_VT=NV)
-# (1.4, ruling 2026-12-09: the circuit is the product) the power amp as built: an LM3886 (TI SNAS091C; Rickhouse's
-# macromodel, hardware/spice/lm3886.lib) with mixed feedback, its parts chosen for GV, RO and the 80 kHz pole above. Each
+# (1.4, decision 2026-12-09: the circuit is the product) the power amp as built: an LM3886 (TI SNAS091C; Rickhouse's
+# macromodel, opamp_macro.lib's OPAMP core) with mixed feedback, its parts chosen for GV, RO and the 80 kHz pole above. Each
 # power-character drain goes through LM_CIN (4.7 nF) into a 10M / 10M divider (each half with 33 pF across it, so the divider is flat: a 0.34 %
 # load on the 68k drain) and an OPA2134 buffer: the drains swing 2.7 to 26.2 V at Master 8.84 / Gain 10, beyond a buffer's 13 V
 # undivided. An OPA2134 difference amplifier (20k in, 10k feedback and to ground: gain 1/2) takes A - B, so the two drains' common
@@ -637,7 +734,7 @@ D.update(L_OUT=100e-6, R_LOUT=47.0, R_LDCR=0.09, LM_RSF=19.1e3, LM_RSG=1e3)
 # (2026-12-24) LM_CDIV 33 pF (10 until then): it shunts the 10M dividers' own thermal noise, 0.5 dB of the hiss at Master 0 around 800 Hz
 D.update(LM_CIN=4.7e-9, LM_RDIV=10e6, LM_CDIV=33e-12, LM_KD=0.5, LM_RDA=20e3, LM_RDB=10e3, LM_RP=1e3, LM_CP=1.5e-9, LM_RF=24.9e3,
          LM_RG=14.3e3, LM_CG=4.7e-6, LM_RS=0.1, LM_AS=1 + 19.1e3 / 1e3, LM_RC=698.0, LM_CC=22e-6)
-# (2026-12-24, family ruling) THE LM3886'S OFFSET IS TRIMMED AT BUILD, one trimmer per channel: OFS_RT (100k, 25 turns) between +15 and -15 V with OFS_RE at each end, its wiper
+# (2026-12-24, family decision) THE LM3886'S OFFSET IS TRIMMED AT BUILD, one trimmer per channel: OFS_RT (100k, 25 turns) between +15 and -15 V with OFS_RE at each end, its wiper
 # through OFS_RI into the foot of the feedback divider (the node of LM_RG and LM_CG). DC standing on the speaker is not heard, but when the speaker switch opens the cone springs
 # back and the speaker itself makes 1.7 to 3.2 times that voltage (the higher the lower its electrical Q). At DC the trimmer's current runs through LM_RF: straight from +-15 V 10M
 # would give +-37 mV here, over twice what is needed (LM_RF is 24.9k), so OFS_RE narrows it to about +-21 mV, one turn 1.7 mV. LM_CG holds the foot at ground for audio, so rail noise and the 10M's own do not reach the sound.
@@ -649,7 +746,7 @@ D.update(OFS_RT=100e3, OFS_RE=39.2e3, OFS_RI=10e6, LM_VOS_MAX=10e-3, LM_IB_MAX=1
 # 1e5 VCVSs with a 2 pF aid on each summing node; with the drive on its rail the ideal stage wound its internal node up to +-245 kV
 # and the loops' time constants (about 0.3 ps) stalled ngspice on a hot burst (burst_recovery, Clip 10). From the data sheets:
 # OPA2134 (TI SBOS058B: GBW 8 MHz, slew 20 V/us, AOL 120 dB, swing (V+)-1.2 / (V-)+0.5 at 10k and -1.5 / +1.2 at 2k, 4 mA);
-# Rails: (1.4, ruled 2026-12-16) +-15 V about ground from the LM317 / LM337 pair (until then the 30 V supply about a mid-rail). The OPA2134's swing is taken as
+# Rails: (1.4, decided 2026-12-16) +-15 V about ground from the LM317 / LM337 pair (until then the 30 V supply about a mid-rail). The OPA2134's swing is taken as
 # 1.5 V from each rail (13.5 V, BUF_SWING: the engine's op-amp swing, inside the data sheet's 2k / 10k range); the second pole
 # (30 MHz) and open-loop output resistance (40 ohm) are the macromodel's defaults, not data-sheet figures (inside the loops they
 # change nothing audible). renn: the input noise as a resistor (OPA2134 8 nV/rtHz = 3.86k).
@@ -660,11 +757,15 @@ D.update(OP_RAIL=reg_vout(D["REG_R2_OP"]),   # (1.4) the +-15 V regulators' nomi
          # (option A) the wiper follower: OPA2140 (TI SBOS498: 11 MHz, 20 V/us, rail-to-rail output (0.35 V), 5.1 nV/rtHz (renn = en^2 / 4kT),
          # 1.8 mA a channel)
          OP_OPA2140=(11e6, 20e6, 2e6, 30e6, 0.35, 0.35, 40.0, 1.57e3, 1.8e-3),
+         # (2026-12-25) the four op-amps whose offset the Clip switch hears most with nothing playing, the Clip buffer at the Gain wiper, the drive, the strings' buffer and the hold, are choppers. The macro has no clock
+         # in it: tones and noise from the chopping are checked on the first bench build, the strings' buffer first, Clip 10 at Gain 9.6. The second pole follows the sheet's own load condition.
+         # OPA2182 (TI SBOS936E): 5 MHz at a gain of 1000; the second pole from unity at 3.6 MHz with 100 pF on the output (the sheet's own load), whose pole with the 320 ohm is the other part; 10 V/us; AOL 150 dB; 0.5 V from each rail at 2k; open-loop output 320 ohm; 5.7 nV/rtHz; 0.85 mA; offset 4 uV at most, input current 1 nA, 0 to 85 C
+         OP_OPA2182=(5e6, 10e6, 3e7, 7.5e6, 0.5, 0.5, 320.0, 1.96e3, 0.85e-3),
          # (1.4, 2026-12-16) the LM3886's current-sense amplifier: OPA1612 (TI SBOS450C: 40 MHz at G = 1 (80 MHz at G = 100), 27 V/us,
          # AOL 114 dB at 2k, swing 0.6 V from each rail at 2k, 1.1 nV/rtHz (renn 73 ohm), 3.6 mA a channel; its second pole is not on the
          # sheet: 100 MHz assumed, above anything the loop sees). Until 1.4's stability fix an OPA2134 (ideal in the netlist).
          OP_OPA1612=(40e6, 27e6, 5e5, 100e6, 0.6, 0.6, 40.0, 73.0, 3.6e-3))
-# (1.4, 2026-12-16) THE OP-AMP MACRO'S SUPPLY TABLES (the family macro, hardware/opamp_macro.lib, Rickhouse's, copied by hash): per part a
+# (1.4, 2026-12-16) THE OP-AMP MACRO'S SUPPLY TABLES (the family macro, hw/opamp_macro.lib, Rickhouse's, copied by hash): per part a
 # powered gate g (gt: total supply span V, gf: 0..1, the output stage's drive) and a quiescent table q (qt V, qf: x iq, anchored to 1
 # at the sheet's table condition, run to the top of the range). Below each sheet's minimum supply the sheets say nothing: the gate's
 # ramp there (0 up to 1.2 V, a smoothstep to 1 at the minimum) is a LABELED ASSUMPTION (the family macro's default), as is the
@@ -680,6 +781,7 @@ _G5 = ((0, 1.2, 2.121, 3.273, 4.424, 5.0), (0, 0, 0.148, 0.554, 0.939, 1))
 OP_TABLES = {
     "OPA2134": _G5 + ((0, 1.2, 2.15, 3.1, 4.05, 5.0, 36.0), (0, 0, 0.156, 0.5, 0.844, 1, 1)),
     "OPA2140": _G45 + ((0, 1.2, 4.5, 8.0, 16.0, 30.0, 36.0), (0, 0, 1.60 / 1.69, 1.62 / 1.69, 1.64 / 1.69, 1.0, 1.71 / 1.69)),
+    "OPA2182": _G45 + ((0, 1.2, 2.025, 2.85, 3.675, 4.5, 36.0), (0, 0, 0.156, 0.5, 0.844, 1, 1)),   # SBOS936E: 4.5 V minimum
     "OPA1612": _G45 + ((0, 1.2, 2.025, 2.85, 3.675, 4.5, 36.0), (0, 0, 0.156, 0.5, 0.844, 1, 1)),
     "LM3886": ((0, 16.2, 16.4, 16.6, 16.8, 17.0), (0, 0, 0.156, 0.5, 0.844, 1),
                (0, 7.6, 16.2, 17.0, 56.0, 80.0, 120.0), tuple(lm3886_iq(v / 2) / lm3886_iq(28.0) for v in (0, 7.6, 16.2, 17.0, 56.0, 80.0, 120.0))),
@@ -689,8 +791,16 @@ OP_TABLES = {
 # (V+) - 3.5, 36 / 30 mA (TI SBOS058B rev. Nov 2024 p. 7-8); OPA2140: (V-) - 0.1 to (V+) - 3.5 (TI SBOS498F p. 6), source 36, sink 30 mA;
 # OPA1612: +-(V - 2) (TI SBOS450C), 55 / 62 mA. Past the range neither part reverses phase: "The OPAx134 series of operational amplifiers
 # are free from output phase-reversal problems" (SBOS058B 6.2.4); the OPA2140's output limits into the appropriate rail (SBOS498F 7.3.6).
-OP_CM = {"OPA2134": (2.5, 3.5, 36e-3, 30e-3), "OPA2140": (-0.1, 3.5, 36e-3, 30e-3), "OPA1612": (2.0, 2.0, 55e-3, 62e-3)}
-D.update(R_B1F=14e3, R_B1G=10e3)   # V1's buffer's gain (BUF1_GAIN 2.4 = 1 + R_B1F / R_B1G)
+OP_CM = {"OPA2134": (2.5, 3.5, 36e-3, 30e-3), "OPA2140": (-0.1, 3.5, 36e-3, 30e-3), "OPA1612": (2.0, 2.0, 55e-3, 62e-3),
+         "OPA2182": (-0.1, 2.5, 65e-3, 65e-3)}   # OPA2182: (V-) - 0.1 to (V+) - 2.5, 65 mA (SBOS936E)
+# (2026-12-25) A SMALL CAPACITOR ACROSS THE FEEDBACK of every op-amp stage with kilohms there. The resistors and the capacitance at the - input (the part's own 6 to 17 pF, 5 pF of board, 20 pF more where the Clip switch's
+# wires reach it) turn the loop's phase, and 50 pF at the output turns it further: without these the margins were 4 to 39 degrees at seven stages; with them, and with R_OSER, 50 or more at 100 pF (leftout: every stage at 50 and 100 pF). C0G.
+# R_OSER: 220 ohm between the output pin of the Clip buffer, the strings' buffer and the hold (R_OSERT: 430 ohm at the send buffer and the return stages, whose feedback resistors are low, 680 ohm and 470 ohm / 17.4k, for their noise) and everything they drive, the feedback resistor from the far side (so no error in the sound), the capacitor from the pin: 100 pF of wiring then can't upset them.
+D.update(CFB=dict(BK=33e-12, B1=10e-12, B5=33e-12, OA=3.3e-12, OH=33e-12, B2=10e-12, KP=4.7e-12, DA=10e-12, SG=10e-12, RT=180e-12, SND=180e-12), R_OSER=220.0, R_OSERT=430.0, R_BKF=10e3, R_SNF=680.0)
+D.update(R_B1F=14.9e3, R_B1G=10e3)   # V1's buffer's gain (BUF1_GAIN 2.49 = 1 + R_B1F / R_B1G; 14k, 2.4, until 2026-12-25: the rest makes up what the 1M below takes from V1)
+# V1's buffer's own input, 470 nF into 1M (2026-12-25; 47 nF into 10M until then, the same 0.34 Hz). Hot, the film's leakage from V1's 18 V drain into 10M stood the buffer at 1.9 V, the next film passed some on to
+# the Gain pot, and the Clip switch turned that into a click with nothing playing whenever one of its decks came late. The guitar doesn't see this resistor (the jack's is R_JBIAS).
+D.update(R_B1IN=1e6, C_B1IN=470e-9)
 # (1.4, 2026-12-23) THE GAIN WIPER'S AND THE COLD DRAIN'S BUFFERS KEPT INSIDE THEIR INPUT RANGES (measured at mains 0.9, low regulators, 0 dB
 # playing: the two wiper followers 1.0 V past the top of the range, the cold drain's buffer 3.1 V past the top and 4.4 V past the bottom,
 # 1.9 V beyond its negative rail, where its input diodes pump the 47 nF and move the cold clipper's bias).
@@ -705,7 +815,7 @@ D.update(R_B1F=14e3, R_B1G=10e3)   # V1's buffer's gain (BUF1_GAIN 2.4 = 1 + R_B
 #    VBE multiplier (R_REFC over R_REFD + TR-BU2), its feed from -15 V tapped at R_REFA / R_REFB, filtered by R_REFF / C_REFF. Over the J201 window BU2 rests
 #    within +0.67 / -0.55 V from 0 to 50 C and -0.91 V at 70 C with leakage, which moves the owner's setting by R
 #    0.9989 at least (0.9976 at 70 C); the capacitors moved it by 0.9973.
-D.update(R_GSRCT=5.11e3, R_GSRCB=15.4e3, R_WFF=3.32e3, R_WFG=10e3, R_B2T=5.11e6, R_B2B=3.24e6, C_B2T=15e-12, C_B2B=18e-12, C_OPIN=6e-12, R_B2F=15.8e3, R_B2G=10e3,
+D.update(R_GSRCT=5.11e3, R_GSRCB=18.2e3, R_GSRCX=97.6e3, R_WFF=3.32e3, R_WFG=10e3, R_B2T=5.11e6, R_B2B=3.24e6, C_B2T=15e-12, C_B2B=18e-12, C_OPIN=6e-12, R_B2F=15.8e3, R_B2G=10e3,
          R_REFA=2.67e3, R_REFB=348.0, R_REFC=33.2e3, R_REFD=1.8e3, TR_BU2=1e3, TR_BU2_NOM=410.0, R_REFF=10e3, C_REFF=47e-6)
 def op_table_params(part):   # the instance parameters gt1..gt6 gf1..gf6 qt1..qt7 qf1..qf7
     gt, gf, qt, qf = OP_TABLES[part]
@@ -744,13 +854,13 @@ D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=5
 # Middle's shape (4.6 dB) splits 1.21 / 1.15 / 1.12 / 1.15 dB at base (5-7.5 was 1.0, under the 1.0 dB floor), each quarters context alike
 # Presence 2.5 / 5.0 / 6.75 (2026-11-29, re-picked on the new Master law, where lead at Master 9.5 is hotter: 3 / 5 / 7 left its top
 # quarter 0.6 dB against the stock network's 0.61 floor; now 0.64, base tone 1.3 / 2.8 / 2.2 / 3.9 dB = 57 %, small signal 2.9 down /
-# 6.8 up from 5). The first 1.3 re-pick, 3.0 / 5.0 / 7.0 (ruling; was 2.5 / 4.5 / 5.5): on 1.3's gain map the old knots put 83 % of
+# 6.8 up from 5). The first 1.3 re-pick, 3.0 / 5.0 / 7.0 (decision; was 2.5 / 4.5 / 5.5): on 1.3's gain map the old knots put 83 % of
 # the tone check's shape in the top quarter (base, Feedback 10); these spread it 1.8 / 2.3 / 2.5 / 3.5 dB (52 %), keep the six
 # quarters contexts at least 1.9x their floors and the small-signal range 3.0 dB down / 6.7 up from Presence 5. (The stock 2203
 # network, a 22k linear pot across the 4k7 tail with 0.1u from its wiper, impedance-scaled to node F, bunches 94-112 %.)
-# Presence 3.0 / 5.0 / 6.75 (2026-12-01, ruling (b)): on the suite's masking-aware shape_of the first quarter of 2.5 / 5 / 6.75
-# read 0.7 dB against the stock 2203 network's re-derived floors (0.92 / 0.89 / 0.63 / 0.92 / 0.91 / 0.56, h6/pstock_q.json); picked from an
-# identity sweep on the masked shape (h6/ps_m.npz): every quarters context passes its floor (first quarter 1.0 dB), base tone
+# Presence 3.0 / 5.0 / 6.75 (2026-12-01, decision (b)): on the suite's masking-aware shape_of the first quarter of 2.5 / 5 / 6.75
+# read 0.7 dB against the stock 2203 network's re-derived floors (0.92 / 0.89 / 0.63 / 0.92 / 0.91 / 0.56); picked from an
+# identity sweep on the masked shape: every quarters context passes its floor (first quarter 1.0 dB), base tone
 # 1.8 / 2.3 / 2.2 / 3.9 dB (57 %), lead Master 9.5's top quarter 0.6 (floor 0.56), small signal 12.4 / 14.3 / 22.2 dB at 0 / 5 / 10.
 # Before: 2.5 / 5.0 / 6.75
 # Bass 1.0 / 2.8 / 4.5 (1.4): on the re-vendored suite (in-band shape, 2026-12-09) Bass's 5-10 carried 60-62 % of its move at every
@@ -758,7 +868,7 @@ D.update(R_NFB=62e3, R_FBSHUNT=7.32e3, R_FBPOT=100e3, C_PRES=100e-9, R_PRESPOT=5
 # first and third knots, so the middle knot 2.5 -> 2.8 moves about 0.4 dB from the top half to the bottom (about 43 / 57 %).
 # Only Bass settings strictly between 2.5 and 7.5 move: the base (7.73), the default (7.7), every preset and every reference
 # setting are outside. Before: 1.0 / 2.5 / 4.5
-# Presence 3.0 / 4.826 / 6.75 (1.4, ruling 2026-12-09): the re-vendored suite's quarters read lead Master 9.5 (hot)
+# Presence 3.0 / 4.826 / 6.75 (1.4, decision 2026-12-09): the re-vendored suite's quarters read lead Master 9.5 (hot)
 # 62 % in 0-5. The middle knot by minimax over the six quarters contexts' half shares (in-band shape, Feedback 7.16; identity-taper
 # sweep): 4.81 gives the minimum worst half, 58.6 %; 4.826 (= 3 + 1.68 / 0.92) costs 0.2 points (58.8 %) and puts the
 # default (old 4.6, pot 0.468) exactly on the plug-in's 0.1 grid at 4.8. Every setting renumbered to the same pot position: default
@@ -804,21 +914,23 @@ D.update(L131_FB_LAW=(0.0375, 0.15, 0.45))
 #   Treble: 25k, each part a linear-plus-log pair of rheostats (R_TA linear: a 10k and a 5k module; R_TL a 10k L), so the total stays
 #     25k at every setting (a true 25k divider at a shaped law, 0.6 x + 0.4 L(x): 16 / 34 / 58 % at the quarters, 1.3's 15 / 35 / 60):
 #     six modules on its shaft.
-#   Bass, Presence: (2026-12-10, the owner: custom-taper P11A modules, specified by hardware/README.md's tables: a maker's catalogue option; no stock module, alone or two in a network, does it: hardware/README.md)
-#     (2026-12-24, ruled) new laws, each smooth: straight lines between the quarters put a corner in the slope (Bass 0.82 dB per unit at 7.5). Presence: the travel of the 400:1 law through
+#   Bass, Presence: (2026-12-10, the owner: custom-taper P11A modules, specified by hw/README.md's tables: a maker's catalogue option; no stock module, alone or two in a network, does it: hw/README.md)
+#     (2026-12-24, decided) new laws, each smooth: straight lines between the quarters put a corner in the slope (Bass 0.82 dB per unit at 7.5). Presence: the travel of the 400:1 law through
 #     3.375 / 4.625 / 6 at the quarters (was 3 / 4.826 / 6.75: its top quarter was all but dead at lead, Master 9.5; 6.125 until the final supply, on which that quarter fell under its floor again: at 6 it has 9 % over it and the third quarter 8).
 #     (2026-12-25, measured on the final circuit; the in-band shape each half of the travel moves) No one taper balances Presence's halves everywhere: the second half moves more at clean
 #     Master 3 and 6.5, crunch and lead (39-40 % / 60-61 %), the first half at lead, Master 9.5 (61.4 % / 38.6 %) and clean, Master 9.5 (53 % / 47 %). Moving the middle knot would even one group
 #     and tilt the other further, so the 61.4 % stands; no quarter is dead at any of the six
 #     Bass: its share of 100k through BASS_LAW at BASS_LAW_X, a monotone
 #     cubic in log(share / BASS_LAW_C + 1); the quarters are 1.75 / 3.5 / 5.5 of 1.3.1's track (was 1 / 2.8 / 4.5), the point at 0.875 keeps the last quarter even.
-#   Middle: a 1k linear and a 2.2k L module in series as a rheostat with R_MIDPAR across them, plus R_MIDMIN (2.5k at 10).
+#   Middle: a 1k linear module with R_MIDAP across it and a 2.2k L module in series as a rheostat, R_MIDPAR across both, plus R_MIDMIN (2.5k at 10).
+#     (2026-12-27) R_MIDAP is new and R_MIDPAR was 11.5k: with the modules at their 20 % ends, the capacitor at 5 % and the law 3 % off the last quarter moved 0.86 dB
+#     (0.96 as drawn); now no quarter moves less than 1.07 dB as drawn, 1.04 with the law 3 % off, 0.98 with everything at its ends.
 #   Sag: (1.4) a stock 22k linear module with SAG_RPAR across it as the rheostat in the droop amplifier's gain leg, so the emulated source
 #     resistance is SAG_REFF x its share at the knob (until 2026-12-14 a 10k linear module with R_SAGPAR 15k across it).
 D.update(POT_LK=81.0, R_GUP=220e3, R_GQ=2.74e3, R_GLP=220e3, R_GLA=221.0, R_GLPAR=162e3, R_GUS=9.53e3, R_GUPAR=187e3, R_FBT=150e3,
-         R_TA=15e3, R_TL=10e3, R_MIDA=1e3, R_MIDL=2.2e3, R_MIDPAR=11.5e3,
+         R_TA=15e3, R_TL=10e3, R_MIDA=1e3, R_MIDAP=3.01e3, R_MIDL=2.2e3, R_MIDPAR=16.2e3,
          BASS_LAW_X=(0.25, 0.5, 0.75, 0.875, 1.0), BASS_LAW=(0.021, 0.0486, 0.1125, 0.2, 1.0), BASS_LAW_C=0.02, PRES_LAW=(0.3375, 0.4625, 0.600))
-D.update(CLIP_NET_CHK_P=tuple(_netdb(D["CLIP_NET_P"], i / 10) for i in range(11)), HOLD_CHK_1=tuple(_holddb(D["HOLD_RB"][0], i / 10) for i in range(11)), HOLD_CHK_N=tuple(_holddb(D["HOLD_RB"][1], i / 10) for i in range(11)))   # (after POT_LK)
+D.update(CLIP_NET_CHK_P=tuple(_netdb(D["CLIP_NET_P"], i / 10) for i in range(11)), HOLD_CHK_1=tuple(_holddb(D["HOLD_RB"][0], i / 10) for i in range(11)), HOLD_CHK_N=tuple(_holddb(D["HOLD_RB"][-1], i / 10) for i in range(11)))   # (after POT_LK)
 SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
               err=dict(V1=V1["err"], cold=COLD["err"], V2a=V2A["err"], PI=PI["err"], power=PW["err"]))
 
@@ -830,8 +942,9 @@ def header():
            "#pragma once", "#ifndef HW_MAINS", "#define HW_MAINS 1.0   // the mains voltage over 120 V (test builds only)", "#endif", "#ifndef HW_LOW_END",
            "#define HW_LOW_END 0   // 1: the parts behind a swell at the ends of their tolerances (test builds only)", "#endif", "namespace hwc {"]
     for k, v in D.items():
+        if isinstance(v, dict): continue   # the capacitors across the feedbacks: out of the audio band, not in the engine
         out.append(f"constexpr double {k}[{len(v)}] = {{{', '.join(repr(float(x)) for x in v)}}};" if isinstance(v, tuple) else f"constexpr double {k} = {v!r}{TEST_ONLY.get(k, '')};")
-    out.append("}"); return "\n".join(out) + "\n"
+    out.append(f"constexpr int CLIP_N = {len(D['CLIP_RF'])};   // the Clip switch's positions above 0"); out.append("}"); return "\n".join(out) + "\n"
 
 if __name__ == "__main__":
     open(os.path.join(H, "..", "source", "dsp", "HanwellCircuit.h"), "w").write(header())

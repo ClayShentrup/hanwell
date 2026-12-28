@@ -8,7 +8,7 @@ RJGD;part;1k;input clamp's guard feed
 DJGR1 DJGR2;part;BAV99;guard to the op-amp rails
 RJPI;part;1k;input buffer's stopper
 XJB;part;OPA2134;input buffer
-CJOUT;part;10u;input buffer's coupling, 25 V
+CJOUT;part;0.82u;input coupling, 5 % film
 RIN1;part;8.2k;input divider
 RIN2;part;1.2k;input divider
 RGST;part;1k;V1's gate stopper
@@ -19,14 +19,25 @@ CDF1 CDF2 CDF3 CDF4;part;470u;drain feeds, 50 V
 RD1;part;39k;V1's drain
 RS1;part;1.2k;V1's source: 270 + a 2k trimmer, set at the bench
 CS1;part;1.5u;V1's source, film
-CBU1;part;47n;V1's buffer coupling
-RBU1;part;10M;V1's buffer bias
+CBU1;part;470n;V1's buffer coupling, polypropylene
+RBU1;part;1M;V1's buffer bias
 XBU1;part;OPA2134;V1's buffer
-RBU1F;part;14k;V1's buffer gain
+RBU1F;part;14.9k;V1's buffer gain
+CFBU1 CFBU2;part;10p;across the feedback, C0G 5 %
+CFOA;part;3.3p;across the drive op-amp's feedback, C0G 0.25 pF
+CFDA CFDA_2;part;10p;across the difference amplifier's feedback, C0G 5 %
+CFBU5 CFOH;part;33p;from the output pin to the - input, C0G 5 %
+RSERBU5 RSEROH;part;220;between the output pin and the feedback resistor
+CFKP;part;4.7p;across the feedback, C0G 5 %
+CFSG*;part;10p;Sag, from the output pin to the - input, C0G 5 %
+CFRT CFRT_2 CFSND;part;180p;send buffer and return stages, across the feedback, C0G 5 %
+RSERRT RSERRT_2 RSERSND;part;430;send buffer and return stages, inside the loop
+RSNF;part;680;send buffer, feedback
 RBU1G;part;10k;V1's buffer gain
 RGSRT;part;5.11k;ahead of the Gain pot
-RGSRB;part;15.4k;ahead of the Gain pot
-C1;part;220n;ahead of the Gain pot, film
+RGSRB;part;18.2k;ahead of the Gain pot, before C1
+RGSRX;part;97.6k;ahead of the Gain pot, after C1
+C1;part;470n;ahead of the Gain pot, polypropylene
 RGS;part;16k;ahead of the Gain pot
 CGS;part;15n;ahead of the Gain pot, film
 RPGUS;part;9.53k;Gain pot's fixed resistor
@@ -40,9 +51,8 @@ CBR;part;3.3n;Bright, C0G or film
 RBRS;part;var;Bright's vactrol cell, VTL5C3
 CGA;part;100p;Gain wiper to ground, C0G
 CWIP;part;47p;Gain wiper to ground (C_WIPER), C0G
-XWF;part;OPA2140;Gain wiper's follower
-RWFF RBU5F;part;3.32k;x1.332 stages
-RWFG RBU5G;part;10k;x1.332 stages
+RBU5F;part;3.32k;x1.332 stages
+RBU5G;part;10k;x1.332 stages
 RVA RVB RVPA RVPB RVAD RVPAD;part;var;Clip's bypass crossfade cells, 2 x VTL5C3/2, lit or dark
 RSER;part;15k;R_GATESER, 0.1 %
 RD2;part;68k;cold clipper's drain
@@ -74,18 +84,27 @@ CYA;part;120p;V2a's gate to ground, C0G
 RD3;part;100k;V2a's drain
 RS3;part;3.9k;V2a's source
 RS4;part;56k;follower's source
-CB3;part;470n;C_B3IN, PET film
+CB3;part;470n;C_B3IN, polypropylene
 RB3T;part;1M;follower divider
 RB3B;part;50.5k;follower divider, Clip at 0
 XBU3;part;OPA2134;follower divider's buffer
 XPB;part;OPA2134;post tap's buffer
-XBU5;part;OPA2140;Clip's buffer
-XOA XBK XOH;part;OPA2140;Clip's drive, strings buffer, hold
-RTA1 RTA2;part;2.8k;Clip's T networks
+XBU5 XOA;part;OPA2182;Clip's buffer and drive, one package
+XOH;part;OPA2182;Clip's hold, one dual with XBK
+XBK;part;OPA2182;Clip's strings buffer, one dual with XOH
+RSERBK;part;220;Clip's strings buffer, inside its loop
+RBKF;part;10k;Clip's strings buffer, feedback
+CFBK;part;33p;Clip's strings buffer, feedback, C0G
+RTA1;part;2.1k;Clip's T network at the drive, from the switch's wiper
+RTA2;part;2.8k;Clip's T network at the hold
 RTB1 RTB2;part;6083;Clip's T networks, 6.04k 0.1 % + 43.2 ohm 1 % in series
 RTS1 RTS2;part;5.25k;Clip's T networks, 5.23k 0.1 % + 20 ohm 1 % in series
 RNTC1 RNTC2;part;10k;NTC B57330V2103F260
-RCF RCF2;part;var;Clip's switch, drive and hold decks
+RCFT RCFL RCF2T RCF2L;part;var;Clip's switch, the drive's string, 2k, and the hold's, 1k
+RCFC;part;var;Clip's switch, one a contact on the drive deck
+RCF2C;part;var;Clip's switch, one a contact on the hold deck
+RCF;part;130k;Clip's drive, feedback
+RCF2;part;25.5k;Clip's hold, from the switch's wiper
 RCS;part;4.7k;into the strings
 DU1_* DD1_*;part;TLHR5400;strings, red LED
 DU2_* DU3_*;part;1N4007;strings
@@ -113,9 +132,9 @@ CTB CTM;part;220n;Bass and Middle capacitors, film
 RB;part;var;Bass
 RM;part;var;Middle
 RMA RMB;part;var;Master
-CPI;part;220n;phase inverter's coupling, film
+CPI;part;220n;phase inverter's coupling, polypropylene
 RL5;part;100k;phase inverter's gate leak
-CPA;part;330p;phase inverter's gate, C0G
+CPA;part;345p;the Master's load, at the send buffer's input, C0G, 330p and 15p in parallel
 RFP1 RFP2;part;var;Feedback
 RFT;part;150k;Feedback, wiper to top
 CF2;part;220n;feedback coupling, film
@@ -248,14 +267,21 @@ MSGp MSGn;part;IPB017N10N5LF;pass devices
 CSGD*;part;47u;at each LM3886 supply pin
 RSGD*;why;;those capacitors' own series resistance
 CSGH*;part;100n;at each LM3886 supply pin
-CSND;part;220n;effects send, film
-RSND;part;137k;effects send
+RWTA RWTB;part;200k;the Master's load, one per power section, ahead of the second loop relay's contact
+CWTA CWTB;part;100n;the Master's load, contact to the tail junction, polypropylene
+RWTBA RWTBB;part;1M;holds that contact at 0 V
+RWTXA RWTXB;part;165k;the Master's load with an effect up
+RKWA RKWB;why;;the second loop relay's closed contact
+EWTJ;why;;loop out: the second power section's tail junction, the first one's twin
 CSNA;why;;the send buffer's input capacitance and wiring, 10 pF
-XSND XRT;part;OPA2134;effects send and returns
+XSND XRT;part;OPA2182;send buffer and return stages, always in
 EDSP;why;;the effects board and its converters
-RRTF;part;15.8k;effects return
-RRTG;part;100k;effects return
-RRET;part;22k;effects return
+CRTI CRTJ;part;1u;effects return, at the board's output, film
+RRTI RRTC RRTD;part;100k;return stage, on both sides of the loop relay's contact
+RRTF;part;294;return stage
+RRTG;part;17.4k;effects return
+RRET;part;1k;return stage, behind the mute's shunts
+RMUA RMUB RMUA_2 RMUB_2;part;1k;return stage, ahead of each mute shunt
 VMENV;why;;the mains switch, on and off
 BMNA BMNB BAUXW;why;;transformer windings with the mains switched, held to the named transformers by winding_check.py
 RAUXW;why;;the small transformer's resistance, from its regulation

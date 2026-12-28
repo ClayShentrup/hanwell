@@ -322,8 +322,8 @@ static void effectInPop() {
         Params p = c.p; p.echo = p.reverb = 0; Engine e; e.setParams(p); e.prepare(c.fs);
         const auto note = plucks(0.15, 1.0, c.fs); double l, r, loud = 0, pop = 0;
         for (int k = 0; k < 60; ++k) for (float v : note) { e.tick(v, l, r); loud = std::max(loud, std::abs(l)); }
-        // the circling part is held in one place only: nothing is left in the capacitors across the gates
-        const double held = std::abs(*Engine::capState(e.jy, 3, -1)) + std::abs(e.v2aq.ia) + std::abs(e.ch[0].g1q.ia);
+        // the circling part is held in one place only: nothing is left in the capacitors across V2a's gate (C_YADD + v2aq; C_PIADD moved to the Master wiper in 1.4)
+        const double held = std::abs(*Engine::capState(e.jy, 3, -1)) + std::abs(e.v2aq.ia);
         for (int i = 0; i < (int)(3 * c.fs); ++i) e.tick(0, l, r);
         (c.echo ? p.echo : p.reverb) = 3; e.setParams(p);
         for (int i = 0; i < (int)(0.5 * c.fs); ++i) { e.tick(0, l, r); pop = std::max({pop, std::abs(l), std::abs(r)}); }
@@ -407,18 +407,18 @@ int main(int argc, char** argv) {
         const CSStage& cold = stages().cold;
         double ce = 0;   // the cold clipper's clamp is tabulated over its source resistance too: check it between the rows
         for (double r : {97.7, 433.0, 1500.0, 4321.0, 8074.0, 12876.0})
-            for (double v = cold.vgOn; v < hwc::BUF_SWING; v += 0.0173) ce = std::max(ce, std::abs(cold.gateU(v, std::log(r)) - cold.gateExact(v, r, hwc::PRE_VDD)));
+            for (double v = cold.vgOn; v < hwc::BUF_SWING; v += 0.0173) ce = std::max(ce, std::abs(cold.gateU(v, std::log(r)) - cold.gateExact(v, r, cold.vdd)));
         // (1.3) V2a's and the power-character gates' clamps are exact solves behind a one-exp early-out: against the full solve
         { const CSStage& v2 = stages().v2a; for (double r : {8e3, 19e3, 40e3}) for (double v = v2.vgOn; v < 25; v += 0.0173)
-            ce = std::max(ce, std::abs(CoupledGate::clampGate(v2, v, r, hwc::PRE_VDD) - v2.gateExact(v, r, hwc::PRE_VDD))); }
+            ce = std::max(ce, std::abs(CoupledGate::clampGate(v2, v, r, v2.vdd) - v2.gateExact(v, r, v2.vdd))); }
         check(ce < 1e-3, "gate clamps (tables) against their exact solve", "%.2g V (limit %.0g)", ce, 1e-3);
         int unbracketed = 0;   // the exact solve itself brackets its root to 1e-10 V (it once stalled 60 mV from the root)
         for (double r : {97.7, 1500.0, 12876.0}) for (double v = cold.vgOn + 1e-3; v < hwc::BUF_SWING; v += 0.0037) {
-            auto f = [&](double g) { return (v - g) / r - J201::IS * std::expm1((g - cold.ts(g, hwc::PRE_VDD)) / J201::VT); };
-            const double g = cold.gateExact(v, r, hwc::PRE_VDD); unbracketed += !(f(g - 1e-10) >= 0 && f(g + 1e-10) <= 0); }
+            auto f = [&](double g) { return (v - g) / r - J201::IS * std::expm1((g - cold.ts(g, cold.vdd)) / J201::VT); };
+            const double g = cold.gateExact(v, r, cold.vdd); unbracketed += !(f(g - 1e-10) >= 0 && f(g + 1e-10) <= 0); }
         check(unbracketed == 0, "gate clamp exact solve: root bracketed to 1e-10 V", "%.0f points off (limit %.0f)", unbracketed, 0);
         double te = 0;
-        for (double g = -2.9; g < 13.4; g += 0.0131) { double d, s_, dt, st; cold.solve(g, hwc::PRE_VDD, d, s_); cold.at(g, hwc::PRE_VDD, dt, st); te = std::max(te, std::max(std::abs(d - dt), std::abs(s_ - st))); }
+        for (double g = -2.9; g < 13.4; g += 0.0131) { double d, s_, dt, st; cold.solve(g, cold.vdd, d, s_); cold.at(g, cold.vdd, dt, st); te = std::max(te, std::max(std::abs(d - dt), std::abs(s_ - st))); }
         check(te < 2e-3, "cold clipper table against the J201 equations (gate to 13.4 V)", "%.2g V (limit %.0g)", te, 2e-3);
         double cle = 0;   // the Clip strings in closed form against a bracketed Newton solve of their equation behind node K
         {
@@ -437,12 +437,12 @@ int main(int argc, char** argv) {
         // the Clip switch (1.4): position 0 leaves the strings out; from 1 to 10 each position's drive brings their knee to a lower voltage at the wiper,
         // while the hold after them takes back what the drive adds, so the position changes the clipping and not the gain (within 3 dB: the rest is the hold's own law)
         double rise = 1e9, held = 0; bool out0 = true, in = true;
-        for (int k = 1; k < 10; ++k) rise = std::min(rise, 20 * std::log10(hwc::CLIP_RF[k] / hwc::CLIP_RF[k - 1]));
-        for (int k = 0; k < 10; ++k) held = std::max(held, std::abs(20 * std::log10(hwc::CLIP_RF[k] / hwc::CLIP_RHIN[k])));
-        for (int k = 0; k <= 10; ++k) { Engine c; c.setParams(P({{"gain", 7}, {"jubilee", (double)k}})); c.prepare(FS); if (k == 0) out0 = !c.jubOn; else in = in && c.jubOn; }
-        check(out0 && in, "Clip switch: the strings are out at 0 and in at 1 to 10", "%.0f wrong (max %.0f)", (out0 && in) ? 0.0 : 1.0, 0.0);
-        check(rise > 0.5, "Clip 1 to 10: every position drives the strings harder than the last", "%.2f dB at least (min %.1f)", rise, 0.5);
-        check(held < 3, "Clip 1 to 10: the hold takes back the drive's gain", "%.2f dB off at most (max %.0f)", held, 3.0);
+        for (int k = 1; k < hwc::CLIP_N; ++k) rise = std::min(rise, 20 * std::log10(hwc::CLIP_RF[k] / hwc::CLIP_RF[k - 1]));
+        for (int k = 0; k < hwc::CLIP_N; ++k) held = std::max(held, std::abs(20 * std::log10(hwc::CLIP_RF[k] / hwc::CLIP_RHIN[k])));
+        for (int k = 0; k <= hwc::CLIP_N; ++k) { Engine c; c.setParams(P({{"gain", 7}, {"jubilee", (double)k}})); c.prepare(FS); if (k == 0) out0 = !c.jubOn; else in = in && c.jubOn; }
+        check(out0 && in, "Clip switch: the strings are out at 0 and in at 1 to 11", "%.0f wrong (max %.0f)", (out0 && in) ? 0.0 : 1.0, 0.0);
+        check(rise > 0.5, "Clip 1 to 11: every position drives the strings harder than the last", "%.2f dB at least (min %.1f)", rise, 0.5);
+        check(held < 3, "Clip 1 to 11: the hold takes back the drive's gain", "%.2f dB off at most (max %.0f)", held, 3.0);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };
@@ -452,15 +452,15 @@ int main(int argc, char** argv) {
     }
 
     std::printf("sessions and the test-only switches\n");
-    {   // (1.4) a 1.3 session's Clip opens by sound (HanwellClipMap.h). The released amp's best-loved setting, Gain 9.5 and Clip 4.7, opens on position 1,
-        // which was built to be it, with next to no Output change; every table entry is a real position and every trim stays inside Output's range
+    {   // (1.4) a 1.3 session's Clip opens by sound (HanwellClipMap.h). On the 12-position switch, the released amp's Gain 9.5 / Clip 4.7
+        // opens on position 3 (nearest measured by -ln R, with 0.00 dB Output shift); every table entry is a real position and every trim stays inside Output's range
         Params p; p.gain = 9.5; p.jubilee = 4.7; p.trimDb = -3; const double t0 = p.trimDb; hw::migrate::session131(p);
-        check(p.jubilee == 1, "1.3 session at Gain 9.5, Clip 4.7: opens on Clip position 1", "position %.0f (want %.0f)", (double)p.jubilee, 1.0);
+        check(p.jubilee == 3, "1.3 session at Gain 9.5, Clip 4.7: opens on Clip position 3", "position %.0f (want %.0f)", (double)p.jubilee, 3.0);
         check(std::abs(p.trimDb - t0) < 0.3, "1.3 session at Gain 9.5, Clip 4.7: Output barely moves", "%.2f dB (max %.1f)", std::abs(p.trimDb - t0), 0.3);
         const double ge = std::abs(hw::migrate::now(hw::migrate::Gain, p.gain) - hw::migrate::old131(hw::migrate::Gain, 9.5));
         check(ge < 1e-9, "1.3 session: Gain is converted once, after the map reads 1.3's number", "%.2g off (max %.0g)", ge, 1e-9);
         double most = 0; int bad = 0, zero = 0;
-        for (int g = 0; g <= 100; ++g) for (int c = 0; c <= 100; ++c) { const auto s = hw::migrate::clip131(g / 10.0, c / 10.0); if (s.pos < 0 || s.pos > 10) ++bad; most = std::max(most, std::abs(s.trimDb)); if (c == 0 && s.pos != 0) ++zero; }
+        for (int g = 0; g <= 100; ++g) for (int c = 0; c <= 100; ++c) { const auto s = hw::migrate::clip131(g / 10.0, c / 10.0); if (s.pos < 0 || s.pos > hwc::CLIP_N) ++bad; most = std::max(most, std::abs(s.trimDb)); if (c == 0 && s.pos != 0) ++zero; }
         check(bad == 0 && zero == 0, "1.3 session: every Clip value has a position, and Clip 0 stays Clip 0", "%.0f wrong (max %.0f)", (double)(bad + zero), 0.0);
         check(most < 6, "1.3 session: the Output trim is a trim", "%.1f dB at most (max %.0f)", most, 6.0);
     }
@@ -645,7 +645,7 @@ int main(int argc, char** argv) {
             Engine a; a.prepare(FS); a.setParams(base);
             Params q = base; q.reverb = 1; Engine b; b.prepare(FS); b.setParams(q);
             double ea = 0, eb = 0;
-            for (size_t i = 0; i < x.size(); ++i) { double l, r, l2, r2, m[8]; a.tick(x[i], l, r); b.preamp(x[i], m); const double d = b.send(m); b.powerPair(d, d, l2, r2); (void)r; ea += l * l; eb += l2 * l2; }
+            for (size_t i = 0; i < x.size(); ++i) { double l, r, l2, r2, m[8]; a.tick(x[i], l, r); b.preamp(x[i], m); for (int k = 0; k < 8; ++k) m[k] = b.masterIn(m[k]); const double d = b.send(m); b.powerPair(d, d, l2, r2); (void)r; ea += l * l; eb += l2 * l2; }
             check(std::abs(db(eb / ea)) < 0.25, (std::string("loop in matches loop out: ") + name).c_str(), "%+.3f dB (limit %.2f)", db(eb / ea), 0.25);
         }
     }

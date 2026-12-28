@@ -77,6 +77,7 @@ hanwell_embed_tables(hanwell_screenshot)
 # (1.4) the solvers and tables the tests above reach only through sound, each against its own exact solve
 foreach(t pair_table_test output_solve_test effect_pop_test nan_sweep_test)
     add_executable(${t} tests/${t}.cpp)
+    target_include_directories(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${t} PRIVATE rootstock::dsp Threads::Threads)
 endforeach()
 add_test(NAME pair_table_test COMMAND pair_table_test)

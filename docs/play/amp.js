@@ -22,23 +22,23 @@ export const amp = {
   // skew: JUCE's NormalisableRange skew (knob position = ((v - min) / (max - min)) ^ skew). kind: knob, toggle, or
   // input (not on the panel: set by the recording or the live-input calibration).
   params: [
-    { key: 'gain', cli: 'gain', label: 'gain', min: 0, max: 10, step: 0.1, def: 6, size: 'big', fmt: one,
+    { key: 'gain', cli: 'gain', label: 'gain', min: 0, max: 10, step: 0.1, def: 6.78, size: 'big', fmt: one,
       help: 'Gain: a 100k pot on its own smooth law between the first JFET stage and a second one biased to clip early. One continuous sweep: clean at 0-1, the edge of breakup at 3, Plexi / Astoria crunch at 5-6, BE-100 HG at 8, Recto saturation at 9-10.' },
-    { key: 'clip', cli: 'clip', label: 'clip', min: 0, max: 10, step: 0.1, def: 0, fmt: offBelow,
-      help: "Clip: what kind of distortion, while Gain sets how much. At 0 the JFET stages do the squashing, soft and round; turned up, the same amount moves to strings of red LEDs against silicon diodes, a hard, lopsided edge, at the same loudness. Two digital pots set its drive and hold from Clip and Gain. Clip acts once the amp is distorting; at clean settings it does little by design." },
-    { key: 'bass', cli: 'bass', label: 'bass', min: 0, max: 10, step: 0.1, def: 7.7, fmt: one,
+    { key: 'clip', cli: 'clip', label: 'clip', min: 0, max: 11, step: 1, def: 0, fmt: v => (v < 0.5 ? 'off' : String(Math.round(v))),
+      help: "Clip: what kind of distortion, while Gain sets how much. A 12-position switch. At 0 the JFET stages do all of it, soft and round; from 1 to 11 more of it comes from strings of red LEDs and silicon diodes, a hard, lopsided edge at the same loudness. Clip acts once the amp is distorting; at clean settings it does little by design." },
+    { key: 'bass', cli: 'bass', label: 'bass', min: 0, max: 10, step: 0.1, def: 7.11, fmt: one,
       help: 'Bass: the low end of the tone stack (100k, 220 nF), on a log law tuned so every quarter counts. It sits after the distortion, so it shapes the sound without muddying the gain.' },
-    { key: 'middle', cli: 'middle', label: 'middle', min: 0, max: 10, step: 0.1, def: 8.3, fmt: one,
+    { key: 'middle', cli: 'middle', label: 'middle', min: 0, max: 10, step: 0.1, def: 8.32, fmt: one,
       help: "Middle: the tone stack's 2.5k mid control on a 10:1 log law. Pull it back for a scooped rhythm; push it for a voice that cuts." },
-    { key: 'treble', cli: 'treble', label: 'treble', min: 0, max: 10, step: 0.1, def: 7.5, fmt: one,
+    { key: 'treble', cli: 'treble', label: 'treble', min: 0, max: 10, step: 0.1, def: 7.66, fmt: one,
       help: "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other." },
-    { key: 'presence', cli: 'presence', label: 'presence', min: 0, max: 10, step: 0.1, def: 4.6, fmt: one,
+    { key: 'presence', cli: 'presence', label: 'presence', min: 0, max: 10, step: 0.1, def: 5.11, fmt: one,
       help: 'Presence: 100 nF and a 50k reverse-log pot shunt treble out of the speaker feedback, so the top end opens up, as on a 2203. It acts through the feedback: strongest with Feedback high, nothing to act on at 0.' },
     { key: 'master', cli: 'master', label: 'master', min: 0, max: 10, step: 0.1, def: 4.3, fmt: one,
       help: 'Master: a 100k pot on its own smooth law after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Up to about 7 it is mostly volume (the power section stays clean); from about 7.5 to 10 the power section compresses and Sag comes in.' },
-    { key: 'sag', cli: 'sag', label: 'sag', min: 0, max: 10, step: 0.1, def: 0.5, fmt: one,
+    { key: 'sag', cli: 'sag', label: 'sag', min: 0, max: 10, step: 0.1, def: 0.71, fmt: one,
       help: "Sag: the supply's give. At 0 the power amp's rails are stiff; turned up, they droop with the load like a valve rectifier's: earlier breakup when you dig in, dirtier soft picking, a spongier feel, longer notes and some brown-out, with no swell. It works with Master high (about 8 to 10, where the power section is driven); below about 7.5 the supply barely moves and Sag does little." },
-    { key: 'feedback', cli: 'feedback', label: 'feedback', min: 0, max: 10, step: 0.1, def: 5.6, fmt: v => (v < 0.2 ? 'none' : one(v)),
+    { key: 'feedback', cli: 'feedback', label: 'feedback', min: 0, max: 10, step: 0.1, def: 5.69, fmt: v => (v < 0.2 ? 'none' : one(v)),
       help: 'Feedback: a 100k pot sets how much of the speaker signal (through 62k) returns to the phase inverter, up to about 13 dB. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks.' },
     { key: 'bright', cli: 'bright', label: 'bright', kind: 'toggle', min: 0, max: 1, step: 1, def: 0,
       help: 'Bright: Like a real 2203, Bright is a big lift at low Gain and fades as Gain rises. A 3.3 nF cap across the top of the gain pot (a 2203\'s 500 pF bright cap, impedance-scaled), switched by a vactrol that fades in over 100 ms, so it never clicks.' },
@@ -60,12 +60,13 @@ export const amp = {
   ],
   // the plug-in's presets (source/PluginProcessor.cpp); knobs a preset doesn't name stay where they are
   presets: [
-    { name: 'Hanwell', values: { gain: 6, clip: 0, bass: 7.7, middle: 8.3, treble: 7.5, presence: 4.6, master: 4.3, sag: 0.5, feedback: 5.6, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Clean, blooming', values: { gain: 1, clip: 0, bass: 7.7, middle: 8.3, treble: 7.5, presence: 4.6, master: 3.9, sag: 0.7, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
-    { name: 'Edge of breakup', values: { gain: 3, clip: 0, bass: 7.7, middle: 8.7, treble: 7.5, presence: 6, master: 4.1, sag: 0.9, feedback: 3.4, bright: 0, echo: 0, reverb: 2 } },
-    { name: 'Crunch', values: { gain: 5.5, clip: 0, bass: 7.5, middle: 8.3, treble: 8.1, presence: 6, master: 4.3, sag: 0.7, feedback: 5.6, bright: 1, echo: 0, reverb: 1 } },
-    { name: 'Singing lead', values: { gain: 7, clip: 6, bass: 7.7, middle: 9.2, treble: 7.5, presence: 6, master: 5.1, sag: 0.7, feedback: 5.6, bright: 0, echo: 3, time: 380, reverb: 3 } },
-    { name: 'Full gain', values: { gain: 9.5, clip: 0, bass: 8.5, middle: 6.8, treble: 7.5, presence: 6, master: 4.3, sag: 0.5, feedback: 6.6, bright: 0, echo: 0, reverb: 1 } }
+    { name: 'Hanwell', values: { gain: 6.78, clip: 0, bass: 7.11, middle: 8.32, treble: 7.66, presence: 5.11, master: 4.46, sag: 0.67, feedback: 5.69, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Clean, blooming', values: { gain: 0.07, clip: 0, bass: 7.11, middle: 8.32, treble: 7.66, presence: 5.11, master: 6.2, sag: 0.95, feedback: 0, bright: 1, echo: 2, time: 420, reverb: 3 } },
+    { name: 'Edge of breakup', values: { gain: 1, clip: 0, bass: 7.11, middle: 8.73, treble: 7.66, presence: 7.19, master: 6, sag: 1.23, feedback: 3.29, bright: 0, echo: 0, reverb: 2 } },
+    { name: 'Crunch', values: { gain: 2.5, clip: 0, bass: 6.5, middle: 8.32, treble: 8.38, presence: 7.19, master: 4.52, sag: 0.95, feedback: 5.69, bright: 1, echo: 0, reverb: 1 } },
+    { name: 'Singing lead', values: { gain: 7.4, clip: 5, bass: 7.11, middle: 9.23, treble: 7.66, presence: 7.19, master: 4.2, sag: 0.95, feedback: 5.69, bright: 0, echo: 3, time: 380, reverb: 3 } },
+    { name: 'Full gain', values: { gain: 9.62, clip: 0, bass: 8.31, middle: 6.77, treble: 7.66, presence: 7.19, master: 4.58, sag: 0.67, feedback: 6.79, bright: 0, echo: 0, reverb: 1 } },
+    { name: 'Heavy crunch', values: { gain: 6.53, clip: 0, bass: 6.5, middle: 8.32, treble: 8.38, presence: 7.19, master: 4.3, sag: 0.95, feedback: 5.69, bright: 1, echo: 0, reverb: 1 } }
   ],
   idleHelp: 'Hover over or focus any control to read what it does.',
 

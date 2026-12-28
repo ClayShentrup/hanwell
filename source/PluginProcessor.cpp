@@ -33,9 +33,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HanwellProcessor::createLayo
     pot("presence", "Presence", (float)d.presence);
     pot("feedback", "Feedback", (float)d.feedback);
     pot("sag", "Sag", (float)d.sag);
-    // ID kept "jubilee" so saved sessions and presets load. (1.4) An 11-position switch: the same 0-10 range in steps of 1, so a
+    // ID kept "jubilee" so saved sessions and presets load. (1.4) A 12-position switch: 0 to 11 in steps of 1, so a
     // saved 1.3 value (or automation) lands on the nearest position (below 0.5: off)
-    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"jubilee", 1}, "Clip", NormalisableRange<float>(0.f, 10.f, 1.f), (float)d.jubilee));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"jubilee", 1}, "Clip", NormalisableRange<float>(0.f, (float)hwc::CLIP_N, 1.f), (float)d.jubilee));
     pot("master", "Master", (float)d.master);
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"output", 1}, "Output (dB)", NormalisableRange<float>(-24.f, 12.f, 0.1f), 0.f));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"bright", 1}, "Bright", false));

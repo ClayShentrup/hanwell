@@ -4,7 +4,7 @@ must be the netlist's (0.5 %) and its type the netlist's; a row that meets no el
 With deck files (the power events' own), those are walked instead, outside their .subckt blocks; a power event's row counts only from a deck that passes."""
 import csv, fnmatch, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, os.path.join(H, "verify")]; import netlist as N
-SUF = dict(p=1e-12, n=1e-9, u=1e-6, m=1e-3, k=1e3, M=1e6); GBW = {8e6: "OPA2134", 11e6: "OPA2140", 40e6: "OPA1612"}
+SUF = dict(p=1e-12, n=1e-9, u=1e-6, m=1e-3, k=1e3, M=1e6); GBW = {8e6: "OPA2134", 11e6: "OPA2140", 5e6: "OPA2182", 40e6: "OPA1612"}
 num = lambda s, spice=False: float(s) if re.fullmatch(r"[-+.\de]+", s) else float(s[:-1]) * SUF[s[-1]]
 def deck(k, **a): t = N.cir(dict(N.DEFAULTS, **k), "DC 0", ".op", ["v(spk)"], **a); return [l for l in t[:t.index(".control")].splitlines() if l and l[0].isalpha()]
 def forms():
@@ -30,6 +30,12 @@ def check(F, R):
             if kind == "why" or v == "var": continue
             t = typ(l)
             if not (abs(t / num(v) - 1) < .005 if isinstance(t, float) else t == v): bad.append(f"{n} ({nm}): the netlist has {t}, the parts list {v}")
+    codes = open(os.path.join(H, "order_codes.csv")).read()   # every electrolytic by maker and type: a row in design.py ELCO, at its value, with an order code
+    for r in R:
+        for n in r[0].split() if r[1] == "part" and r[0][0] == "C" else ():
+            k = next((k for q, k in N.design.LEAK_CAP if re.fullmatch(q, n)), None); e = next((e for e in N.design.ELCO if re.fullmatch(e[0], n)), None)
+            if k in ("alu", "uep") and not e: bad.append(f"{n}: an electrolytic without a maker and type (design.py ELCO)")
+            if e and (e[1] and abs(num(r[2]) * 1e6 / e[1] - 1) > .005 or e[3] not in codes): bad.append(f"{n}: {r[2]} against ELCO's {e[1]} uF {e[3]}, or that code is not in order_codes.csv")
     bad += [f"{r[0]}: meets no element" for i, r in enumerate(R) if i not in used]; return list(dict.fromkeys(re.sub(r" \(Clip \d+\)", " (Clip)", b) for b in bad))
 def outside(path):
     out, d = [], 0

@@ -54,7 +54,7 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
 # the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
-DEFAULTS = {"gain": 6.78, "clip": 0, "bass": 7.11, "middle": 8.13, "treble": 7.66, "presence": 5.11, "feedback": 5.69, "sag": 0.71, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
+DEFAULTS = {"gain": 6.78, "clip": 0, "bass": 7.11, "middle": 8.32, "treble": 7.66, "presence": 5.11, "feedback": 5.69, "sag": 0.71, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
 HAND_SETTINGS = {
     "default": {},
     "clean": {"gain": 2, "master": 4, "bright": 1},
@@ -70,13 +70,13 @@ HAND_SETTINGS = {
     "sag 5, master 8": {"gain": 6, "master": 8, "sag": 5, "feedback": 3},
     "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     # the presets (source/Presets.h, written by tools/sync_knobs.py)
-    "preset Hanwell": {"gain": 6.78, "clip": 0, "bass": 7.11, "middle": 8.13, "treble": 7.66, "presence": 5.11, "master": 4.46, "sag": 0.67, "feedback": 5.69, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Clean, blooming": {"gain": 0.08, "clip": 0, "bass": 7.11, "middle": 8.13, "treble": 7.66, "presence": 5.11, "master": 5.9, "sag": 0.95, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
-    "preset Edge of breakup": {"gain": 1, "clip": 0, "bass": 7.11, "middle": 8.58, "treble": 7.66, "presence": 7.19, "master": 6, "sag": 1.23, "feedback": 3.29, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Crunch": {"gain": 2.5, "clip": 0, "bass": 6.5, "middle": 8.13, "treble": 8.38, "presence": 7.19, "master": 4.52, "sag": 0.95, "feedback": 5.69, "bright": 1, "echo": 0, "reverb": 1},
-    "preset Singing lead": {"gain": 7.4, "clip": 5, "bass": 7.11, "middle": 9.13, "treble": 7.66, "presence": 7.19, "master": 4.2, "sag": 0.95, "feedback": 5.69, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
-    "preset Full gain": {"gain": 9.62, "clip": 0, "bass": 8.31, "middle": 6.47, "treble": 7.66, "presence": 7.19, "master": 4.58, "sag": 0.67, "feedback": 6.79, "bright": 0, "echo": 0, "reverb": 1},
-    "preset Heavy crunch": {"gain": 6.53, "clip": 0, "bass": 6.5, "middle": 8.13, "treble": 8.38, "presence": 7.19, "master": 4.3, "sag": 0.95, "feedback": 5.69, "bright": 1, "echo": 0, "reverb": 1},
+    "preset Hanwell": {"gain": 6.78, "clip": 0, "bass": 7.11, "middle": 8.32, "treble": 7.66, "presence": 5.11, "master": 4.46, "sag": 0.67, "feedback": 5.69, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Clean, blooming": {"gain": 0.07, "clip": 0, "bass": 7.11, "middle": 8.32, "treble": 7.66, "presence": 5.11, "master": 6.2, "sag": 0.95, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
+    "preset Edge of breakup": {"gain": 1, "clip": 0, "bass": 7.11, "middle": 8.73, "treble": 7.66, "presence": 7.19, "master": 6, "sag": 1.23, "feedback": 3.29, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Crunch": {"gain": 2.5, "clip": 0, "bass": 6.5, "middle": 8.32, "treble": 8.38, "presence": 7.19, "master": 4.52, "sag": 0.95, "feedback": 5.69, "bright": 1, "echo": 0, "reverb": 1},
+    "preset Singing lead": {"gain": 7.4, "clip": 5, "bass": 7.11, "middle": 9.23, "treble": 7.66, "presence": 7.19, "master": 4.2, "sag": 0.95, "feedback": 5.69, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
+    "preset Full gain": {"gain": 9.62, "clip": 0, "bass": 8.31, "middle": 6.77, "treble": 7.66, "presence": 7.19, "master": 4.58, "sag": 0.67, "feedback": 6.79, "bright": 0, "echo": 0, "reverb": 1},
+    "preset Heavy crunch": {"gain": 6.53, "clip": 0, "bass": 6.5, "middle": 8.32, "treble": 8.38, "presence": 7.19, "master": 4.3, "sag": 0.95, "feedback": 5.69, "bright": 1, "echo": 0, "reverb": 1},
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias

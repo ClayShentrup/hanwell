@@ -739,7 +739,7 @@ struct DiffPair {
     }
     void build(double railLo, double railHi, int m, double nominal) {
         rail0 = nominal; smallSignal(nominal);
-        const int NU = 244, NC = 37;   // with 25 rail rows (1 V); tests/pair_table_test.cpp holds them to the exact solve
+        const int NU = 244, NC = 37;   // with 25 rail rows (1 V); tests_add/pair_table_test.cpp holds them to the exact solve
         ta.init(U_LO, U_HI, NU, -C_SPAN, C_SPAN, NC, railLo, railHi, m); tb = ta; tg = ta; tq = ta;
         qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
         auto& io = tableIO();
@@ -923,8 +923,19 @@ struct CoupledGate {
     static constexpr double CGS0 = rootstock::dsp::j201::Junctions::cgs0, CGD0 = rootstock::dsp::j201::Junctions::cgd0;
     double rsrc = 80e3, c = 6.8e-9, rg = 220e3, vb = 0.75, cg = 0, h = 0, vc = 0, ic = 0, greq = 0, fs = 0;
     double qa = 0, qb = 0, g1 = 0, g2 = 0, g3 = 0, q0 = 0;   // the charge at n-1, n-2; the gate at n-1..n-3; the charge at rest
+    // (1.4) rlag: the drain follows the gate late (tau, its own resistor and capacitance), so the Miller charge has a part in phase with the gate's
+    // voltage, rising as the frequency's square: a resistance in series with the charge, A Cgd tau / C^2 (setLag, from the parts: 75k for the
+    // power-character stage; the netlist's gate reads 75k from 3 to 20 kHz). vi: the voltage the charge itself sees
+    double rlag = 0, gq = 0, hq = 0;
+    // Less 15k at 384 kHz for the time step's own loss in the top octave (the one fitted number, from the small-signal null; it falls as the step's square)
+    void setLag(const CSStage& st, double cd, double fsi) {   // cd: what the drain drives, besides its own Cgd. Call once the bias (vb) and the charge table are set
+        double d, s, d1, s1, k, cap; st.solve(vb, st.vdd, d, s); st.solve(vb + 0.01, st.vdd, d1, s1); DQ::exact(vb - d, k); charge(vb, st.vdd, cap);
+        rlag = (d - d1) / 0.01 * CGD0 * k * st.rd * (cd + CGD0 * k) / (cap * cap);
+        rlag = std::max(0.0, rlag - 15e3 * (384e3 / fsi) * (384e3 / fsi));
+    }
+    double vi(double g) const { return g - rlag * (gq * g + hq); }
     double kv = 0, kb = 0, rt = 0, vgp = 0, qp = 0, ce = 0; bool low = false;   // low: Sag in (see clampGate)   // this sample's Thevenin (vth = kv veq + kb, through rt) and the charge's linearization
-    void build(double fsi) { fs = fsi; h = 1 / (2 * c * fs); greq = 1 / (rsrc + h); }
+    void build(double fsi, double fsq) { fs = fsq; h = 1 / (2 * c * fsi); greq = 1 / (rsrc + h); }
     double rth() const { return rt; }
     // the gate's charge (in pC) over the gate voltage and the rail, the drain and source following as the stage's exact solve has
     // them: built once (buildCharge), read with its slope, the capacitance (Miller included) the interpolant's own derivative
@@ -946,7 +957,8 @@ struct CoupledGate {
     inline void prepare(const CSStage& st, double rail) { linearize(st, 3 * g1 - 3 * g2 + g3, rail); }   // about the quadratic prediction
     inline void linearize(const CSStage& st, double v, double rail) {
         vgp = v; qp = charge(vgp, rail, ce); (void)st;
-        const double gq = 1.5 * ce * fs, hq = (1.5 * (qp - ce * vgp) - 2 * qa + 0.5 * qb) * fs, G = greq + 1 / rg + gq;
+        gq = 1.5 * ce * fs; hq = (1.5 * (qp - ce * vgp) - 2 * qa + 0.5 * qb) * fs; { const double d = 1 / (1 + rlag * gq); gq *= d; hq *= d; }
+        const double G = greq + 1 / rg + gq;
         kv = greq / G; kb = (vb / rg - hq) / G; rt = 1 / G;
     }
     static constexpr double TOL_V = 1e-3;   // re-linearize the charge where the gate landed when it is further than this (Newton on q)
@@ -971,11 +983,11 @@ struct CoupledGate {
     inline double tick(double vsrc, const CSStage& st, double rail, double gL, double vL, double sL) {   // after prepare()
         const double veq = vsrc - vc - h * ic, vth = kv * veq + kb; double sl;
         double g = std::abs(vth - vL) < 2e-7 ? gL + sL * (vth - vL) : clampFrom(st, vth, rt, rail, low, gL, sl);
-        int it = 0; for (; it < 8 && std::abs(g - vgp) > TOL_V; ++it) { linearize(st, g, rail); g = clampFrom(st, kv * veq + kb, rt, rail, low, g, sl); }
-        countUnsolved(it == 8 && std::abs(g - vgp) > TOL_V);
+        int it = 0; for (; it < 8 && std::abs(vi(g) - vgp) > TOL_V; ++it) { linearize(st, vi(g), rail); g = clampFrom(st, kv * veq + kb, rt, rail, low, g, sl); }
+        countUnsolved(it == 8 && std::abs(vi(g) - vgp) > TOL_V);
         const double i = (veq - g) * greq;
         vc += h * (i + ic); ic = i;
-        const double q = qp + ce * (g - vgp); qb = qa; qa = q; g3 = g2; g2 = g1; g1 = g;
+        const double u = vi(g), q = qp + ce * (u - vgp); qb = qa; qa = q; g3 = g2; g2 = g1; g1 = u;
         return g;
     }
 };

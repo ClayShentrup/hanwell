@@ -71,7 +71,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
         {"gain", "gain", 118, 214, 92, "Gain: a 100k pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean at the very bottom, the edge of breakup at about 0.5 to 1, crunch from 1.5 to 3, and heavier from there: a Plexi or Astoria turned up at 6-7, a BE-100 HG at 8, a Recto at 9-10."},
-        {"jubilee", "clip", 250, 214, 60, "Clip: what kind of distortion, while Gain sets how much. An 11-position switch. At 0 the JFET stages do all of it, soft and round; from 1 to 10 more of it comes from strings of LEDs and silicon diodes: a harder, lopsided edge, at about the same loudness. At clean settings it does little."},
+        {"jubilee", "clip", 250, 214, 60, "Clip: what kind of distortion, while Gain sets how much. A 12-position switch. At 0 the JFET stages do all of it, soft and round; from 1 to 11 more of it comes from strings of LEDs and silicon diodes: a harder, lopsided edge, at about the same loudness. At clean settings it does little."},
         {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
         {"middle", "middle", 500, 214, 60, "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
         {"treble", "treble", 600, 214, 60, "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other."},

@@ -9,16 +9,16 @@ DSP board. Hanwell has no BOM tables module; its parts list is the "## Parts lis
     text); every other README line is text;
   - values.json: keys and string values are part fields;
   - design.py and netlist.py: code lines are part fields, comments text;
-  - the ngspice netlist (netlist.cir) at the defaults and at Clip 10 / Gain 10, with the libraries it includes: element lines are part
+  - the ngspice netlist (netlist.cir) at the defaults and at Clip 11 / Gain 10, with the libraries it includes: element lines are part
     fields, comment lines text.
 A hit in a part field, a class field or a netlist element line FAILs; one in a note, comment or history line is listed for REVIEW
 (history notes name parts that are gone). 74HC / CD40 logic is reported too (it exists only to serve a controller).
 
 ALLOWED (an explicit list, one entry per part, each with its scope and reason; printed as ALLOWED, exit status unaffected; anything
-not on the list still FAILs): The owner's ruling of 2026-12-09 ("for effects we can have a chip": a DSP chip only for time-based effects
+not on the list still FAILs): The owner's decision of 2026-12-09 ("for effects we can have a chip": a DSP chip only for time-based effects
 that genuinely need one; anything a plain circuit can do is analog). Its condition is asserted on the netlist as far as it can be: the
-DSP (the loop block's EDSP*, one per return) reads only the send buffer; each of its outputs feeds only its return op-amp's + input
-(XRT*); that op-amp's output goes only to its own feedback parts (RRTF*, with RRTG* to ground) and its return resistor (RRET*) into the
+DSP (the loop block's EDSP*, one per return) reads only the send buffer; each of its outputs feeds only its coupling capacitor (CRTI*, RRTI* to ground) and through it its return op-amp's + input
+(XRT*), which the loop's relay puts on the send buffer itself with the loop out; that op-amp's output goes only to its own feedback parts (RRTF*, with RRTG* to ground) and its return resistors (RMUA*, RMUB*, RRET*) into the
 power section; nothing else in the amp reads any of these nodes (no knob law, bias, switching or protection hangs on the DSP), and with the loop
 out the netlist builds with no DSP element at all (the amp is complete without it).
 
@@ -95,7 +95,7 @@ for fn in ("design.py", "netlist.py"):
 
 sys.path.insert(0, HW); os.chdir(HW)
 import netlist as NL
-SETS = (("defaults", {}), ("Clip 10 / Gain 10", {"jubilee": 10, "gain": 10}))
+SETS = (("defaults", {}), ("Clip 11 / Gain 10", {"jubilee": 11, "gain": 10}))
 libs = set()
 for lab, extra in SETS:
     try: net = NL.cir({**NL.DEFAULTS, **extra}, "SIN(0 0.1 220)", ".tran 2.6u 0.01 0 2.6u", ["v(spk)"])
@@ -123,16 +123,16 @@ DECL = [
     (r"RPG[ALU]", "Pots", r"Gain: two modules", "Gain pot modules", False),
     (r"RK[EMP]M|RKP[12]", "Pots", r"two more P11A modules on the Gain shaft", "Clip's Gain-following stages' P11A modules", False),
     (r"RB", "Pots", r"Bass 100k \(a custom-taper P11A module", "Bass module", False),
-    (r"RM", "Pots", r"Middle 1k linear \+ 2\.2k log", "Middle modules", False),
+    (r"RM", "Pots", r"Middle 1k linear .*2\.2k log", "Middle modules", False),
     (r"RT[12]", "Pots", r"Treble 25k .*six modules", "Treble rheostat modules", False),
     (r"RPR", "Pots", r"Presence 50k dual \(a custom-taper P11A module", "Presence module", False),
     (r"RFP[12]", "Pots", r"Feedback 100k log \(dual\)", "Feedback module", False),
     (r"RM[AB]", "Pots", r"Master 100k \(a custom-taper P11A module", "Master module", False),
-    (r"RCF|RCF2|RHJ|RPT|RPB|RV[AB]|RVP[AB]", "Pots", r"Clip: an 11-position rotary switch, 6 decks", "Clip switch decks (drive, hold, the hold's Gain following, post tap; the bypass deck lights the crossfade cells)", False),
+    (r"RCF2?[TLC]|RHJ|RPT|RPB|RV[AB]|RVP[AB]", "Pots", r"Clip: a 12-position rotary switch, 6 decks", "Clip switch decks (drive, hold, the hold's Gain following, post tap; the bypass deck lights the crossfade cells)", False),
     (r"RHM[AB]", "Pots", r"the hold's 47k linear", "the hold's Gain-following module, on the Gain shaft", False),
-    # (2026-12-16, BBU3 ruling) the post deck is its resistor in the follower's divider's lower leg (RB3B at 0, RB3P at 1-10), no longer a gain
+    # (2026-12-16, BBU3) the post deck is its resistor in the follower's divider's lower leg (RB3B at 0, RB3P at 1-11), no longer a gain
     (r"RB3[BP]", "Pots", r"6 decks \(bypass, drive, hold, the hold's Gain following, post, post tap\)", "Clip's post deck (the follower's divider's lower leg)", False),
-    # the one stand-in left: in the supply path, not the signal path (the Sag droop's parts circuit replaces it: ledger row 30)
+    # the one stand-in left: in the supply path, not the signal path (the default deck runs the Sag droop as its reduced form; with HW_SAG=parts the whole circuit is there in parts, with none of these, and the two agree within 0.09 dB in level)
     (r"BTD[PN]", "Pots", r"Sag 22k linear dual \(stock", "Sag module (the droop's sense gain), modeled as the droop target's gain", True),
     (r"RBRS", "Pots", r"a vactrol \(Bright\)", "Bright switch's vactrol (VTL5C3, Preamp row)", False),
 ]
@@ -150,7 +150,7 @@ moved = {}; atzero = set()   # atzero: the Clip stage's parts, absent only at Cl
 for base in (dict(NL.DEFAULTS), dict(NL.DEFAULTS, jubilee=5)):
     b = _els(base)
     for kname in base:
-        vals = (0.0, 1.0) if kname == "bright" else ((1, 2, 3, 4, 6, 7, 8, 9, 10) if kname == "jubilee" and base["jubilee"] else (0.0, 2.5, 5.0, 7.5, 10.0))
+        vals = (0.0, 1.0) if kname == "bright" else ((1, 2, 3, 4, 6, 7, 8, 9, 10, 11) if kname == "jubilee" and base["jubilee"] else (0.0, 2.5, 5.0, 7.5, 10.0))
         for v in vals:
             if v == base[kname] or (kname == "jubilee" and base["jubilee"] and v == 0): continue
             o = _els({**base, kname: v})
@@ -160,17 +160,17 @@ for base in (dict(NL.DEFAULTS), dict(NL.DEFAULTS, jubilee=5)):
                 if kname == "jubilee" and (v == 0 or base["jubilee"] == 0) and (el in b) == (base["jubilee"] != 0): atzero.add(el)
                 else: moved.setdefault(el, set()).add(kname)
 ctl_rows = []
-_pos = [_els(dict(NL.DEFAULTS, jubilee=j)) for j in range(1, 11)]
-for el in sorted(atzero):   # declared as one block: in circuit at every position 1-10 (a value moving between them is caught above)
+_pos = [_els(dict(NL.DEFAULTS, jubilee=j)) for j in range(1, 12)]
+for el in sorted(atzero):   # declared as one block: in circuit at every position 1-11 (a value moving between them is caught above)
     if not all(el in e for e in _pos): moved.setdefault(el, set()).add("jubilee")
 _rz = _rows.get("Pots", "")
-if atzero and not re.search(r"Clip: an 11-position rotary switch", _rz): hits.append(("FAIL", "declared part not on the parts list", "Clip stage", "netlist", "Pots: no Clip switch"))
+if atzero and not re.search(r"Clip: a 12-position rotary switch", _rz): hits.append(("FAIL", "declared part not on the parts list", "Clip stage", "netlist", "Pots: no Clip switch"))
 for el, ks in sorted(moved.items()):
     where = f"netlist[setting-dependent {el}, moves with {','.join(sorted(ks))}]"
     d = next((x for x in DECL if re.fullmatch(x[0], el, re.I)), None)
     if not d: hits.append(("FAIL", "undeclared control element", el, where, "no declaration")); continue
     sec, words, what, model = d[1:]; row = _rows.get(sec, "")
-    # (2026-12-16, ruling) a behavioural element whose value follows a control FAILs, with no stand-in exemption in the
+    # (2026-12-16, decision) a behavioural element whose value follows a control FAILs, with no stand-in exemption in the
     # signal path; the only declared stand-in (BTD*) is in the supply path
     if el[0] in "BEG" and not (model and re.fullmatch(r"BTD[PN]", el, re.I)):
         hits.append(("FAIL", "behavioural element follows a control", el, where, what)); continue
@@ -192,14 +192,17 @@ try:
         w = l.split(); x = w[0][4:]; refs = set(re.findall(r"[VI]\(([^)]+)\)", l, re.I)) | set(w[2:5])
         if refs - {"sndb", "0"}: cond.append(f"the DSP reads more than the send: {l[:120]}")
         ret = [m.split() for m in el(lin) if m.split()[0].upper() == f"XRT{x}".upper()]
-        if len(ret) != 1 or ret[0][1] != w[1]: cond.append(f"no return op-amp XRT{x} with the DSP's output {w[1]} at its + input"); continue
-        fb, rt = ret[0][2], ret[0][3]
-        for node, ok, what in ((w[1], ("EDSP", "XRT"), "the DSP's output"), (rt, ("XRT", "RRTF", "RRET"), "the return op-amp's output"), (fb, ("XRT", "RRTF", "RRTG"), "the return op-amp's - input")):   # who may touch each node, by exact name: its own channel's parts alone
+        cap = [m.split() for m in el(lin) if m.split()[0].upper() == f"CRTI{x}".upper()]
+        cp2 = next((m.split() for m in el(lin) if m.split()[0].upper() == f"CRTJ{x}".upper()), None)
+        if len(ret) != 1 or len(cap) != 1 or cap[0][1] != w[1] or cp2 is None or cp2[1] != cap[0][2] or ret[0][1] != cp2[2]: cond.append(f"no return op-amp XRT{x} with the DSP's output {w[1]} at its + input through CRTI{x}"); continue
+        fb, rt = ret[0][2], ret[0][3]; far = next((m.split()[2] for m in el(lin) if m.split()[0].upper() == f"RSERRT{x}".upper()), "?")
+        for node, ok, what in ((w[1], ("EDSP", "CRTI"), "the DSP's output"), (cap[0][2], ("CRTI", "RRTC", "CRTJ"), "the node between the board's two capacitors"), (cp2[2], ("CRTJ", "RRTD", "RRTI", "XRT"), "the return op-amp's + input"), (rt, ("RSERRT", "XRT", "CFRT"), "the return op-amp's output pin"), (far, ("RSERRT", "RRTF", "RMUA"), "the return stage's output"), (fb, ("XRT", "RRTF", "RRTG", "CFRT"), "the return op-amp's - input")):   # who may touch each node, by exact name: its own channel's parts alone
             seen_ = {m.split()[0].upper(): m for m in el(lin) if node in toks(m)}; allow = {f"{q}{x}".upper() for q in ok}
             for n_, m in seen_.items():
                 if n_ not in allow: cond.append(f"an amp element touches {what} ({node}): {m[:120]}")
             for q in allow - set(seen_): cond.append(f"{q} is not on {what} ({node}): the check no longer sees the return stage")
-    if any(re.match(r"EDSP|XRT", l, re.I) for l in el(lout)): cond.append("a DSP or return element is present with the loop out")
+    if any(re.match(r"EDSP|CRT[IJ]|RRT[CD]", l, re.I) for l in el(lout)): cond.append("a DSP element is present with the loop out")
+    if [m.split()[1] for m in el(lout) if m.split()[0].upper() == "XRT"] != ["sndb"]: cond.append("with the loop out the return op-amp is not on the send buffer itself")
 except Exception as e: cond.append(f"the loop netlist did not build ({e})")
 for c in cond: hits.append(("FAIL", "DSP condition", "loop block", "netlist[loop in/out]", c))
 
@@ -226,7 +229,7 @@ for (kind, what, why), places in sorted(al.items()):
         for where, text in places[:6]: print(f"          {where}: {text[:150]}")
 print(f"  control elements (the netlist across every front-panel control): {len(moved)} move; declared: {len(ctl_rows)}")
 if not quiet:
-    print(f"          {len(atzero)} elements: the Clip stage, out only at Clip 0 (the bypass deck), in at every position 1-10")
+    print(f"          {len(atzero)} elements: the Clip stage, out only at Clip 0 (the bypass deck), in at every position 1-11")
     for el, ks, what, mo in ctl_rows: print(f"          {el:8s} {ks:22s} {what}{'  [' + mo + ': a behavioural stand-in for that part]' if mo else ''}")
 print(f"  DSP condition (wet path only, amp complete without it): {'held' if not cond else 'BROKEN'}")
 print(f"no_programmable: {nf} FAIL, {nr} REVIEW, {len(al)} ALLOWED")

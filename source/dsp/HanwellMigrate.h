@@ -79,7 +79,7 @@ inline void from131(Params& p) {   // the eight pot knobs only
     for (int w = 0; w < NKnobs; ++w) *v[w] = from131(w, *v[w]);
 }
 
-// Clip: 1.3.1's knob was continuous and set a different thing from 1.4's eleven positions, so its number means nothing here. A session opens at the
+// Clip: 1.3.1's knob was continuous and set a different thing from 1.4's twelve positions, so its number means nothing here. A session opens at the
 // position that sounds nearest at its Gain (the nearest measured Gain and Clip in the table), with the loudness difference left over put into Output,
 // both read from the table and interpolated. gain and clip are 1.3's numbers.
 struct ClipSetting { int pos; double trimDb; };
