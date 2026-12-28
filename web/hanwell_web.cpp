@@ -16,16 +16,13 @@ const bool kTablesSet = jk::tableIO().replayFrom(kTables, sizeof kTables);
 
 namespace {
 // parameter ids, in the order of the `params` list in docs/play/amp.js
-enum Id { GAIN, CLIP, BASS, MIDDLE, TREBLE, PRESENCE, MASTER, SAG, FEEDBACK, BRIGHT, ECHO, TIME, REVERB, OUTPUT, INVOLTS, NPARAM };
+enum Id { GAIN, CLIP, BASS, MIDDLE, TREBLE, PRESENCE, MASTER, SAG, FEEDBACK, BRIGHT, ECHO, TIME, REVERB, OUTPUT, INVOLTS, CABMODE, NPARAM };
 constexpr int kMaxBlock = 4096;
 
 struct Amp {
     hw::Engine e; hw::Params p; double sr = 48000; bool dirty = false; std::vector<hw::Engine*> snaps;
     float in[kMaxBlock], l[kMaxBlock], r[kMaxBlock];
-    Amp() {   // the plug-in's defaults (source/PluginProcessor.cpp)
-        p.gain = 4; p.bass = 5; p.middle = 6; p.treble = 6; p.presence = 5; p.feedback = 5; p.sag = 2; p.jubilee = 0; p.master = 5;
-        p.bright = false; p.echo = 0; p.echoMs = 350; p.reverb = 0; p.trimDb = 0; p.inputVolts = 1.6;
-    }
+    // p starts at hw::Params' own defaults, which are the plug-in's
 };
 }
 
@@ -50,7 +47,7 @@ EMSCRIPTEN_KEEPALIVE int amp_restore(Amp* a, int slot) {
     if (slot < 0 || slot >= (int)a->snaps.size() || !a->snaps[(size_t)slot]) return 0;
     a->e = *a->snaps[(size_t)slot]; a->p = a->e.params(); a->dirty = false; return 1;
 }
-// set one knob (0..10; time in ms, output in dB, involts in volts at 0 dBFS, bright 0/1); applied at the next process
+// set one knob (0..10; clip a whole number; time in ms, output in dB, involts in volts at 0 dBFS, bright 0/1, cabmode 0..3); applied at the next process
 // call, once per block, as the plug-in applies its parameters
 EMSCRIPTEN_KEEPALIVE void amp_set_param(Amp* a, int id, double v) {
     auto& p = a->p;
@@ -60,6 +57,7 @@ EMSCRIPTEN_KEEPALIVE void amp_set_param(Amp* a, int id, double v) {
         case MASTER: p.master = v; break;     case SAG: p.sag = v; break;        case FEEDBACK: p.feedback = v; break;
         case BRIGHT: p.bright = v > 0.5; break; case ECHO: p.echo = v; break;   case TIME: p.echoMs = v; break;
         case REVERB: p.reverb = v; break;     case OUTPUT: p.trimDb = v; break;  case INVOLTS: p.inputVolts = v; break;
+        case CABMODE: p.cabMode = v < 0 ? 0 : v > 3 ? 3 : (int)(v + 0.5); break;
         default: return;
     }
     a->dirty = true;

@@ -16,7 +16,7 @@ change passes when, for every signal and setting:
   loudness   integrated loudness is within 0.2 LU
   aliasing   (2026-11-29) each DI's render against the reference engine's (--ref-cli): the error's worst 200 ms over the
              32x render's own masking threshold in any critical band (perceptual.music_alias_nmr, amp_sanity's alias_music
-             measure, calibrated on Clay's blind verdict) at most music_nmr_db (0 dB). The tone rows (880-2637 Hz at 0.3
+             measure, calibrated on the owner's blind verdict) at most music_nmr_db (0 dB). The tone rows (880-2637 Hz at 0.3
              through the hot corners, perceptual.alias_audibility) are diagnostics now (WARN), as alias_masked is
   difference (round 3) PEAQ (ITU-R BS.1387 basic version, peaq.py) of each DI's render against the reference engine's
              (--ref-cli, each channel): Total NMR at most nmr_db (-10 dB: the noise-to-mask margin audio coding treats as
@@ -24,7 +24,7 @@ change passes when, for every signal and setting:
              mask by 1.5 dB (RelDistFrames) at most rdf (1 %). The ODG is reported, not gated: for near-identical signals the
              basic network is unstable (a -90 dB difference moves AvgModDiff2 from 0 to 5.6, since its modulation
              differences are relative to the reference's own, near zero in held notes; engine A/Bs at Total NMR -56 dB read
-             ODG drops of 0.1-2.3). PEAQ's ear model barely weights the top octave (the 1 dB 16-20 kHz boost Clay heard reads
+             ODG drops of 0.1-2.3). PEAQ's ear model barely weights the top octave (the 1 dB 16-20 kHz boost the owner heard reads
              NMR -36 dB): the third-octave rule to 20 kHz stays the gate for that
   behaviour  amp_sanity's touch and sweep checks: 0 FAIL
 Waveform residuals against the reference engine (--ref-cli) are reported for information; they are not a gate. PEAQ needs --ref-cli.
@@ -54,7 +54,7 @@ ALIAS_NOTES = (880, 1318, 1760, 2637)
 BANDS = 1000 * 2.0 ** (np.arange(-13, 14) / 3)   # third-octave centres, 50 Hz .. 20 kHz
 
 # the plug-in's defaults (source/PluginProcessor.cpp); every render names every knob
-DEFAULTS = {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "feedback": 5.6, "sag": 0.5, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
+DEFAULTS = {"gain": 6.78, "clip": 0, "bass": 7.11, "middle": 8.13, "treble": 7.66, "presence": 5.11, "feedback": 5.69, "sag": 0.71, "master": 4.3, "bright": 0, "echo": 0, "time": 350, "reverb": 0, "trim": 0, "involts": 1.6}
 HAND_SETTINGS = {
     "default": {},
     "clean": {"gain": 2, "master": 4, "bright": 1},
@@ -70,12 +70,13 @@ HAND_SETTINGS = {
     "sag 5, master 8": {"gain": 6, "master": 8, "sag": 5, "feedback": 3},
     "sag 10, master 8": {"gain": 6, "master": 8, "sag": 10, "feedback": 3},
     # the presets (source/Presets.h, written by tools/sync_knobs.py)
-    "preset Hanwell": {"gain": 6, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "master": 4.3, "sag": 0.5, "feedback": 5.6, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Clean, blooming": {"gain": 1, "clip": 0, "bass": 7.7, "middle": 8.3, "treble": 7.5, "presence": 4.6, "master": 3.9, "sag": 0.7, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
-    "preset Edge of breakup": {"gain": 3, "clip": 0, "bass": 7.7, "middle": 8.7, "treble": 7.5, "presence": 6, "master": 4.1, "sag": 0.9, "feedback": 3.4, "bright": 0, "echo": 0, "reverb": 2},
-    "preset Crunch": {"gain": 5.5, "clip": 0, "bass": 7.5, "middle": 8.3, "treble": 8.1, "presence": 6, "master": 4.3, "sag": 0.7, "feedback": 5.6, "bright": 1, "echo": 0, "reverb": 1},
-    "preset Singing lead": {"gain": 7, "clip": 6, "bass": 7.7, "middle": 9.2, "treble": 7.5, "presence": 6, "master": 5.1, "sag": 0.7, "feedback": 5.6, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
-    "preset Full gain": {"gain": 9.5, "clip": 0, "bass": 8.5, "middle": 6.8, "treble": 7.5, "presence": 6, "master": 4.3, "sag": 0.5, "feedback": 6.6, "bright": 0, "echo": 0, "reverb": 1},
+    "preset Hanwell": {"gain": 6.78, "clip": 0, "bass": 7.11, "middle": 8.13, "treble": 7.66, "presence": 5.11, "master": 4.46, "sag": 0.67, "feedback": 5.69, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Clean, blooming": {"gain": 0.08, "clip": 0, "bass": 7.11, "middle": 8.13, "treble": 7.66, "presence": 5.11, "master": 5.9, "sag": 0.95, "feedback": 0, "bright": 1, "echo": 2, "time": 420, "reverb": 3},
+    "preset Edge of breakup": {"gain": 1, "clip": 0, "bass": 7.11, "middle": 8.58, "treble": 7.66, "presence": 7.19, "master": 6, "sag": 1.23, "feedback": 3.29, "bright": 0, "echo": 0, "reverb": 2},
+    "preset Crunch": {"gain": 2.5, "clip": 0, "bass": 6.5, "middle": 8.13, "treble": 8.38, "presence": 7.19, "master": 4.52, "sag": 0.95, "feedback": 5.69, "bright": 1, "echo": 0, "reverb": 1},
+    "preset Singing lead": {"gain": 7.4, "clip": 5, "bass": 7.11, "middle": 9.13, "treble": 7.66, "presence": 7.19, "master": 4.2, "sag": 0.95, "feedback": 5.69, "bright": 0, "echo": 3, "time": 380, "reverb": 3},
+    "preset Full gain": {"gain": 9.62, "clip": 0, "bass": 8.31, "middle": 6.47, "treble": 7.66, "presence": 7.19, "master": 4.58, "sag": 0.67, "feedback": 6.79, "bright": 0, "echo": 0, "reverb": 1},
+    "preset Heavy crunch": {"gain": 6.53, "clip": 0, "bass": 6.5, "middle": 8.13, "treble": 8.38, "presence": 7.19, "master": 4.3, "sag": 0.95, "feedback": 5.69, "bright": 1, "echo": 0, "reverb": 1},
 }
 # (round 3, 2026-11-28) coverage from the knob list, not hand-picked presets: amp_sanity.coverage_settings on the sanity spec
 # (every knob at both ends; the spec's loop_knobs at their extremes, combined and at the hot corners; the hot and alias
@@ -206,15 +207,24 @@ def measure(render, pool, ref_render=None, shard=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--cli", required=True); ap.add_argument("--ref-cli")
+    ap = argparse.ArgumentParser(); ap.add_argument("--cli", required="--selftest" not in sys.argv and "--merge" not in sys.argv); ap.add_argument("--ref-cli")
     ap.add_argument("--write", action="store_true"); ap.add_argument("--tight", action="store_true")
     ap.add_argument("--quick", action="store_true", help="amp_sanity's quick sweep"); ap.add_argument("--no-sanity", action="store_true")
     ap.add_argument("--json"); ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     # (CI, Hanwell 2026-12-02) --shard K/N: only every N-th row from the K-th (tone, PEAQ and tone-aliasing rows alike); --shard
     # sanity: only amp_sanity's touch and sweep; --merge: the shards' --json files combined into one verdict
-    ap.add_argument("--shard"); ap.add_argument("--merge", nargs="+")
+    ap.add_argument("--shard"); ap.add_argument("--merge", nargs="+"); ap.add_argument("--selftest", action="store_true", help="the audibility rules' self-test")
     a = ap.parse_args(); t0 = time.time()
+    if a.selftest: f_ = audibility_selftest(); print(f"reference_check selftest: {f_} failed"); return min(f_, 100)
     if a.merge: return merge(a.merge)
+    # (2026-12-02, the review rulings; generic, merge into every amp's copy) before the first render: every CLI this run uses carries
+    # a build stamp (amp_sanity.py --stamp) matching the checked-out engine sources the spec lists (engine_sources, mandatory):
+    # amp_sanity.stale_binaries; else stop with a FAIL
+    sp_ = json.load(open(SPEC_PATH)); st_ = amp_sanity.stale_binaries(amp_sanity.Amp(sp_, a.cli), [a.ref_cli] if a.ref_cli else [], os1=False)
+    if st_:
+        print("FAIL  binaries: " + "; ".join(f"{p_}: {m_}" for p_, m_ in st_) + " (stopped before any render)")
+        if a.json: json.dump({"fails": 1, "rows": [{"binaries": "fresh", "ok": False, "detail": st_}], "shard": a.shard}, open(a.json, "w"), indent=1)
+        return 1
     shard = None
     if a.shard and a.shard != "sanity":
         k, n = (int(v) for v in a.shard.split("/")); shard = (k, n)
@@ -254,7 +264,7 @@ def main():
             extra = f", residual {res[(s, n)][0]:.1f} dB ({res[(s, n)][1]:.1f} dB time-aligned)" if (s, n) in res else ""
             line = f"  {'PASS' if ok else 'FAIL'}  {s} / {n}: bands within {db.max():.3f} dB (worst {BANDS[i[1]]:.0f} Hz ch{i[0] + 1}), loudness {dl_s:+.3f} {'LU' if gated else 'dB ungated K-weighted level (under the -70 LUFS gate)'}{extra}"
             print(line); rows.append({"signal": s, "setting": n, "ok": bool(ok), "band_db": float(db.max()), "lufs": dl_s, "lufs_gated": bool(gated), "residual_db": res.get((s, n), (None, None))[0], "aligned_residual_db": res.get((s, n), (None, None))[1]})
-    # (2026-11-29) the tone rows are diagnostics (WARN), as amp_sanity's alias_masked: Clay heard nothing at UH-20 corners
+    # (2026-11-29) the tone rows are diagnostics (WARN), as amp_sanity's alias_masked: the owner heard nothing at UH-20 corners
     # this model put 12-38 dB over; the gate is the DIs' music_nmr below (amp_sanity's alias_music measure)
     print(f"\naliasing on tones (diagnostic, WARN over {tol['alias_audible_db']:+.0f} dB; the gate is the DIs' music NMR below); exact share and amp_sanity's measure reported")
     for n in al:
@@ -274,17 +284,62 @@ def main():
                   + (f"music NMR (aliasing gate) {mn:+.1f} dB (limit {tol['music_nmr_db']:+.0f}), " if mn is not None else "") + f"ODG drop {d:+.3f} (information)")
             rows.append({"peaq": s_, "setting": n, "ok": bool(ok), "odg_drop": d, "nmr": nmr, "rdf": rdf, "music_nmr": mn})
     else:
-        print("\ndifference audibility: not measured (needs --ref-cli, the reference engine, to render the waveforms PEAQ compares)")
+        bad_, msg_ = audibility_unmeasured(a.shard, bool(a.ref_cli), bool(a.tight)); print("\n" + msg_)
+        if bad_: fails += 1; rows.append({"audibility": "not measured", "ok": False, "detail": msg_})
     if sanity is not None: fails += sanity.fails; print(f"\namp_sanity touch and sweep: {sanity.fails} FAIL")
     if res:
         v = np.array(list(res.values()))
         print(f"waveform residual vs the reference engine (information): median {np.median(v[:, 0]):.1f} dB, worst {v[:, 0].max():.1f} dB; "
               f"time-aligned median {np.median(v[:, 1]):.1f} dB, worst {v[:, 1].max():.1f} dB")
     print(f"\nworst band {worst_b:.3f} dB, worst loudness {worst_l:.3f} LU; {fails} failed; {time.time() - t0:.0f} s")
-    if a.json: json.dump({"tolerances": tol, "fails": fails, "rows": rows, "shard": a.shard, "sanity_fails": sanity.fails if sanity is not None else None,
+    if a.json: json.dump({"tolerances": tol, "fails": fails, "rows": rows, "shard": a.shard, "tight": bool(a.tight), "sanity_fails": sanity.fails if sanity is not None else None,
                           "worst_band_db": float(worst_b), "worst_lufs": float(worst_l)}, open(a.json, "w"), indent=1)
     return min(fails, 100)
 
+
+def audibility_unmeasured(shard, ref_cli, tight):
+    """(2026-12-03, review item 4: a gate that does not measure is not a pass) a run with no PEAQ row: (FAIL?, line).
+    The sanity shard and a row shard with --ref-cli that holds no DI row defer to the merge; --tight (the reference engine
+    against its own stored set: no second engine to compare) is not applicable, the gate being the --ref-cli run; anything
+    else without PEAQ rows FAILs"""
+    if shard == "sanity": return False, "difference audibility: in the row shards (this is the sanity shard)"
+    if tight: return False, "difference audibility: not applicable (--tight: the reference engine against its own stored set; the gate is the --ref-cli run)"
+    if ref_cli and shard: return False, "difference audibility: no DI row fell to this shard (the merge FAILs if no shard measured any)"
+    why = "no --ref-cli (the reference engine, which renders the waveforms PEAQ compares)" if not ref_cli else "no PEAQ row was measured"
+    return True, f"  FAIL  difference audibility: not measured: {why}"
+
+def merge_audibility(ds, rows):
+    """(2026-12-03) the merge's audibility rule: tight files only (--tight runs, "tight" in their JSON) need no PEAQ row; tight
+    and non-tight files in one merge FAIL (two different gates); otherwise some shard must hold a PEAQ row. Returns the fails"""
+    t = [bool(d.get("tight")) for d in ds if d.get("shard") != "sanity"]
+    if t and all(t): print("  difference audibility: not applicable (every file is a --tight run)"); return 0
+    if any(t): print("  FAIL  tight and non-tight runs merged together: merge each set on its own"); return 1
+    if not any("peaq" in r for r in rows):
+        print("  FAIL  difference audibility: not measured in any shard (no PEAQ row: run the row shards with --ref-cli)"); return 1
+    return 0
+
+def audibility_selftest(verbose=True):
+    """(2026-12-03) the audibility rules: a tight shard without --ref-cli does not FAIL; a non-tight unsharded run without
+    --ref-cli FAILs; a row shard with --ref-cli and no DI row defers; a merge of tight files only passes; a merge with a
+    non-tight file and no PEAQ row FAILs; tight and non-tight merged FAILs; non-tight with a PEAQ row passes. Returns fails"""
+    import io, contextlib
+    fails = 0
+    def chk(name, ok):
+        nonlocal fails; fails += not ok
+        if verbose: print(f"  {'PASS' if ok else 'FAIL'}  audibility: {name}")
+    chk("a tight shard without --ref-cli does not FAIL", not audibility_unmeasured("3/12", False, True)[0])
+    chk("a non-tight unsharded run without --ref-cli FAILs", audibility_unmeasured(None, False, False)[0])
+    chk("a non-tight row shard without --ref-cli FAILs", audibility_unmeasured("3/12", False, False)[0])
+    chk("a row shard with --ref-cli and no DI row defers to the merge", not audibility_unmeasured("3/12", True, False)[0])
+    row = lambda: [{"signal": "s", "ok": True}]
+    with contextlib.redirect_stdout(io.StringIO()):
+        m1 = merge_audibility([{"shard": "0/2", "tight": True}, {"shard": "1/2", "tight": True}], row())
+        m2 = merge_audibility([{"shard": "0/2", "tight": False}, {"shard": "1/2", "tight": False}], row())
+        m3 = merge_audibility([{"shard": "0/2", "tight": True}, {"shard": "1/2", "tight": False}], row() + [{"peaq": "DI1", "ok": True}])
+        m4 = merge_audibility([{"shard": "0/2"}, {"shard": "1/2"}, {"shard": "sanity"}], row() + [{"peaq": "DI1", "ok": True}])
+    chk("a merge of tight files only passes", m1 == 0); chk("a non-tight merge with no PEAQ row FAILs", m2 == 1)
+    chk("tight and non-tight merged FAILs", m3 == 1); chk("a non-tight merge with a PEAQ row passes", m4 == 0)
+    return fails
 
 def merge(files):
     """(CI) the shards' --json files: every shard K/N of one N present (and the sanity shard if any file names it), the failed
@@ -299,6 +354,7 @@ def merge(files):
         if not r["ok"] and "alias" not in r: fails += 1; print("  FAIL ", {k: v for k, v in r.items() if k != "ref"})
     for d in ds:
         if d.get("sanity_fails"): fails += d["sanity_fails"]; print(f"  FAIL  amp_sanity touch and sweep: {d['sanity_fails']} FAIL")
+    fails += merge_audibility(ds, rows)
     mn = [r["music_nmr"] for r in rows if r.get("music_nmr") is not None]
     print(f"merged {len(ds)} files ({len(ks)} shards{', sanity' if any(d.get('shard') == 'sanity' for d in ds) else ''}), {len(rows)} rows: "
           f"worst band {max(d.get('worst_band_db', 0) for d in ds):.3f} dB, worst loudness {max(d.get('worst_lufs', 0) for d in ds):.3f} LU"

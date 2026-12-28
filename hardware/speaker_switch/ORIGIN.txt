@@ -1,0 +1,6 @@
+Copied 2026-12-16 for the 1.4 power-event block (ledger rows 40-42) from the family's draft folder
+"speaker_switch/" (top level, scratch_softopen/, scratch_mainsloss/), which drafts UH-20's speaker switch
+(UH-20 branch softsw: b4795fd / 9197977, 0eff149 / 82d26a9) for the family. Unmodified copies; sha256 of each source in ORIGIN.sha256.
+Hanwell re-verifies them in its own harness (softopen/README.md, "What each amp must re-verify"): at 38 V the stuck output's SOA
+margin was 2.1 at VGS(th) 2.1 V on UH-20's speaker model, RGX 15k the lever.
+(2026-12-24) role words taken out of mainsloss/'s comments and draft notes, the code as copied.

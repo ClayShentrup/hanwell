@@ -17,6 +17,7 @@
 #define TK_COUNT_CORNERS 1   // (1.3.1) count the filter designs held under 0.46 x their rate
 #define private public   // the tests reach into the solvers; headers above are already included
 #include "../source/dsp/Hanwell.h"
+#include "../source/dsp/HanwellMigrate.h"
 #undef private
 
 using namespace hw;
@@ -81,7 +82,7 @@ static Params P(std::initializer_list<std::pair<const char*, double>> kv) {
         if (s == "gain") p.gain = v; else if (s == "master") p.master = v; else if (s == "jubilee") p.jubilee = v; else if (s == "sag") p.sag = v;
         else if (s == "feedback") p.feedback = v; else if (s == "presence") p.presence = v; else if (s == "bass") p.bass = v; else if (s == "middle") p.middle = v;
         else if (s == "treble") p.treble = v; else if (s == "bright") p.bright = v > 0.5; else if (s == "echo") p.echo = v; else if (s == "time") p.echoMs = v;
-        else if (s == "reverb") p.reverb = v; else if (s == "cab") p.cabOn = v > 0.5;
+        else if (s == "reverb") p.reverb = v; else if (s == "cab") p.cabMode = v > 0.5 ? 2 : 0;   // the speaker switch: Mic (classic), or Line
     }
     return p;
 }
@@ -126,7 +127,7 @@ static int unstableFilters(double fs, std::string& which) {
         const bool ok = std::isfinite(b.a1) && std::isfinite(b.a2) && std::isfinite(b.b0) && std::abs(b.a2) < 1 && std::abs(b.a1) < 1 + b.a2;
         if (!ok) { ++bad; if (which.size() < 80) which += std::string(which.empty() ? "" : ", ") + name; }
     };
-    for (auto& c : e.ch) { chk(c.ampLP, "amp 80 kHz pole"); for (auto* b : {&c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) chk(*b, "cab section"); }
+    for (auto& c : e.ch) { chk(c.hpA, "power amp input A"); chk(c.hpB, "power amp input B"); for (auto* q : {c.dc, c.d57}) for (int i = 0; i < 4; ++i) chk(q[i], "speaker switch section"); for (auto* b : {&c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) chk(*b, "cab section"); }
     chk(e.echoLP, "echo low-pass"); chk(e.echoHP, "echo high-pass");
     for (auto& d : e.plate.damp) chk(d, "plate damping");
     return bad;
@@ -201,7 +202,7 @@ static void lowRates() {
     std::printf("echo time in ms at the low rates (the effects at fxK x fs)\n");
     for (double ms : {120.0, 350.0, 1000.0}) {
         auto repeat = [&](double fs) {
-            Engine e; Params p; p.gain = 2; p.master = 5; p.echo = 5; p.echoMs = ms; p.reverb = 0; p.cabOn = false; e.setParams(p); e.prepare(fs);
+            Engine e; Params p; p.gain = 2; p.master = 5; p.echo = 5; p.echoMs = ms; p.reverb = 0; p.cabMode = 0; e.setParams(p); e.prepare(fs);
             const int n = (int)(fs * (ms / 1000 + 0.4)); std::vector<double> y((size_t)n);
             for (int i = 0; i < n; ++i) { double l, r; const double t = i / fs; e.tick(t >= 0.05 && t < 0.0503 ? 0.3 : 0.0, l, r); y[(size_t)i] = l; }
             auto cen = [&](int a, int b) { int pk = a; for (int i = a; i < b; ++i) if (std::abs(y[(size_t)i]) > std::abs(y[(size_t)pk])) pk = i;
@@ -230,7 +231,7 @@ static void lowRates() {
         char nm[96]; std::snprintf(nm, sizeof nm, "%.4g kHz: designs held under 0.46 x their rate (24 settings, glides, relay)", fs / 1000);
         check(Biquad::clamped == 0, nm, "%.0f (limit %.0f)", (double)Biquad::clamped, 0.0);
     }
-    { Biquad::clamped = 0; Engine e; e.prepare(16000); check(Biquad::clamped > 0, "the counter sees a clamp (16 kHz: the 80 kHz pole at 128 kHz)", "%.0f clamped (at least %.0f)", (double)Biquad::clamped, 1.0); }
+    { Biquad::clamped = 0; Biquad b; b.lp1(80000, 128000); check(Biquad::clamped > 0, "the counter sees a clamp (an 80 kHz pole at 128 kHz)", "%.0f clamped (at least %.0f)", (double)Biquad::clamped, 1.0); }
     std::printf("every filter design stable at every host rate (8 - 192 kHz)\n");
     for (double fs : {8000.0, 11025.0, 16000.0, 22050.0, 24000.0, 32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
         std::string which; const int bad = unstableFilters(fs, which);
@@ -245,6 +246,7 @@ static void lowRates() {
         double a, b; S.pi.tickMean(nan, 0.1, 0.0, hwc::PI_VDD, a, b);
         for (double v : {S.v2a.drain(nan, hwc::PRE_VDD), S.cold.gateU(nan, 7.0), S.pw.drainMean(0.5, nan, 24), S.pw.drain(nan, 24), wtable()(nan), a, b})
             notNan += !std::isnan(v);
+        S.pi.tickMean(0.1, 0.1, nan, hwc::PI_VDD, a, b); notNan += !std::isnan(a) + !std::isnan(b); S.pi.tickMean(0.1, 0.1, 0.0, nan, a, b); notNan += !std::isnan(a) + !std::isnan(b);   // (1.4) the other two axes too: gate 2 and the rail
         for (double bad : {1e300, -1e300, (double)INFINITY, -(double)INFINITY}) {
             S.pi.tickMean(bad, 0.1, 0.0, hwc::PI_VDD, a, b); S.pi.tickMean(0.1, bad, bad, bad, a, b);
             sink = sink + S.v2a.drain(bad, hwc::PRE_VDD) + S.cold.gateU(bad, 7.0) + S.pw.drainMean(0.5, bad, 24) + S.pw.drain(bad, bad) + wtable()(bad) + a + b;
@@ -271,15 +273,16 @@ static void lowRates() {
         };
         const double nan = std::nan("");
         const std::vector<std::pair<const char*, std::function<void(Engine&)>>> pokes = {
-            {"V1 source", [&](Engine& e) { e.v1.vs = nan; }}, {"V1 bias", [&](Engine& e) { e.v1.vsBias = nan; }}, {"V1 slope", [&](Engine& e) { e.v1.dfPrev = nan; }},
-            {"V1 gate charge", [&](Engine& e) { e.v1q.qa = nan; }}, {"cold clipper cap", [&](Engine& e) { e.coldVx = nan; }}, {"cold clipper slope", [&](Engine& e) { e.coldDH = nan; }},
+            {"V1 source", [&](Engine& e) { e.v1.vs = nan; }}, {"V1 bias", [&](Engine& e) { e.v1.vsBias = nan; }},
+            {"V1 gate charge", [&](Engine& e) { e.v1q.qa = nan; }}, {"cold clipper cap", [&](Engine& e) { e.coldVx = nan; }},
             {"cold clipper gate current", [&](Engine& e) { e.coldIg = nan; }}, {"Clip strings' charge", [&](Engine& e) { e.strQ = nan; }}, {"Clip strings' current", [&](Engine& e) { e.strI = nan; }},
             {"gain network", [&](Engine& e) { e.volN.st[0] = nan; }}, {"interstage network", [&](Engine& e) { e.jy.st[0] = nan; }}, {"tone stack", [&](Engine& e) { e.stack.st[0] = nan; }},
-            {"Clip node K", [&](Engine& e) { e.kn.st[0] = nan; }}, {"Clip hold network", [&](Engine& e) { e.gn.st[0] = nan; }}, {"V2a gate charge", [&](Engine& e) { e.v2aq.qa = nan; }},
+            {"Clip node K", [&](Engine& e) { e.kn.st[0] = nan; }}, {"V2a gate charge", [&](Engine& e) { e.v2aq.qa = nan; }},
             {"PI gate 1 charge", [&](Engine& e) { e.ch[0].g1q.qa = nan; }}, {"PI gate 1 start", [&](Engine& e) { e.ch[0].drop1 = nan; }}, {"loop gate 2", [&](Engine& e) { e.ch[0].vfb = nan; }},
             {"loop gate 2, last", [&](Engine& e) { e.ch[0].vfbPrev = nan; }}, {"feedback network", [&](Engine& e) { e.ch[0].fbN.st[0] = nan; }}, {"drain A charge", [&](Engine& e) { e.ch[0].dA.qa = nan; }},
             {"power-character gate", [&](Engine& e) { e.ch[0].ga.vc = nan; }}, {"power-character charge", [&](Engine& e) { e.ch[0].gb.qa = nan; }}, {"ADAA gate memory", [&](Engine& e) { e.ch[0].gaPrev = nan; }},
-            {"pair ADAA memory", [&](Engine& e) { e.ch[0].mPrev = nan; }}, {"80 kHz pole", [&](Engine& e) { e.ch[0].ampLP.z1 = nan; }}, {"speaker", [&](Engine& e) { e.ch[0].spk.st[0] = nan; }},
+            {"pair ADAA memory", [&](Engine& e) { e.ch[0].mPrev = nan; }}, {"power amp input", [&](Engine& e) { e.ch[0].hpA.z1 = nan; }}, {"power amp and speaker network", [&](Engine& e) { e.ch[0].pa.st[0] = nan; }},
+            {"power amp look-ahead", [&](Engine& e) { e.ch[0].paO1 = nan; }}, {"power amp look-ahead, current", [&](Engine& e) { e.ch[0].paIx = nan; }}, {"Clip stage gain", [&](Engine& e) { e.clipGz = nan; }},
             {"cab", [&](Engine& e) { e.ch[0].cab3.z1 = nan; }}, {"return input", [&](Engine& e) { e.ch[1].pin.st[0] = nan; }}, {"second section's loop", [&](Engine& e) { e.ch[1].vfb = nan; }},
             {"reservoir", [&](Engine& e) { e.Bp = nan; }}, {"Sag droop", [&](Engine& e) { e.Dp = nan; }}, {"JFET rail", [&](Engine& e) { e.Vj = nan; }}, {"power-character rail", [&](Engine& e) { e.Vemu = nan; }},
             {"echo time", [&](Engine& e) { e.echoD = nan; }}, {"echo tape", [&](Engine& e) { e.echoL.b[0] = NAN; e.echoL.b[e.echoL.mask / 2] = NAN; }}, {"echo filter", [&](Engine& e) { e.echoLP.z1 = nan; }},
@@ -421,7 +424,7 @@ int main(int argc, char** argv) {
         {
             Engine c; c.prepare(FS);   // each side solves behind (1 + 2 TT / dt) x the port, its own TT (their stored charge, 1.3)
             for (double v0 = -15; v0 <= 15; v0 += 0.00137) {
-                const double rt = c.kn.Z[0][0] * (1 + (v0 >= 0 ? c.kT : c.kTD));
+                const double rt = c.kn.Z[0][0] * (1 + (v0 >= 0 ? c.kT : c.kTD)) + (v0 >= 0 ? hwc::JUB_UP_RS : hwc::JUB_DN_RS);   // (1.4) and the diodes' series resistance
                 auto f = [&](double i) { const double av = std::abs(v0), x = av - rt * i, is = v0 >= 0 ? c.jub.isU : c.jub.isD, nvt = v0 >= 0 ? c.jub.nvtU : c.jub.nvtD;
                     return i - is * std::expm1(x / nvt); };   // falls... rises in i: the string current for which KVL holds
                 double lo = 0, hi = std::abs(v0) / rt;
@@ -431,22 +434,15 @@ int main(int argc, char** argv) {
             }
         }
         check(cle < 1e-9, "Clip LED strings (closed form) against bisection, as volts", "%.2g V (limit %.0g)", cle, 1e-9);
-        // the Clip law: the hold is the drive's inverse times its measured makeup (1.3: the ganged pot; below the LEDs' knee the stage is the makeup, so Clip
-        // changes the clipping, never the gain), the drive's gain stays inside the pot's range, and the LEDs' clipping level moves
-        // from above anything the wiper carries at Clip 0+ down to CLIP_VKNEE at Clip 10, at every Gain
-        double rng = 0, thr0 = 1e9, thr10 = 0;
-        for (double g : {1.0, 3.0, 6.0, 9.0, 10.0}) for (double clip : {0.0, 0.5, 2.5, 5.0, 7.5, 10.0}) {
-            const double gA = std::clamp(hw::potG(g / 10), 0.001, 0.999), c = clip / 10, G = Engine::clipGain(c, gA, g / 10);
-            if (G < hwc::CLIP_GMIN - 1e-12 || G > hwc::R_CLIP / hwc::CLIP_RG + 1e-9) rng = 1;
-            if (clip == 0.0) thr0 = std::min(thr0, hwc::JUB_DN_V / G / (hwc::BUF_SWING * gA));   // the strings' lower side clips first
-            if (g >= 6 && clip == 10.0) {   // (1.3) the knee's per-Gain law: a monotone cubic through CLIP_KNEE_DB at the Gain quarters
-                static const rs::CustomTaper<5> kl({0, 0.25, 0.5, 0.75, 1}, {hwc::CLIP_KNEE_DB[0], hwc::CLIP_KNEE_DB[1], hwc::CLIP_KNEE_DB[2], hwc::CLIP_KNEE_DB[3], hwc::CLIP_KNEE_DB[4]});
-                thr10 = std::max(thr10, std::abs(hwc::CLIP_VLED / G / (hwc::CLIP_VKNEE * std::pow(10.0, kl(g / 10) / 20)) - 1));
-            }
-        }
-        check(rng == 0, "Clip drive: inside the digital pot's range", "%.0f", rng, 0);
-        check(thr0 >= 0.999, "Clip 0+: the strings clip above anything the Gain pot's wiper can carry", "%.3f of the wiper's swing (min 1)", thr0, 1);
-        check(thr10 <= 1e-4, "Clip 10, Gain 6-10: the strings clip at the knee's per-Gain law (CLIP_VKNEE x CLIP_KNEE_DB(Gain))", "%.2g relative error (max %.0g)", thr10, 1e-4);
+        // the Clip switch (1.4): position 0 leaves the strings out; from 1 to 10 each position's drive brings their knee to a lower voltage at the wiper,
+        // while the hold after them takes back what the drive adds, so the position changes the clipping and not the gain (within 3 dB: the rest is the hold's own law)
+        double rise = 1e9, held = 0; bool out0 = true, in = true;
+        for (int k = 1; k < 10; ++k) rise = std::min(rise, 20 * std::log10(hwc::CLIP_RF[k] / hwc::CLIP_RF[k - 1]));
+        for (int k = 0; k < 10; ++k) held = std::max(held, std::abs(20 * std::log10(hwc::CLIP_RF[k] / hwc::CLIP_RHIN[k])));
+        for (int k = 0; k <= 10; ++k) { Engine c; c.setParams(P({{"gain", 7}, {"jubilee", (double)k}})); c.prepare(FS); if (k == 0) out0 = !c.jubOn; else in = in && c.jubOn; }
+        check(out0 && in, "Clip switch: the strings are out at 0 and in at 1 to 10", "%.0f wrong (max %.0f)", (out0 && in) ? 0.0 : 1.0, 0.0);
+        check(rise > 0.5, "Clip 1 to 10: every position drives the strings harder than the last", "%.2f dB at least (min %.1f)", rise, 0.5);
+        check(held < 3, "Clip 1 to 10: the hold takes back the drive's gain", "%.2f dB off at most (max %.0f)", held, 3.0);
         // state-space networks against the original nodal solve: the tone stack, random input
         tk::Network<6> n; RefNetwork<6> r;
         auto mk = [](auto& s) { s.rs = 78; s.C(0, 1, 4.7e-9); s.R(1, 4, 12.5e3); s.R(4, 2, 12.5e3); s.R(0, 3, 3.3e3); s.C(3, 2, 0.22e-6); s.C(3, 5, 0.22e-6); s.R(2, 5, 1e4); s.R(5, -1, 1.25e3); s.R(4, -1, 1e5); s.out = 4; s.build(384000); };
@@ -455,6 +451,27 @@ int main(int argc, char** argv) {
         check(db(er / sg) < -200, "tone stack (state-space) against a full nodal solve", "%.1f dB (limit %.0f)", db(er / sg), -200);
     }
 
+    std::printf("sessions and the test-only switches\n");
+    {   // (1.4) a 1.3 session's Clip opens by sound (HanwellClipMap.h). The released amp's best-loved setting, Gain 9.5 and Clip 4.7, opens on position 1,
+        // which was built to be it, with next to no Output change; every table entry is a real position and every trim stays inside Output's range
+        Params p; p.gain = 9.5; p.jubilee = 4.7; p.trimDb = -3; const double t0 = p.trimDb; hw::migrate::session131(p);
+        check(p.jubilee == 1, "1.3 session at Gain 9.5, Clip 4.7: opens on Clip position 1", "position %.0f (want %.0f)", (double)p.jubilee, 1.0);
+        check(std::abs(p.trimDb - t0) < 0.3, "1.3 session at Gain 9.5, Clip 4.7: Output barely moves", "%.2f dB (max %.1f)", std::abs(p.trimDb - t0), 0.3);
+        const double ge = std::abs(hw::migrate::now(hw::migrate::Gain, p.gain) - hw::migrate::old131(hw::migrate::Gain, 9.5));
+        check(ge < 1e-9, "1.3 session: Gain is converted once, after the map reads 1.3's number", "%.2g off (max %.0g)", ge, 1e-9);
+        double most = 0; int bad = 0, zero = 0;
+        for (int g = 0; g <= 100; ++g) for (int c = 0; c <= 100; ++c) { const auto s = hw::migrate::clip131(g / 10.0, c / 10.0); if (s.pos < 0 || s.pos > 10) ++bad; most = std::max(most, std::abs(s.trimDb)); if (c == 0 && s.pos != 0) ++zero; }
+        check(bad == 0 && zero == 0, "1.3 session: every Clip value has a position, and Clip 0 stays Clip 0", "%.0f wrong (max %.0f)", (double)(bad + zero), 0.0);
+        check(most < 6, "1.3 session: the Output trim is a trim", "%.1f dB at most (max %.0f)", most, 6.0);
+    }
+    {   // (2026-12-15) the suite's symmetric-strings counterfactual must act: clip_sym=1 changes the output at Clip 10 (it once did nothing,
+        // the solver reading the strings' sides built only in prepare(); clip_wide's ev_sym read the asymmetric amp twice)
+        Params a = P({{"gain", 7.7}, {"master", 5}, {"jubilee", 10}}); Params b = a; b.clipSym = 1;
+        const auto x = sine(196, -10, 1.0); const Out oa = render(a, x), ob = render(b, x);
+        std::vector<double> ta(oa.L.begin() + (long)(FS / 2), oa.L.end()), tb(ob.L.begin() + (long)(FS / 2), ob.L.end());
+        const double r = residualDb(ta, tb);
+        check(r > -40, "clip_sym=1 (test only) changes the output at Clip 10", "%.1f dB residual (limit > %.0f)", r, -40.0);
+    }
     std::printf("the plug-in against the circuit (ngspice small-signal response, stored in tests/golden/spice_ac.txt)\n");
     {
         FILE* h = std::fopen((goldenDir() + (HW_REFERENCE ? "../" : "") + "spice_ac.txt").c_str(), "r");   // one ngspice file for both engines
@@ -542,10 +559,10 @@ int main(int argc, char** argv) {
             { const auto a = plucks(2.0, 0.6); for (size_t i = 0; i < a.size(); ++i) chord[i] = a[i]; }
             for (double sag : {0.0, 10.0}) {
                 Engine e2; e2.setParams(P({{"gain", 4}, {"master", 8}, {"sag", sag}, {"feedback", 3}})); e2.prepare(FS);
-                const double rest = e2.Bop; double lowest = rest, at20ms = 0, after = 0;
-                for (size_t i = 0; i < chord.size(); ++i) { double l, r; e2.tick(chord[i], l, r); lowest = std::min(lowest, e2.Bop);
+                const double rest = e2.Bop; double lowest = rest, at20ms = 0, after = 0, off = 0;
+                for (size_t i = 0; i < chord.size(); ++i) { double l, r; e2.tick(chord[i], l, r); lowest = std::min(lowest, e2.Bop); off = std::max(off, std::abs(e2.Bop - (e2.Bp - hwc::SAG_DSTAND)));
                     if (i == (size_t)(0.02 * FS)) at20ms = e2.Bop; if (i == chord.size() - 1) after = e2.Bop; }
-                if (sag == 0) check(rest - lowest < 1.5, "Sag 0: the rail is the plain reservoir (under 1.5 V of droop)", "%.2f V (limit %.1f)", rest - lowest, 1.5);
+                if (sag == 0) check(off < 0.01, "Sag 0: the rail is the plain reservoir less the pass devices' standing drop", "%.3f V off it (limit %.2f)", off, 0.01);
                 else {
                     check(rest - lowest > 3 && rest - lowest <= hwc::SAG_DMAX + 1.5, "Sag 10: the rail droops 3 V or more under a hard chord", "%.1f V (limit %.0f)", rest - lowest, 3);
                     check(rest - at20ms > 0.5 * (rest - lowest), "Sag 10: the droop comes within 20 ms (over half of it)", "%.1f V (limit %.1f)", rest - at20ms, 0.5 * (rest - lowest));
@@ -567,7 +584,7 @@ int main(int argc, char** argv) {
         {
             double worst = 0;
             for (double fb : {8.0, 9.0, 10.0}) for (double pr : {0.0, 2.0, 5.0, 8.0, 10.0}) {
-                Engine e2; Params q = P({{"gain", 4}, {"master", 5}, {"feedback", fb}, {"presence", pr}}); q.cabOn = false; e2.setParams(q); e2.prepare(FS);
+                Engine e2; Params q = P({{"gain", 4}, {"master", 5}, {"feedback", fb}, {"presence", pr}}); q.cabMode = 0; e2.setParams(q); e2.prepare(FS);
                 double mx = 0;
                 for (int i = 0; i < 36000; ++i) { double l, r; e2.tick(i < 12000 ? 0.5 * std::sin(2 * kPi * 110 * i / FS) : 0.0, l, r); if (i > 30000) mx = std::max(mx, std::abs(e2.speakerVolts())); }
                 worst = std::max(worst, mx);

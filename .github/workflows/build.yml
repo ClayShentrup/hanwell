@@ -5,7 +5,7 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
-# (1.3.1, the lead's ruling 2026-12-03) every run step in bash with -eo pipefail, so a pipe never hides a failing command
+# (1.3.1, 2026-12-03) every run step in bash with -eo pipefail, so a pipe never hides a failing command
 # (Windows steps that need PowerShell say shell: pwsh)
 defaults:
   run:
@@ -110,7 +110,7 @@ jobs:
         run: cmake --build build --config Release --parallel 4 --target Hanwell_All Hanwell_CLAP
       - name: Tests
         run: |
-          cmake --build build --config Release --target hanwell_tests hanwell_tests_reference
+          cmake --build build --config Release --parallel 4 --target hanwell_tests hanwell_tests_reference hanwell_tables_test pair_table_test output_solve_test nan_sweep_test plugin_reset_test plugin_state_test
           ctest --test-dir build -C Release --output-on-failure
       - name: Low host rates under AddressSanitizer + UndefinedBehaviorSanitizer (arm64; the x86_64 run is the x86_rates job)
         if: runner.os == 'macOS'
@@ -119,6 +119,8 @@ jobs:
           c++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -std=gnu++20 -Iextern/rootstock/include tests/hanwell_tests.cpp -o build/hanwell_tests_san
           test "$(lipo -archs build/hanwell_tests_san)" = arm64
           build/hanwell_tests_san --low-rates
+          c++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -std=gnu++20 -Iextern/rootstock/include tests/nan_sweep_test.cpp -o build/nan_sweep_san
+          build/nan_sweep_san quick
       - name: pluginval (strictness 10, every host rate 44.1-192 kHz, block sizes 32-1024; state save and restore)
         if: runner.os == 'macOS'
         run: |
@@ -345,6 +347,8 @@ jobs:
           mkdir -p build
           clang++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -std=gnu++20 -pthread -Iextern/rootstock/include tests/hanwell_tests.cpp -o build/hanwell_tests_san
           build/hanwell_tests_san --low-rates
+          clang++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -std=gnu++20 -pthread -Iextern/rootstock/include tests/nan_sweep_test.cpp -o build/nan_sweep_san
+          build/nan_sweep_san quick
       - name: Every host rate (8 to 192 kHz) and the automation walks, guard trips counted (x86_64)
         timeout-minutes: 120
         run: |

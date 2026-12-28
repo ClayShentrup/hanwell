@@ -4,21 +4,47 @@
  "cli_32x": "build/hanwell_cli_ref32",
  "block_arg": true,
  "io": "wav",
- "mute_knobs": {"master": {}},
+ "mute_knobs": {
+  "master": {}
+ },
  "rate_low_band_allowance_db": 2.5,
  "_rate_low_band_allowance_note": "2026-12-03 (1.3.1; the suite owner's value, approved by the lead, CHANGELOG): the low rates' (8 / 11.025 / 16 kHz) third-octaves against 48 kHz on the same band-limited input may exceed the row's natural 44.1/48 and 88.2/96 spread by 2.5 dB: the post-fix (497f9ad) largest excess 1.8 dB (random 0 at 8 kHz), rounded up to 2.0, plus 0.5. Still fails v1.3.0 by 34.4 dB at 11.025 kHz, 26.6 at 16 kHz and 0.6 at 8 kHz (dry)",
- "_mute_knobs_note": "2026-12-03 (1.3.1, the lead's rulings): only Master under 1 mutes the amp (Master 0 is the pot's end resistance, -76 dBFS); Gain 0 is the clean end and plays, so it is judged. Without this entry the suite fell back to gain_knobs (gain, clip, master), so every Clip 0 setting (the base included) counted as muted, and rates_all, alias_masked and speaker_dc judged those rows as finite only",
- "guard_report": {"stderr_regex": "^guard_trips=(\\d+)\\r?$", "_note": "2026-12-03 (1.3.1): hanwell_cli prints guard_trips=N on stderr after every render: the output guard's resets (the relay's frozen copy included) plus the non-finite input samples the engine sanitized"},
+ "_mute_knobs_note": "2026-12-03 (1.3.1, a ruling): only Master under 1 mutes the amp (Master 0 is the pot's end resistance, -76 dBFS); Gain 0 is the clean end and plays, so it is judged. Without this entry the suite fell back to gain_knobs (gain, clip, master), so every Clip 0 setting (the base included) counted as muted, and rates_all, alias_masked and speaker_dc judged those rows as finite only",
+ "guard_report": {
+  "stderr_regex": "^guard_trips=(\\d+)\\r?$",
+  "_note": "2026-12-03 (1.3.1): hanwell_cli prints guard_trips=N on stderr after every render: the output guard's resets (the relay's frozen copy included) plus the non-finite input samples the engine sanitized"
+ },
  "fixed": {
   "echo": 0,
   "reverb": 0
  },
  "cab_on": {
-  "cab": 1
+  "cabmode": 2
  },
  "cab_off": {
-  "cab": 0
+  "cabmode": 0
  },
+ "cab_switch": {
+  "param": "cabmode",
+  "positions": {
+   "Line": 0,
+   "Cab": 1,
+   "Mic (classic)": 2,
+   "Mic (SM57)": 3
+  }
+ },
+ "_cab_switch_note": "2026-12-08 (1.4, the Speaker out switch, MIC_MODEL.md): cabmode, display name \"Speaker out\", the plug-in's last parameter (host indices kept): 0 Line (the speaker terminals, the speaker's load in the circuit: the old cab off), 1 Cab, 2 Mic (classic) (the default, 1.3's cab: the old cab on, bit-identical when settled), 3 Mic (SM57); a move glides over 40 ms (raised cosine), each position loudness-trimmed to Mic (classic). hanwell_cli takes cabmode=0..3 (and the old cab=0 / 1 as Line / Mic (classic))",
+ "knob_snap": {
+  "arg": {
+   "snap": 1
+  }
+ },
+ "_knob_snap_note": "2026-12-08: hanwell_cli snap=1 applies every setting and move at once: the knobs' 30 ms glide and the Speaker out glide bypassed (Engine::setSnap); Bright's vactrol (100 ms) and the loop relay's 20 ms crossfade are the circuit's own and stay",
+ "render_args": [
+  "clip_sym",
+  "clip_strings"
+ ],
+ "_render_args_note": "2026-12-08: the renderer's test-only argument is snap (declared through knob_snap); block and interleaved are the suite's own (block_arg, stereo_input); hanwell_cli exits 2 on any unknown key=value",
  "knobs": [
   "gain",
   "clip",
@@ -31,15 +57,15 @@
   "master"
  ],
  "base": {
-  "gain": 5,
+  "gain": 6.2079,
   "clip": 0,
-  "bass": 7.73,
-  "middle": 7.22,
-  "treble": 7.5,
-  "presence": 5.0,
+  "bass": 7.1952,
+  "middle": 6.9008,
+  "treble": 7.6646,
+  "presence": 5.8949,
   "master": 3.45,
-  "sag": 1.51,
-  "feedback": 4.09
+  "sag": 3.0359,
+  "feedback": 3.9578
  },
  "gain_knobs": [
   "gain",
@@ -62,7 +88,7 @@
    "master": 10
   },
   "bright": {
-   "gain": 2
+   "gain": 2.0691
   }
  },
  "fx_knobs": [
@@ -74,19 +100,19 @@
    "measure": "supply",
    "contexts": [
     {
-     "gain": 6,
+     "gain": 6.775,
      "master": 10,
-     "feedback": 2.72
+     "feedback": 2.6272
     }
    ],
    "max_level_drop_db": 6.5,
-   "_context_note": "2026-11-29 (re-derived for 1.3's power staging, the coordinator via the suite agent): the follower's divider keeps the power section nearly linear through Master 8, so the supply only sags where the power section works, at Master 9-10. At the old context (gain 4, master 8) Sag 0/5/10 gave the same soft THD (-27.3 dB); at gain 6 / master 10 it gives -21.0 / -20.5 / -17.1 dB, the level -2.9 dB, attack 1.4 -> 3.2 dB (gain 8 / 9.5 at master 10 and gain 4 / master 10 pass as well; master 9 passes on shape and attack only)"
+   "_context_note": "2026-11-29 (re-derived for 1.3's power staging, ruled): the follower's divider keeps the power section nearly linear through Master 8, so the supply only sags where the power section works, at Master 9-10. At the old context (gain 4, master 8) Sag 0/5/10 gave the same soft THD (-27.3 dB); at gain 6 / master 10 it gives -21.0 / -20.5 / -17.1 dB, the level -2.9 dB, attack 1.4 -> 3.2 dB (gain 8 / 9.5 at master 10 and gain 4 / master 10 pass as well; master 9 passes on shape and attack only)"
   }
  },
  "pump_grid": {
   "sag": [
    0,
-   5,
+   6.1278,
    10
   ],
   "master": [
@@ -104,8 +130,8 @@
    10
   ],
   "gain": [
-   2,
-   5,
+   2.0691,
+   6.2079,
    10
   ]
  },
@@ -115,57 +141,80 @@
   {
    "name": "clean M3",
    "knobs": {
-    "gain": 1,
+    "gain": 0.9336,
     "master": 3
-   }
+   },
+   "role": "clean"
   },
   {
    "name": "clean M6.5",
    "knobs": {
-    "gain": 1,
+    "gain": 0.9336,
     "master": 6.5
-   }
+   },
+   "role": "clean"
   },
   {
    "name": "clean M9.5",
    "knobs": {
-    "gain": 1,
+    "gain": 0.9336,
     "master": 9.5
-   }
+   },
+   "role": "clean"
   },
   {
    "name": "crunch",
    "knobs": {
-    "gain": 5.5,
+    "gain": 6.5326,
     "master": 4
-   }
+   },
+   "role": "crunch"
   },
   {
    "name": "lead",
    "knobs": {
-    "gain": 7.5,
+    "gain": 7.6963,
     "master": 5
-   }
+   },
+   "role": "lead"
   },
   {
    "name": "lead M9.5",
    "knobs": {
-    "gain": 7.5,
+    "gain": 7.6963,
     "master": 9.5
-   }
+   },
+   "role": "hot"
   }
  ],
+ "_contexts_role_note": "2026-12-08 (1.3.2/1.4, the mapping): roles for the quarters rule (contexts[].role, the suite's required clean / crunch / lead / hot): clean M3 / M6.5 / M9.5 clean (gain 1, the AC30 clean point), crunch crunch (gain 5.5, the Plexi / Astoria region), lead lead (gain 7.5, toward the BE-100 HG point), lead M9.5 hot (the same preamp with the power section working)",
+ "knob_class": {
+  "gain": "gain",
+  "clip": "clip",
+  "bass": "tone",
+  "middle": "tone",
+  "treble": "tone",
+  "presence": "tone",
+  "feedback": "tone",
+  "sag": "sag",
+  "master": "level"
+ },
+ "_knob_class_note": "2026-12-08: Gain is the preamp gain ahead of the first clipping stage (the cold clipper), so class gain; Feedback is classed tone: the loop's audible effect is the speaker's damping and the presence corner (its law FB_LAW was set on the tone share), its level change is covered by the level rows; Master is the level into the power section (class level)",
+ "quarter_half_max": {
+  "gain": 0.867
+ },
+ "_quarter_half_max_note": "2026-12-09 (a ruling on the Gain taper, 1.4): GAIN_LAW stays; Gain's half rule is judged against the gain map with a per-amp limit derived from the reference. Derivation (the quarters check's own measures and stimuli: the gain composite, PDL on the puzzle DI with the -30 dB floor rule plus the 196 Hz breakup onset, every context, Clip 0): the gain map's waypoints at the centre of their tolerance bands are AC30 at knob 0.435 (-18 dBFS THD 1.1 %), Plexi at 5.757 (-36 dBFS 1.715 %, the geometric centre of 1.4-2.1 %) and Recto at 9.196 (-36 dBFS 9.3 %) (THD grid, cab on, Master 3.45). Read as the knob's 0, 5 and 10, the reference's 0-5 share of the composite is 83.1 % (clean M3, crunch), 83.2 % (lead), 83.3 % (clean M6.5) and 83.7 % (clean M9.5, lead M9.5); the limit is the largest, 83.7 %, plus a declared margin of 3 points = 86.7 %. The margin: the waypoints are bands, not points; the Plexi band alone (1.4 to 2.1 % at -36 dBFS, knob about 5.3 to 6.1, the composite's slope there about 1.7 per knob step on a 37.6 total) moves the reference share by about +/-1.9 points, and the AC30 and Recto bands and the DI's PDL scatter (about 0.5 point between contexts) take the rest. Hanwell's own share on 0-10 is 82.6-82.8 % at all six contexts (quarters about 27 / 15 / 4.2 / 4.5 on a 50.5 total), under the reference's own. The rest of the quarters rule applies unchanged: every quarter at least 1 dB on the composite, each half audibly distinct. The suite's LIMITS['quarter_half_max'] (0.60) is global: this per-knob field needs the suite owner's support (asked via the lead); until then the six Gain rows FAIL on 0.60 as before.",
  "tone_contexts": [
   {
-   "gain": 1,
+   "gain": 0.9336,
    "master": 3
   },
   {
-   "gain": 7.5,
+   "gain": 7.6963,
    "master": 8
   },
   {
-   "gain": 5.5,
+   "gain": 6.5326,
    "master": 8
   }
  ],
@@ -183,11 +232,11 @@
   {
    "knob": "clip",
    "from": 0,
-   "to": 0.1
+   "to": 1
   },
   {
    "knob": "clip",
-   "from": 0.1,
+   "from": 1,
    "to": 0
   },
   {
@@ -224,7 +273,7 @@
  },
  "switch_in": {
   "clip": {
-   "at": 0.1,
+   "at": 1,
    "min_level_db": -0.5,
    "max_level_db": 0.5,
    "max_shape_db": 0.5
@@ -245,15 +294,15 @@
   "Full gain"
  ],
  "default_knobs": {
-  "gain": 6,
+  "gain": 6.78,
   "clip": 0,
-  "bass": 7.7,
-  "middle": 8.3,
-  "treble": 7.5,
-  "presence": 4.6,
+  "bass": 7.11,
+  "middle": 8.13,
+  "treble": 7.66,
+  "presence": 5.11,
   "master": 4.3,
-  "sag": 0.5,
-  "feedback": 5.6,
+  "sag": 0.6724,
+  "feedback": 5.69,
   "echo": 0,
   "reverb": 0
  },
@@ -263,63 +312,63 @@
  "dynamics_contexts": [
   {
    "knobs": {
-    "gain": 2,
+    "gain": 2.0691,
     "master": 1.69
    },
    "name": "gain 2, master 1.69"
   },
   {
    "knobs": {
-    "gain": 2,
+    "gain": 2.0691,
     "master": 3.03
    },
    "name": "gain 2, master 3.03"
   },
   {
    "knobs": {
-    "gain": 2,
+    "gain": 2.0691,
     "master": 4.29
    },
    "name": "gain 2, master 4.29"
   },
   {
    "knobs": {
-    "gain": 4,
+    "gain": 4.6744,
     "master": 1.69
    },
    "name": "gain 4, master 1.69"
   },
   {
    "knobs": {
-    "gain": 4,
+    "gain": 4.6744,
     "master": 3.03
    },
    "name": "gain 4, master 3.03"
   },
   {
    "knobs": {
-    "gain": 4,
+    "gain": 4.6744,
     "master": 4.29
    },
    "name": "gain 4, master 4.29"
   },
   {
    "knobs": {
-    "gain": 6,
+    "gain": 6.775,
     "master": 1.69
    },
    "name": "gain 6, master 1.69"
   },
   {
    "knobs": {
-    "gain": 6,
+    "gain": 6.775,
     "master": 3.03
    },
    "name": "gain 6, master 3.03"
   },
   {
    "knobs": {
-    "gain": 6,
+    "gain": 6.775,
     "master": 4.29
    },
    "name": "gain 6, master 4.29"
@@ -331,16 +380,16 @@
   },
   {
    "knobs": {
-    "gain": 4,
+    "gain": 4.6744,
     "master": 4.29,
-    "middle": 6.11,
-    "sag": 1.14,
-    "feedback": 5.18
+    "middle": 5.7516,
+    "sag": 2.1698,
+    "feedback": 5.2028
    }
   },
   {
    "knobs": {
-    "gain": 6,
+    "gain": 6.775,
     "master": 4.29
    }
   }
@@ -377,7 +426,7 @@
     "treble": 0,
     "presence": 0,
     "master": 6.9,
-    "sag": 3.9
+    "sag": 5.3933
    }
   }
  ],
@@ -418,49 +467,49 @@
    {
     "name": "gain 3, master 3.45",
     "knobs": {
-     "gain": 3,
+     "gain": 3.3248,
      "master": 3.45
     }
    },
    {
     "name": "gain 6, master 3.45",
     "knobs": {
-     "gain": 6,
+     "gain": 6.775,
      "master": 3.45
     }
    },
    {
     "name": "gain 9, master 3.45",
     "knobs": {
-     "gain": 9,
+     "gain": 9.1784,
      "master": 3.45
     }
    },
    {
     "name": "gain 6, master 7",
     "knobs": {
-     "gain": 6,
-     "master": 7.0
+     "gain": 6.775,
+     "master": 7
     }
    },
    {
     "name": "gain 9, master 7",
     "knobs": {
-     "gain": 9,
-     "master": 7.0
+     "gain": 9.1784,
+     "master": 7
     }
    },
    {
     "name": "gain 4, master 8.84",
     "knobs": {
-     "gain": 4,
+     "gain": 4.6744,
      "master": 8.84
     }
    },
    {
     "name": "gain 8, master 8.84",
     "knobs": {
-     "gain": 8,
+     "gain": 8.0645,
      "master": 8.84
     }
    }
@@ -476,39 +525,17 @@
    "mean_max_lu": 0.3,
    "each_max_lu": 1.0,
    "synthetic": "warn",
-   "reason": "2026-11-29 (coordinator's ruling, for the suite agent): Clip's loudness hold is judged on Clay's four real DIs (the alias_music set): the mean Clip 10 - Clip 0 change within 0.3 LU at every gain and each DI within 1 LU. The synthetic DI measures plucks, not playing: Clip reshapes the sustain envelope and integrated loudness depends on the material (with the calibrated hold, Clip 10 - Clip 0 at gain 10 was +0.39 LU on the synthetic DI and -2.12 on the puzzle phrase), so for Clip's loudness rule only it is a WARN; it stays a FAIL source everywhere else"
+   "reason": "2026-11-29 (ruled): Clip's loudness hold is judged on the owner's four real DIs (the alias_music set): the mean Clip 10 - Clip 0 change within 0.3 LU at every gain and each DI within 1 LU. The synthetic DI measures plucks, not playing: Clip reshapes the sustain envelope and integrated loudness depends on the material (with the calibrated hold, Clip 10 - Clip 0 at gain 10 was +0.39 LU on the synthetic DI and -2.12 on the puzzle phrase), so for Clip's loudness rule only it is a WARN; it stays a FAIL source everywhere else"
   },
   "clip_calib": {
    "metric": "clip_character's apparent distortion pdl (perceptual.pdl_of: Rnonlin of the output against its linear-level copy), cab on, Master 3.45 on 1.3's Master law (the old law's Master 4, the same wiper)",
-   "anchor": {
-    "gain": 6,
-    "hold_db": -4,
-    "source": "Clay's blind A/B, 2026-11-29: at gain 6 Clip 10 with 4 dB less hold matched Clip 0's distortion (loudness-matched files, the puzzle lead DI); at gain 9 every hold sounded alike",
-    "master": 3.45
-   },
    "delta_db": {
     "puzzle": -0.17,
     "synthetic": -0.14,
     "note": "pdl(Clip 10) - pdl(Clip 0) at the anchor: the calibrated metric rates Clip 10 equal to Clip 0 when their pdl differ by delta"
    },
-   "hold_correction_db": {
-    "gain": [
-     0,
-     2.5,
-     5,
-     7.5,
-     10
-    ],
-    "db": [
-     0,
-     -1.1,
-     -3.1,
-     -5.7,
-     -9.0
-    ],
-    "note": "solved per gain from the calibrated metric (gain 1 -0.3, 2.5 -1.2/-0.9, 4 -2.4/-3.1, 5 -3.0/-3.3, 6 -4.0, 7.5 -5.7/-5.7, puzzle/synthetic); 9-10 continue the 1-7.5 trend (about -0.75 dB per unit), where the metric and the ear both lose resolution in saturation; on CLIP_MK (hardware/design.py)"
-   },
-   "makeup": "the Clip controller's third gang, post-distortion at the follower's divider (CLIP_POST, same law), fitted so the mean Clip 10 - Clip 0 loudness over the four real DIs is within 0.3 LU at every gain"
+   "design": "1.4 tone-neutral (2026-12-12, replacing B1): an 11-position switch, the LEDs' travel u over positions 0-10 (0 / 0.75 / 1 at 0 / 5 / 10, a monotone cubic); each position's hold fitted so the puzzle DI's pdl change is delta x u at every Gain, Master 3.45 (hardware/design.py)",
+   "_ear_delta_retired_note": "2026-12-12 (a ruling, Hanwell #4): ear_delta and ear_delta_scale retired with B1. the owner's 2026-12-09 ab3 points calibrated B1's Clip 10, whose emphasis pair (a bass tilt over 6-10) was removed for the tone-neutral Clip; the owner asked only that Clip sit in the Jubilee's ballpark, with no new A/B (he gives feedback after playing it). The hold now targets the metric's delta x u at every Gain. Old declaration, for history: {\"ear_delta\": [{\"gain\": 3.3248, \"delta_db\": 0.12, \"provenance\": {\"date\": \"2026-12-09\", \"trials\": 5, \"di\": \"the-puzzle-remains-lead 21.5-29.5 s (PSE); delta = 4-DI mean pdl at the PSE hold, fit chain\", \"test_id\": \"ab3\"}}, {\"gain\": 5.5236, \"delta_db\": 0.066, \"provenance\": {\"date\": \"2026-12-09\", \"trials\": 4, \"di\": \"the-puzzle-remains-lead 21.5-29.5 s (PSE); delta = 4-DI mean pdl at the PSE hold, fit chain\", \"test_id\": \"ab3\"}}, {\"gain\": 6.775, \"delta_db\": 0.293, \"provenance\": {\"date\": \"2026-12-09\", \"trials\": 3, \"di\": \"the-puzzle-remains-lead 21.5-29.5 s (PSE); delta = 4-DI mean pdl at the PSE hold, fit chain\", \"test_id\": \"ab3\"}}, {\"gain\": 8.0645, \"delta_db\": 0.136, \"provenance\": {\"date\": \"2026-12-09\", \"trials\": 2, \"di\": \"the-puzzle-remains-lead 21.5-29.5 s (PSE, round 2: between -2 dB, Clip 0 more, and 0 dB, Clip 10 more, around the ear curve); delta = 4-DI mean pdl at the PSE hold, fit chain\", \"test_id\": \"ab3 round 2\"}}], \"ear_delta_scale\": {\"from\": 5}, \"_ear_note\": \"2026-12-09 (1.4): the owner's blind forced-choice A/B (ab3: Clip 0 against Clip 10 on a ladder of holds, 'which sounds more distorted', Master 3.45, cab on, each file -20 LUFS); his uncertainty near equality about +-0.5 dB of hold. Only between the declared Gains; outside them the generic rule. Round 2: at Gain 10 no hold reached equality (Clip 10 reads as cleaner, less fizzy, at any drive: the character), so no Gain 10 point\"}"
   },
   "loudness_dis": {
    "dis": [
@@ -521,27 +548,102 @@
    "mean_tol_lu": 0.3,
    "each_tol_lu": 1.0
   },
-  "clean_thd_max": 1.55,
-  "clean_thd_max_note": "2026-11-29 (the coordinator's ruling): a context is clean for Clip when Clip 0's THD at the -18 dBFS step (the brief's own measure: stepped_thd, 220 Hz, gain_map_measure) is at most the AC30 clean waypoint's 1.1 % widened by the gain map's 3 dB tolerance: 1.1 x 10^(3/20) = 1.55 %. Clip holds the apparent distortion and changes how it is made, so where the amp is clean there is nothing to re-make (Gain 1 measures 1.4 %); pdl at -4.0 dB there was not reading audible distortion",
+  "clean_hd_max_db": -21.5,
+  "clean_hd_full_db": -15.5,
+  "clean_hd_max_db_ci": -13.0,
+  "clean_hd_full_db_ci": -9.5,
+  "_clean_hd_note": "2026-12-03 (the suite owner's notice, lead ruling B: clean means the same on every amp): the clean weight graded on Clip 0's playing distortion; clean_thd_max retired",
   "audibility_steps": 2,
   "pdl_window": "real",
-  "audibility_steps_note": "2026-11-30 (Clay's ruling: Clip by halves; the coordinator's ruling (i), all amps): each half of Clip (0-5, 5-10) is judged by the difference R (audible under 0.985) and the texture descriptors over the whole 0-10 travel. LOOSENING of the descriptor-per-half rule, with evidence (h6/us2.json, an identity-u sweep at 17 distorted contexts, hold and post along u): no single or per-Gain law moves a descriptor past its JND in each half everywhere; at Gain 9 (Master 5 / 7 / 9.5) the first half reads R 0.85-0.91, a large change, while every descriptor stays under 1 JND (roughness 0.9, crest 0.45, attack 0.35): the descriptor gate is blind there, not the knob. With CLIP_LAW u(5) 0.7475 every context's worse half reads R <= 0.967 (2.2x the margin to 0.985)",
-  "descriptor_scaling_note": "2026-11-30 (the coordinator's ruling, suite-wide): LOOSENING, its own line. The whole-travel texture-descriptor requirement scales with how far the difference R over Clip 0-10 is past audibility: required fraction of a JND = clamp((R0-10 - 0.90) / (0.985 - 0.90), 0, 1). Evidence (Gain 9, the final Clip with CLIP_KNEE_DB 0/0/0/3/9): R 0-10 0.853 / 0.855 at Master 3.45 / 7, the largest change in the set, while spread -0.3 / -0.1 dB, crest +0.16 / +0.21 dB, roughness +2 / +3 %, attack -0.3 dB. The Gain-9 knee trades the touch fix against the spread: knee 0 dB: spread -1.3 dB, touch at Clip 10 (G9 M5) +0.1 dB; knee ~3.9 dB: spread -0.32, touch +2.8 (G10 M10 +1.9); ~5.5 dB: -0.30, +3.4 (+2.8); 6.5 dB (the approved law): touch +4.3 (+4.2). No knee passes both; Clay's touch is kept (h6/g9.py)"
+  "audibility_steps_note": "2026-11-30 (the owner's ruling: Clip by halves; a ruling (i), all amps): each half of Clip (0-5, 5-10) is judged by the difference R (audible under 0.985) and the texture descriptors over the whole 0-10 travel. LOOSENING of the descriptor-per-half rule, with evidence (h6/us2.json, an identity-u sweep at 17 distorted contexts, hold and post along u): no single or per-Gain law moves a descriptor past its JND in each half everywhere; at Gain 9 (Master 5 / 7 / 9.5) the first half reads R 0.85-0.91, a large change, while every descriptor stays under 1 JND (roughness 0.9, crest 0.45, attack 0.35): the descriptor gate is blind there, not the knob. With CLIP_LAW u(5) 0.7475 every context's worse half reads R <= 0.967 (2.2x the margin to 0.985)",
+  "descriptor_scaling_note": "2026-11-30 (a ruling, suite-wide): LOOSENING, its own line. The whole-travel texture-descriptor requirement scales with how far the difference R over Clip 0-10 is past audibility: required fraction of a JND = clamp((R0-10 - 0.90) / (0.985 - 0.90), 0, 1). Evidence (Gain 9, the final Clip with CLIP_KNEE_DB 0/0/0/3/9): R 0-10 0.853 / 0.855 at Master 3.45 / 7, the largest change in the set, while spread -0.3 / -0.1 dB, crest +0.16 / +0.21 dB, roughness +2 / +3 %, attack -0.3 dB. The Gain-9 knee trades the touch fix against the spread: knee 0 dB: spread -1.3 dB, touch at Clip 10 (G9 M5) +0.1 dB; knee ~3.9 dB: spread -0.32, touch +2.8 (G10 M10 +1.9); ~5.5 dB: -0.30, +3.4 (+2.8); 6.5 dB (the approved law): touch +4.3 (+4.2). No knee passes both; the owner's touch is kept (h6/g9.py)",
+  "wide_low_knob": "master",
+  "symmetric_arg": {
+   "clip_sym": 1
+  },
+  "_symmetric_arg_note": "2026-12-09 (1.4): the strings' counterfactual, both sides at their geometric mean (hanwell_cli clip_sym=1, test only; never in the plug-in)",
+  "clip_margin": 0.85,
+  "clip_hold_set": {
+   "stimuli": [
+    "dis",
+    "held_notes",
+    "held_chord",
+    "soft_picks"
+   ],
+   "di_seconds": 8,
+   "soft_picks_db": -12,
+   "clip_steps": [
+    5,
+    10
+   ],
+   "positions": [
+    "Line",
+    "Cab",
+    "Mic (classic)",
+    "Mic (SM57)"
+   ],
+   "max_lu": 1.0,
+   "loudness_band": {
+    "Line": {
+     "highpass": [
+      60,
+      2
+     ],
+     "lowpass": [
+      8000,
+      4
+     ]
+    }
+   },
+   "pdl_positions": [
+    "Cab",
+    "Mic (classic)",
+    "Mic (SM57)"
+   ],
+   "pdl_floor_db": 0.4,
+   "pdl_mean_floor_db": 0.2,
+   "pdl_skip": [
+    "soft_picks"
+   ],
+   "gain_knob": "gain"
+  },
+  "_clip_margin_note": "2026-12-09 (1.4, the procedure for every amp, as Rindu's): Hanwell's Clip has no internal cap (an 11-position switch, every position a fixed part set), so there is no hold-legal ceiling to search; the margin and the hold set are declared so the suite judges the hold on the same set at every Speaker out position (Line through Rindu's bright speaker band) and nothing is [not covered]",
+  "heard_outputs": [
+   {
+    "cabmode": 0
+   },
+   {
+    "cabmode": 1
+   },
+   {
+    "cabmode": 3
+   }
+  ],
+  "_heard_outputs_note": "2026-12-09 (1.4, the procedure, as Rindu's): every Speaker out position (Mic (classic) is cab_on)",
+  "jubilee": {
+   "input_v_per_fs": 1.6,
+   "_input_v_per_fs_note": "Hanwell.h inputVolts 1.6",
+   "strings_v": [
+    2.38,
+    1.9
+   ],
+   "_strings_v_note": "HanwellCircuit.h JUB_UP_V / JUB_DN_V (1.4: the Jubilee 2555 strings, TLHR5400 + 2 x 1N4007 / TLHR5400 + 1N4007, 2.3771 / 1.8974 V)"
+  }
  },
  "tone_min_db": {
   "middle": {
    "base": 4.3,
-   "gain 1, master 3": 4.3,
-   "gain 7.5, master 8": 4.3,
-   "gain 5.5, master 8": 4.3
+   "gain 0.9336, master 3": 4.3,
+   "gain 7.6963, master 8": 4.3,
+   "gain 6.5326, master 8": 4.3
   }
  },
  "tone_dead_share": {
   "bass": 0.12
  },
  "tone_floor_notes": "2026-11-28: Hanwell's tone stack is a stock 2203 / Super Lead TMB (impedance-scaled, values unchanged); its pots' laws were retuned so every quarter is heard. The suite's generic floors (Middle 10 dB at 500 Hz re 2 kHz, Treble 10, Bass top quarter 1.5, tone_min_db 5, tone_dead_share 0.15) are not reachable by that circuit, so the floors here are its own measured values less a small margin: small_signal from ngspice on the stock values at base (Bass 12.1 dB, top quarter 1.0; Treble 6.8; Middle 1.9; Presence, a 2203 presence network on full Feedback, 4 kHz re 150 Hz below its 340 Hz corner, 2.2 down / 7.4 up from 5); tone_min_db from the plug-in's shape check (Middle 4.6 at base and gain 2 / master 3, 2.3 and 4.0 at master 8; Treble 3.9 and Presence 3.7 / 4.6 at master 8, where the power section clips); Bass's top quarter 13-14% of its move (the TMB's bass control saturates above a quarter of its pot, whatever the taper).",
- "_round3_note": "2026-11-28 (QA owner): synced from the repo's tests/sanity spec; known_exceptions removed (no point exceptions); cli_32x names the 32x build the convergence and standard checks need (CMake target, -DHW_OS=32); set block_arg true once the renderer takes block=N; spice_null runs in the deep tier only",
- "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (Clay's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
+ "_round3_note": "2026-11-28 (QA): synced from the repo's tests/sanity spec; known_exceptions removed (no point exceptions); cli_32x names the 32x build the convergence and standard checks need (CMake target, -DHW_OS=32); set block_arg true once the renderer takes block=N; spice_null runs in the deep tier only",
+ "_alias_level_note": "alias_masked gates at 96 dB SPL for a full-scale sine (the owner's decision 2026-11-28: the design playback level, the audio-coding convention); each row reports the level up to which it would be inaudible as a diagnostic",
  "spice_null": {
   "kind": "hanwell",
   "repo": ".",
@@ -553,39 +655,39 @@
    {
     "name": "crunch",
     "knobs": {
-     "gain": 5.5,
+     "gain": 6.5326,
      "master": 3.45
     }
    },
    {
     "name": "lead",
     "knobs": {
-     "gain": 7.5,
+     "gain": 7.6963,
      "master": 4.29
     }
    }
   ],
   "_max_band_db_note": "2026-11-29 (Hanwell builder, 3c959e6 engine against its 32x build, the pre-rolled harness): worst judged band -23.4 dB (16 kHz, lead, multitone); base/crunch multitone -30.9 (10 kHz), DI phrase -37.9..-38.1; every band meets the suite's targets. Limit = worst + 3 dB, tightened from the provisional -10. What closed the gap: the PI gate-1 leak at cutoff and table range (3427f68), the junction charges on every high-impedance gate and the PI drains (8f80f97, 05d9474, 750097b), and the PI tables' convergence (3c959e6)",
   "max_band_db": -26.0,
-  "_max_band_db_circuit_note": "2026-12-01 (the lead's ruling, CHANGELOG 2026-12-01): spice_null now compares circuit to circuit (the engine at the 8x host rate with OS 1, fed the samples ngspice integrates; no converters on either side). Hanwell's worst judged band on the fixed engine (gate 1 exact, trapezoidal bypass caps): DI phrase base -39.5 / crunch -38.6 / lead -36.4, multitone -30.9 / -30.2 / -28.8 dB, all at 16 kHz. Limit = worst + 3 dB = -26. The old -17.4 at 16 kHz was the IIR half-band upsampler's edge-of-band phase, now a diagnostic."
+  "_max_band_db_circuit_note": "2026-12-01 (a ruling, CHANGELOG 2026-12-01): spice_null now compares circuit to circuit (the engine at the 8x host rate with OS 1, fed the samples ngspice integrates; no converters on either side). Hanwell's worst judged band on the fixed engine (gate 1 exact, trapezoidal bypass caps): DI phrase base -39.5 / crunch -38.6 / lead -36.4, multitone -30.9 / -30.2 / -28.8 dB, all at 16 kHz. Limit = worst + 3 dB = -26. The old -17.4 at 16 kHz was the IIR half-band upsampler's edge-of-band phase, now a diagnostic."
  },
  "quarter_overlay": {
   "presence": {
-   "feedback": 7.16
+   "feedback": 7.3888
   }
  },
- "quarter_overlay_notes": "2026-11-28 coordinator ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)",
+ "quarter_overlay_notes": "2026-11-28 ruling: Presence's quarters are judged at Feedback 7, the 2203-equivalent loop (a 2203 runs about 10 dB of fixed NFB; Hanwell's Feedback 7 is about that), since a presence control can only act on the feedback that is there; below Feedback 5 it is subtle by design (README, tooltip)",
  "loop_knobs": [
   "feedback",
   "presence"
  ],
- "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28, QA owner",
+ "_loop_knobs_note": "feedback-type knobs: their extremes (combined, and at the hot corners) join the convergence check and the reference set (coverage_settings); 2026-11-28",
  "level_knobs": [
   "gain",
   "master",
   "sag"
  ],
- "_level_knobs_note": "2026-11-29 (coordinator's ruling, as Rindu 2.2): Sag joins the level knobs: its brown-out (the steady level falling while you play hard) counts as a quarter's effect in the quarters check, on condition that the range check's supply rule still passes over the full travel on its level-matched effects. Hanwell 1.3's Sag law puts about 1.2 LU of brown-out in each quarter at Gain 4 / Master 8 / Feedback 3 (4.9 / 8.0 / 10.7 / 13.3 ohm at the quarters, about 4.7 dB at 10), subtle in the lower half and dramatic at the top, where the drooping rail meets the swing and the playing breaks up (Clay's original 'subtle at the bottom, dramatic at the top')",
+ "_level_knobs_note": "2026-11-29 (a ruling, as Rindu 2.2): Sag joins the level knobs: its brown-out (the steady level falling while you play hard) counts as a quarter's effect in the quarters check, on condition that the range check's supply rule still passes over the full travel on its level-matched effects. Hanwell 1.3's Sag law puts about 1.2 LU of brown-out in each quarter at Gain 4 / Master 8 / Feedback 3 (4.9 / 8.0 / 10.7 / 13.3 ohm at the quarters, about 4.7 dB at 10), subtle in the lower half and dramatic at the top, where the drooping rail meets the swing and the playing breaks up (the owner's original 'subtle at the bottom, dramatic at the top')",
  "_knob_numbers_note": "2026-11-29: 1.3's tapers (Bass, Middle, Presence, Feedback) and Sag law renumber those knobs; every knob number in this spec (base, default_knobs, knee and range contexts, the overlay) is translated so it keeps its sound (the same physical setting as before), as the presets and defaults are",
  "quarter_floors": {
   "presence": {
@@ -615,15 +717,15 @@
   }
  },
  "quarter_floors_note": "2026-11-29 (re-derived at the re-derived contexts, the same recipe: 80% of an even split of the reference circuit's quarter sum, kept only under the suite's 1 dB). Bass / Middle / Treble on the stock-taper stack (Bass a 10% audio law, Middle and Treble linear, no 1.3 tapers): every lead-context even split is now over 1 dB (Bass 1.71 / 1.52, Middle 1.28 / 1.24 at lead / lead M9.5, Treble 1.24 at lead) except Treble at lead M9.5 (its quarters 1.57 / 1.20 / 0.89 / 0.66, sum 4.32: 0.86), so the old floors (Bass 0.86 / 0.89, Middle 0.74 / 0.56, Treble lead 0.6) are dropped and Treble lead M9.5 gets 0.86. Presence on the stock 2203 network (a 22k linear pot across the 4k7 tail, 0.1 uF from its wiper, impedance-scaled to node F) with the quarter_overlay Feedback: quarters 0.11 / 0.23 / 0.55 / 3.85 dB at clean M3 (sum 4.75) etc., floors 0.95 / 0.93 / 0.72 / 0.94 / 0.94 / 0.61 at clean M3 / M6.5 / M9.5 / crunch / lead / lead M9.5 (were 0.77 / 0.6 / 0.52 / 0.58 / 0.49 / 0.2)",
- "quarter_floors_presence_note": "2026-11-29 (the lead's ruling, option 2, replacing the linear-pot even split): Presence keeps the stock 2203 network (100 nF + the 50k reverse-log pot + 68R on node F); a larger C_PRES (150-680 nF) or R_PRESMIN (330R-1.5k) was tried and rejected: from 470 nF up the taper rules pass but Presence turns into a broadband feedback cut (its 0 -> 10 change above 2 kHz goes negative at the lead contexts) and falls under the stock-derived high-gain tone totals, and no R_PRESMIN passed everything. Its floors are what the stock network can do with the best taper: TAPER_PRES 2.5 / 4.5 / 5.5, chosen as the one that spreads the travel most evenly at every context (the weakest quarter over an even split of that context's own sum, maximised) while passing the tone check at base; from 21-step sweeps on the identity-taper build at the Feedback overlay. Its quarters (shape dB): clean M3 1.20/2.01/0.96/3.18, M6.5 0.75/1.74/0.95/1.61, M9.5 0.76/1.27/0.64/1.01, crunch 0.98/1.62/0.72/1.43, lead 0.85/1.29/0.61/0.70, lead M9.5 0.58/0.83/0.31/0.25; each floor is 80% of that context's weakest quarter (the reference's own limit, with a margin). A presence control on a saturated power section has little left to do (lead M9.5), as on a 2203 at full Master.",
- "_mirror_note": "2026-11-29 (QA owner): mirrored from the Hanwell repo's tests/sanity/hanwell.json at beaf366 (knob numbers re-translated for the new laws, Sag in level_knobs, stock-derived quarter_floors, quarter_overlay), with the master's cli_32x, loop_knobs, spice_null limit and notes kept",
- "small_signal_presence_note": "2026-11-29 (the lead's ruling, option 2): Presence's each-way figure from knob 5 is what the stock network gives on its best taper (TAPER_PRES 2.5 / 4.5 / 5.5): 1.84 dB down and 7.7 up (4 kHz re 150 Hz, Feedback 10); the limit is 80% of the weaker, 1.45 dB. It was 1.9 from the linear pot, whose middle sits higher on the network's travel",
- "tone_min_db_master8_note": "2026-11-29 (the lead's ruling): at the Master-8 contexts the stock 2203 stack's own 0-to-10 moves (the total does not depend on the 1.3 tapers, and the stack's values are stock) through the same saturating stages, as this engine now simulates them (the PI's gate-1 fix put the hot power section on ngspice), less the same ~7% margin as the other floors: Bass at gain 8 / master 8 4.2 dB -> 3.9; Middle at gain 5 / master 8 measures 3.7 -> 3.4, at gain 8 / master 8 1.9 -> 1.8 (the floor was 3.7, set on an earlier engine)",
+ "quarter_floors_presence_note": "2026-11-29 (a ruling, option 2, replacing the linear-pot even split): Presence keeps the stock 2203 network (100 nF + the 50k reverse-log pot + 68R on node F); a larger C_PRES (150-680 nF) or R_PRESMIN (330R-1.5k) was tried and rejected: from 470 nF up the taper rules pass but Presence turns into a broadband feedback cut (its 0 -> 10 change above 2 kHz goes negative at the lead contexts) and falls under the stock-derived high-gain tone totals, and no R_PRESMIN passed everything. Its floors are what the stock network can do with the best taper: TAPER_PRES 2.5 / 4.5 / 5.5, chosen as the one that spreads the travel most evenly at every context (the weakest quarter over an even split of that context's own sum, maximised) while passing the tone check at base; from 21-step sweeps on the identity-taper build at the Feedback overlay. Its quarters (shape dB): clean M3 1.20/2.01/0.96/3.18, M6.5 0.75/1.74/0.95/1.61, M9.5 0.76/1.27/0.64/1.01, crunch 0.98/1.62/0.72/1.43, lead 0.85/1.29/0.61/0.70, lead M9.5 0.58/0.83/0.31/0.25; each floor is 80% of that context's weakest quarter (the reference's own limit, with a margin). A presence control on a saturated power section has little left to do (lead M9.5), as on a 2203 at full Master.",
+ "_mirror_note": "2026-11-29 (QA): mirrored from the Hanwell repo's tests/sanity/hanwell.json at beaf366 (knob numbers re-translated for the new laws, Sag in level_knobs, stock-derived quarter_floors, quarter_overlay), with the master's cli_32x, loop_knobs, spice_null limit and notes kept",
+ "small_signal_presence_note": "2026-11-29 (a ruling, option 2): Presence's each-way figure from knob 5 is what the stock network gives on its best taper (TAPER_PRES 2.5 / 4.5 / 5.5): 1.84 dB down and 7.7 up (4 kHz re 150 Hz, Feedback 10); the limit is 80% of the weaker, 1.45 dB. It was 1.9 from the linear pot, whose middle sits higher on the network's travel",
+ "tone_min_db_master8_note": "2026-11-29 (a ruling): at the Master-8 contexts the stock 2203 stack's own 0-to-10 moves (the total does not depend on the 1.3 tapers, and the stack's values are stock) through the same saturating stages, as this engine now simulates them (the PI's gate-1 fix put the hot power section on ngspice), less the same ~7% margin as the other floors: Bass at gain 8 / master 8 4.2 dB -> 3.9; Middle at gain 5 / master 8 measures 3.7 -> 3.4, at gain 8 / master 8 1.9 -> 1.8 (the floor was 3.7, set on an earlier engine)",
  "speaker_v_per_fs": 72.6,
- "_speaker_v_per_fs_note": "2026-11-29 (QA owner): 1 / kOut (Hanwell.h kOut 0.013773, trim 0): the cab-off output is speaker volts x kOut; agrees with the netlist fit (engine x 72.5-72.7 = v(spk)) and puts all gain 10 at 36.6 V peak, the LM3886 rails",
+ "_speaker_v_per_fs_note": "2026-11-29 (QA): 1 / kOut (Hanwell.h kOut 0.013773, trim 0): the cab-off output is speaker volts x kOut; agrees with the netlist fit (engine x 72.5-72.7 = v(spk)) and puts all gain 10 at 36.6 V peak, the LM3886 rails",
  "speaker_model": {
   "zout_ohm": 70.0,
-  "_note": "2026-11-29 (QA owner): the amp's output impedance into the reference speaker for speaker_dc's excursion rule: current drive, about 70 ohm (coordinator)"
+  "_note": "2026-11-29 (QA): the amp's output impedance into the reference speaker for speaker_dc's excursion rule: current drive, about 70 ohm (ruled)"
  },
  "gain_map": {
   "points": [
@@ -647,7 +749,7 @@
    {
     "name": "clean (gain 1, master 3.45)",
     "knobs": {
-     "gain": 1,
+     "gain": 0.9336,
      "master": 3.45,
      "clip": 0
     },
@@ -664,7 +766,7 @@
    {
     "name": "edge (gain 3, master 3.45)",
     "knobs": {
-     "gain": 3,
+     "gain": 3.3248,
      "master": 3.45,
      "clip": 0
     },
@@ -681,7 +783,7 @@
    {
     "name": "Plexi / Astoria (gain 5, master 3.45)",
     "knobs": {
-     "gain": 5,
+     "gain": 6.2079,
      "master": 3.45,
      "clip": 0
     },
@@ -698,7 +800,7 @@
    {
     "name": "Plexi / Astoria (gain 6, master 3.45)",
     "knobs": {
-     "gain": 6,
+     "gain": 6.775,
      "master": 3.45,
      "clip": 0
     },
@@ -715,7 +817,7 @@
    {
     "name": "BE-100 HG (gain 8, master 3.45)",
     "knobs": {
-     "gain": 8,
+     "gain": 8.0645,
      "master": 3.45,
      "clip": 0
     },
@@ -727,12 +829,12 @@
      10.2,
      100
     ],
-    "reference": "waypoint be100hg (TONEX HG FRIED): 5.0 % at -36 dBFS; at -18 at least its 10.2 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29)"
+    "reference": "waypoint be100hg (TONEX HG FRIED): 5.0 % at -36 dBFS; at -18 at least its 10.2 % (saturated: H2-H5 there measures voicing, not gain; a ruling 2026-11-29)"
    },
    {
     "name": "Recto HG DUAL (gain 9, master 3.45)",
     "knobs": {
-     "gain": 9,
+     "gain": 9.1784,
      "master": 3.45,
      "clip": 0
     },
@@ -744,7 +846,7 @@
      9.5,
      100
     ],
-    "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29); brief: Soundgarden territory at the top"
+    "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; a ruling 2026-11-29); brief: Soundgarden territory at the top"
    },
    {
     "name": "Recto HG DUAL (gain 10, master 3.45)",
@@ -761,13 +863,13 @@
      9.5,
      100
     ],
-    "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; coordinator's ruling 2026-11-29); brief: Soundgarden territory at the top"
+    "reference": "waypoint recto (TONEX HG DUAL): 9.3 % at -36 dBFS; at -18 at least its 9.5 % (saturated: H2-H5 there measures voicing, not gain; a ruling 2026-11-29); brief: Soundgarden territory at the top"
    },
    {
     "name": "clean (gain 0, master 7)",
     "knobs": {
      "gain": 0,
-     "master": 7.0,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -777,8 +879,8 @@
    {
     "name": "clean (gain 1, master 7)",
     "knobs": {
-     "gain": 1,
-     "master": 7.0,
+     "gain": 0.9336,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -788,8 +890,8 @@
    {
     "name": "edge (gain 3, master 7)",
     "knobs": {
-     "gain": 3,
-     "master": 7.0,
+     "gain": 3.3248,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -799,8 +901,8 @@
    {
     "name": "Plexi / Astoria (gain 5, master 7)",
     "knobs": {
-     "gain": 5,
-     "master": 7.0,
+     "gain": 6.2079,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -810,8 +912,8 @@
    {
     "name": "Plexi / Astoria (gain 6, master 7)",
     "knobs": {
-     "gain": 6,
-     "master": 7.0,
+     "gain": 6.775,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -821,8 +923,8 @@
    {
     "name": "BE-100 HG (gain 8, master 7)",
     "knobs": {
-     "gain": 8,
-     "master": 7.0,
+     "gain": 8.0645,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -832,8 +934,8 @@
    {
     "name": "Recto HG DUAL (gain 9, master 7)",
     "knobs": {
-     "gain": 9,
-     "master": 7.0,
+     "gain": 9.1784,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -844,7 +946,7 @@
     "name": "Recto HG DUAL (gain 10, master 7)",
     "knobs": {
      "gain": 10,
-     "master": 7.0,
+     "master": 7,
      "clip": 0
     },
     "mode": "at_least",
@@ -873,14 +975,14 @@
      "master": 3.45
     },
     {
-     "master": 7.0
+     "master": 7
     }
    ],
    "max_dip_db": 0.5
   },
-  "_note": "2026-11-29 (QA owner, from the coordinator): Hanwell's brief (memory hanwell-amp.md: AC30 clean at the bottom, Plexi / Astoria in the upper mids, Friedman BE-100 HG, then Mesa Dual Rectifier / Soundgarden at the top) and its TONEX waypoint renders in ~/hanwell/work/refs (THD at -36 / -18 dBFS of their stepped sines). Clip 0; at Master 4 and 8. 2026-11-29 (coordinator's rulings): targets in the suite's own measure through Hanwell's cab (gain_map_measure); the high-gain -18 dBFS points (gain 8-10) at least the waypoint's figure; Master 8 points at least their Master 4 figure",
+  "_note": "2026-11-29 (QA, from a ruling): Hanwell's brief (AC30 clean at the bottom, Plexi / Astoria in the upper mids, Friedman BE-100 HG, then Mesa Dual Rectifier / Soundgarden at the top) and its TONEX waypoint renders in the capture renders (THD at -36 / -18 dBFS of their stepped sines). Clip 0; at Master 4 and 8. 2026-11-29 (a ruling): targets in the suite's own measure through Hanwell's cab (gain_map_measure); the high-gain -18 dBFS points (gain 8-10) at least the waypoint's figure; Master 8 points at least their Master 4 figure",
   "at_least_tol_db": 3.0,
-  "_at_least_tol_note": "2026-11-29 (coordinator's ruling): an at_least point passes within 3 dB below its reference point's figure, or higher: with a clean power section through Master 8, the power section's own H2 partly cancels the preamp's (one more inversion), so THD dips up to about 2 dB as Master rises (gain 5, -36 dBFS: Master 2 1.6, 4 1.5, 8 1.2, 9 1.0, 10 1.3 %); a Master that genuinely lost distortion still fails"
+  "_at_least_tol_note": "2026-11-29 (a ruling): an at_least point passes within 3 dB below its reference point's figure, or higher: with a clean power section through Master 8, the power section's own H2 partly cancels the preamp's (one more inversion), so THD dips up to about 2 dB as Master rises (gain 5, -36 dBFS: Master 2 1.6, 4 1.5, 8 1.2, 9 1.0, 10 1.3 %); a Master that genuinely lost distortion still fails"
  },
  "capture_fits": {
   "glob": "work/fit*.json",
@@ -888,75 +990,75 @@
    "ac30": {
     "gain": [
      0,
-     1.5
+     1.4772
     ],
     "reference": "brief: AC30 clean at gain 0-1"
    },
    "plexi": {
     "gain": [
-     4.5,
-     6.5
+     5.5236,
+     7.0796
     ],
     "reference": "brief: Plexi at gain 5-6"
    },
    "astra3ts": {
     "gain": [
-     4.5,
-     6.5
+     5.5236,
+     7.0796
     ],
     "reference": "brief: Astoria at gain 5-6"
    },
    "astra5": {
     "gain": [
-     4.5,
-     6.5
+     5.5236,
+     7.0796
     ],
     "reference": "brief: Astoria at gain 5-6"
    },
    "be100hg": {
     "gain": [
-     7,
-     9
+     7.3967,
+     9.1784
     ],
     "reference": "brief: BE-100 HG at gain about 8"
    },
    "recto": {
     "gain": [
-     8.5,
+     8.6169,
      10
     ],
     "reference": "brief: Recto HG DUAL at gain 9-10"
    },
    "jcm800_crunch": {
     "gain": [
-     0.5,
-     3.0
+     0.5077,
+     3.3248
     ],
     "reference": "JCM800 crunch capture (1.2: about gain 4 at Master 3): on 1.3's map it fits at gain 1.5 / Master 3-4 (its stepped sines are AC30-clean at -36 dBFS, 0.3 %, and break up only from -12): clean to edge"
    },
    "jcm800_ten": {
     "gain": [
-     5.0,
-     7.5
+     6.2079,
+     7.6963
     ],
     "reference": "JCM800 on ten (1.2: about gain 9 at Master 3): on 1.3's map it fits at gain 6 / Master 9 (its 1.7 % at -36 and flat compression above -24 need the power section working): Plexi / Astoria gain with a driven power section"
    },
    "superbass_jump": {
     "gain": [
-     3.5,
-     6.0
+     3.9791,
+     6.775
     ],
     "reference": "Super Bass, jumped (1.2: about gain 8.5 at Master 3): on 1.3's map it fits at gain 4.5 / Master 4-5 (1.6 % at -36 dBFS, Plexi-like): the Plexi region"
    },
    "superbass_trouble": {
     "gain": [
-     0.0,
-     2.0
+     0,
+     2.0691
     ],
     "reference": "Super Bass 'trouble' (1.2: about gain 1 at Master 5): on 1.3's map it fits at gain 1 / Master 8-9 (clean to -18 dBFS, then power-section breakup): a clean preamp into a driven power section"
    }
   },
-  "_note": "2026-11-29: the brief's knob range for each capture (the waypoints from the brief; jcm800 / superbass from where 1.3's map puts them, the coordinator's ruling: their fits on 720ace3 at Feedback 2.5 and 4.17, each range about the fit's gain +/- 1-1.5). A fit landing outside its range means the gain map has shifted"
+  "_note": "2026-11-29: the brief's knob range for each capture (the waypoints from the brief; jcm800 / superbass from where 1.3's map puts them, a ruling: their fits on 720ace3 at Feedback 2.5 and 4.17, each range about the fit's gain +/- 1-1.5). A fit landing outside its range means the gain map has shifted"
  },
  "gain_map_measure": {
   "harmonics": [
@@ -974,7 +1076,7 @@
   "gain 6, master 3.03": 0.9,
   "gain 6, master 4.29": 0.9
  },
- "dynamics_min_note": "2026-11-29 (coordinator's ruling): Gain <= 3 (clean through edge) keeps the general 6 dB rule (losing dynamics there was the 1.3 brick-wall bug's signature). From the crunch gains up, floors from the brief's TONEX waypoint renders (~/hanwell/work/refs) in this check's own measure: the fundamental's rise from 0.03 to 0.18 FS in (-30.5 to -14.9 dBFS), interpolated on each render's stepped sines (220 Hz, 6 dB steps; the cab is linear, so the fundamental's rise is the amp's): plexi 2.07 dB, astra3ts 4.11, astra5 2.79, be100hg 0.11, recto 0.45 (ac30 15.98). Gain 6 (coordinator's ruling C): interpolated between Plexi at gain 5 (2.07) and BE-100 HG at gain 8 (0.11), 2.07 - (0.11 - 2.07) x -1/3 = 1.42, less a 0.5 dB margin = 0.9. Gain 4 (between edge at 3 and Plexi at 5): halfway from the 6 dB rule to 2.07 = 4.0, less 0.5 = 3.5. Every Master in the contexts (2-5) gets its gain's floor (the waypoints were captured at their own Master; BE-100 HG and Recto at gain 8-10 would floor at 0, and no context sits there)",
+ "dynamics_min_note": "2026-11-29 (a ruling): Gain <= 3 (clean through edge) keeps the general 6 dB rule (losing dynamics there was the 1.3 brick-wall bug's signature). From the crunch gains up, floors from the brief's TONEX waypoint renders (the capture renders) in this check's own measure: the fundamental's rise from 0.03 to 0.18 FS in (-30.5 to -14.9 dBFS), interpolated on each render's stepped sines (220 Hz, 6 dB steps; the cab is linear, so the fundamental's rise is the amp's): plexi 2.07 dB, astra3ts 4.11, astra5 2.79, be100hg 0.11, recto 0.45 (ac30 15.98). Gain 6 (a ruling C): interpolated between Plexi at gain 5 (2.07) and BE-100 HG at gain 8 (0.11), 2.07 - (0.11 - 2.07) x -1/3 = 1.42, less a 0.5 dB margin = 0.9. Gain 4 (between edge at 3 and Plexi at 5): halfway from the 6 dB rule to 2.07 = 4.0, less 0.5 = 3.5. Every Master in the contexts (2-5) gets its gain's floor (the waypoints were captured at their own Master; BE-100 HG and Recto at gain 8-10 would floor at 0, and no context sits there)",
  "alive_context_sag_note": "2026-11-29: Sag's context moved from Master 8 to 10 with its range context (1.3's power section is nearly linear through Master 8, so the supply only sags at Master 9-10): Sag 0 vs 10 moves the base's third octaves 2.6 dB at Master 10, 0.8 at 9, 0.1 at 8",
  "noise_line": {
   "knob": "gain",
@@ -994,11 +1096,10 @@
   ],
   "di": [
    "tests/reference/signals/puzzle_lead_cut.flac",
-   "work/src/puzzle_lead_cut.wav",
-   "~/hanwell/work/src/puzzle_lead_cut.wav"
+   "work/src/puzzle_lead_cut.wav"
   ],
   "seconds": 42,
-  "reference": "Hanwell's TONEX captures (work/refs/ref_<tag>.wav, first 42 s) on this DI, the sweep's measure: plexi (Gain 5) -31.3, astra5 (6) -34.9, be100hg (8) -20.7, recto (9.5) -17.5 dB; lower-gain captures -36 to -48, the DI alone -51.8; the line 3 dB under them: -30 to Gain 7, -23.7 at 8 (be100hg - 3), -20.5 at 9.5 (recto - 3), flat above (coordinator, 2026-11-29)"
+  "reference": "Hanwell's TONEX captures (work/refs/ref_<tag>.wav, first 42 s) on this DI, the sweep's measure: plexi (Gain 5) -31.3, astra5 (6) -34.9, be100hg (8) -20.7, recto (9.5) -17.5 dB; lower-gain captures -36 to -48, the DI alone -51.8; the line 3 dB under them: -30 to Gain 7, -23.7 at 8 (be100hg - 3), -20.5 at 9.5 (recto - 3), flat above (ruled 2026-11-29)"
  },
  "level_switches_reference": {
   "bright": {
@@ -1085,15 +1186,15 @@
    "points_min_reference": "the stock 2203 bright network (5 nF across Hanwell's Gain pot, the same build as points) at small signal (-70 dBFS sines, cab off): its treble lift Bright on - off at 3 / 8 kHz at Gain 4 / 5 / 8; Hanwell's Bright (a) on 238d343 lifts 7.7/9.2, 5.9/7.0, 3.6/4.4 dB (the floor keeps a weaker Bright from passing unnoticed)"
   }
  },
- "level_switches_reference_note": "2026-11-29 (coordinator's ruling: a reference beats a generic threshold; for the suite agent): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)",
- "_contexts_note": "2026-11-29 (coordinator's ruling: contexts written for the old gain map are re-derived from the brief, named by sound): located on 1.3's Gain law from the brief's measured waypoints (suite measure, Master 4, Clip 0, half steps): clean = the highest gain still meeting the AC30 clean point (gain 1: 0.16 / 1.4 % at -36 / -18 dBFS; gain 1.5 is 2.2 % at -18); crunch = the Plexi waypoint (1.4 % at -36: gain 5.34, so 5.5 at 1.53 %); lead = the BE-100 HG waypoint (5.0 %: gain 7.51, so 7.5 at 4.97 %). Before: clean gain 2, crunch 5, lead 8 (the 1.2 map's numbers). tone_contexts follow (clean / lead / crunch at Master 3 / 8 / 8)",
- "_master_law_note": "2026-11-29 (1.3's Master law, the coordinator's ruling): every Master value tied to a measurement moved to the same wiper on the new law (old audio taper (81^x - 1) / 80 -> MASTER_LAW): base: master 4 -> 3.45; dynamics_contexts gain 2, master 2: master 2 -> 1.69; dynamics_contexts gain 2, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 2, master 5: master 5 -> 4.29; dynamics_contexts gain 4, master 2: master 2 -> 1.69; dynamics_contexts gain 4, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 4, master 5: master 5 -> 4.29; dynamics_contexts gain 6, master 2: master 2 -> 1.69; dynamics_contexts gain 6, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 6, master 5: master 5 -> 4.29; knee_contexts[1]: master 5 -> 4.29; knee_contexts[2]: master 5 -> 4.29; clip_character gain 3, master 4: master 4 -> 3.45; clip_character gain 6, master 4: master 4 -> 3.45; clip_character gain 9, master 4: master 4 -> 3.45; clip_character gain 6, master 8: master 8 -> 7; clip_character gain 9, master 8: master 8 -> 7; clip_character gain 4, master 9.5: master 9.5 -> 8.84; clip_character gain 8, master 9.5: master 9.5 -> 8.84; gain_map clean (gain 0, master 4): master 4 -> 3.45; gain_map clean (gain 1, master 4): master 4 -> 3.45; gain_map edge (gain 3, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 5, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 6, master 4): master 4 -> 3.45; gain_map BE-100 HG (gain 8, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 9, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 10, master 4): master 4 -> 3.45; gain_map clean (gain 0, master 8): master 8 -> 7; gain_map clean (gain 1, master 8): master 8 -> 7; gain_map edge (gain 3, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 5, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 6, master 8): master 8 -> 7; gain_map BE-100 HG (gain 8, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 9, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 10, master 8): master 8 -> 7; gain_map monotone: master 4 -> 3.45; gain_map monotone: master 8 -> 7; level_switches_reference bright: master 4 -> 3.45; spice_null crunch: master 4 -> 3.45; spice_null lead: master 5 -> 4.29. The quarters / cliffs / tone contexts keep their Master numbers (low / mid / high Master by name)",
+ "level_switches_reference_note": "2026-11-29 (a ruling: a reference beats a generic threshold): Bright's loudness step at every gain may be no larger than the stock 500 pF network's own step plus tol_lu (1 LU), interpolated along Gain, in place of the generic level_switches max for bright; no point exceptions. Like a real 2203, Bright is a big lift at low Gain that fades as Gain rises. Its treble lift matches the stock network within 0.85 dB at 3 and 8 kHz from Gain 4 up (ngspice small signal). alive_context bright: Gain 2, where a 2203's bright cap acts (Bright 0 vs 1 moves the base's third octaves 1.2 dB there on 1.2's network)",
+ "_contexts_note": "2026-11-29 (a ruling: contexts written for the old gain map are re-derived from the brief, named by sound): located on 1.3's Gain law from the brief's measured waypoints (suite measure, Master 4, Clip 0, half steps): clean = the highest gain still meeting the AC30 clean point (gain 1: 0.16 / 1.4 % at -36 / -18 dBFS; gain 1.5 is 2.2 % at -18); crunch = the Plexi waypoint (1.4 % at -36: gain 5.34, so 5.5 at 1.53 %); lead = the BE-100 HG waypoint (5.0 %: gain 7.51, so 7.5 at 4.97 %). Before: clean gain 2, crunch 5, lead 8 (the 1.2 map's numbers). tone_contexts follow (clean / lead / crunch at Master 3 / 8 / 8)",
+ "_master_law_note": "2026-11-29 (1.3's Master law, a ruling): every Master value tied to a measurement moved to the same wiper on the new law (old audio taper (81^x - 1) / 80 -> MASTER_LAW): base: master 4 -> 3.45; dynamics_contexts gain 2, master 2: master 2 -> 1.69; dynamics_contexts gain 2, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 2, master 5: master 5 -> 4.29; dynamics_contexts gain 4, master 2: master 2 -> 1.69; dynamics_contexts gain 4, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 4, master 5: master 5 -> 4.29; dynamics_contexts gain 6, master 2: master 2 -> 1.69; dynamics_contexts gain 6, master 3.5: master 3.5 -> 3.03; dynamics_contexts gain 6, master 5: master 5 -> 4.29; knee_contexts[1]: master 5 -> 4.29; knee_contexts[2]: master 5 -> 4.29; clip_character gain 3, master 4: master 4 -> 3.45; clip_character gain 6, master 4: master 4 -> 3.45; clip_character gain 9, master 4: master 4 -> 3.45; clip_character gain 6, master 8: master 8 -> 7; clip_character gain 9, master 8: master 8 -> 7; clip_character gain 4, master 9.5: master 9.5 -> 8.84; clip_character gain 8, master 9.5: master 9.5 -> 8.84; gain_map clean (gain 0, master 4): master 4 -> 3.45; gain_map clean (gain 1, master 4): master 4 -> 3.45; gain_map edge (gain 3, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 5, master 4): master 4 -> 3.45; gain_map Plexi / Astoria (gain 6, master 4): master 4 -> 3.45; gain_map BE-100 HG (gain 8, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 9, master 4): master 4 -> 3.45; gain_map Recto HG DUAL (gain 10, master 4): master 4 -> 3.45; gain_map clean (gain 0, master 8): master 8 -> 7; gain_map clean (gain 1, master 8): master 8 -> 7; gain_map edge (gain 3, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 5, master 8): master 8 -> 7; gain_map Plexi / Astoria (gain 6, master 8): master 8 -> 7; gain_map BE-100 HG (gain 8, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 9, master 8): master 8 -> 7; gain_map Recto HG DUAL (gain 10, master 8): master 8 -> 7; gain_map monotone: master 4 -> 3.45; gain_map monotone: master 8 -> 7; level_switches_reference bright: master 4 -> 3.45; spice_null crunch: master 4 -> 3.45; spice_null lead: master 5 -> 4.29. The quarters / cliffs / tone contexts keep their Master numbers (low / mid / high Master by name)",
  "_knob_laws_note": "2026-11-29 (1.3's Presence, Middle, Feedback, Sag and Master laws): the measured contexts renumbered to the same physical setting: base middle 7.19 -> 7.22; base presence 6.25 -> 5; base sag 2.38 -> 1.51; base feedback 2.5 -> 4.09; range sag context feedback 1.88 -> 2.72; knee_contexts[1] middle 5.94 -> 6.11; knee_contexts[1] sag 1.8 -> 1.14; knee_contexts[1] feedback 4.17 -> 5.18; quarter_overlay presence feedback 7.5 -> 7.16; default_knobs = the plug-in's defaults (gain 6, bass 7.7, middle 8.3, treble 6, presence 4.6, master 4.3, sag 0.5, feedback 5.6; it held 1.2-era numbers, gain 4); Treble (TAPER_TREB 1.5 / 3.5 / 6): base and default_knobs treble 6 -> 7.5; Presence re-picked (TAPER_PRES 2.5 / 5.0 / 6.75): default_knobs presence 4.6 -> 4.7, base stays 5.0 (law 5 either way)",
  "onset_duck": {
   "grid": {
    "sag": [
     0,
-    5,
+    6.1278,
     10
    ],
    "master": [
@@ -1153,7 +1254,7 @@
     ]
    },
    "margin_db": 1.0,
-   "_note": "2026-11-29 (the coordinator's ruling): the TONEX captures rendered in REAPER on the suite's own onset stimulus (amp_sanity --write-onset-stimulus) and its -40 dB twin, the chains of work/refs/fx_<tag>.txt (same calibration as work/refs), mono 24-bit FLAC; anchored along Gain at their brief waypoints (AC30 clean 1, Plexi / Astoria 5-5.5 (the larger), BE-100 HG 8, Recto 9.5-10), interpolated per onset; limit max(2, reference + 1). Measured on the same Red Rocks picks that fail the plain 2 dB, every high-gain capture ducks too: plexi 3.1, astra5 2.3, jcm800_ten 2.4, be100hg 2.7, recto 2.0 dB (-40 dB twins; input-referenced 3.5-4.8)"
+   "_note": "2026-11-29 (a ruling): the TONEX captures rendered in REAPER on the suite's own onset stimulus (amp_sanity --write-onset-stimulus) and its -40 dB twin, the chains of work/refs/fx_<tag>.txt (same calibration as work/refs), mono 24-bit FLAC; anchored along Gain at their brief waypoints (AC30 clean 1, Plexi / Astoria 5-5.5 (the larger), BE-100 HG 8, Recto 9.5-10), interpolated per onset; limit max(2, reference + 1). Measured on the same Red Rocks picks that fail the plain 2 dB, every high-gain capture ducks too: plexi 3.1, astra5 2.3, jcm800_ten 2.4, be100hg 2.7, recto 2.0 dB (-40 dB twins; input-referenced 3.5-4.8)"
   }
  },
  "tone_min_db_contexts_note": "2026-11-29: re-derived at the re-derived tone contexts (the recipe: the stack's own 0-to-10 total, taper-independent, less ~7%). Bass (10.6-11.0 dB here; stock 8.2-8.7), Treble (6.8-7.8) and Presence (6.6-6.8; the stock 2203 network 5.3-5.6) are over the suite's 5 dB, so their floors are DROPPED and the generic 5 dB applies (stricter; Treble's was 3.6 at gain 8 / master 8). Middle measures 4.6 dB at all four contexts (the stock 2203 stack's middle can't reach 5), so its floor is 4.3 at each (was 1.8 at gain 8 / master 8 and 3.4 at gain 5 / master 8: stricter)",
@@ -1161,7 +1262,7 @@
   {
    "name": "clip 10, lead",
    "knobs": {
-    "gain": 7.5,
+    "gain": 7.6963,
     "master": 5,
     "clip": 10
    }
@@ -1169,7 +1270,7 @@
   {
    "name": "clip 10, lead M9.5",
    "knobs": {
-    "gain": 7.5,
+    "gain": 7.6963,
     "master": 9.5,
     "clip": 10
    }
@@ -1177,7 +1278,7 @@
   {
    "name": "clip 10, gain 9 M5",
    "knobs": {
-    "gain": 9,
+    "gain": 9.1784,
     "master": 5,
     "clip": 10
    }
@@ -1191,7 +1292,1833 @@
    }
   }
  ],
- "touch_contexts_note": "2026-11-30 (the coordinator's ruling): Clip 10 must not make soft playing dirtier than hard. Touch rows at Clip 10 at lead, lead Master 9.5, Gain 9 / Master 5 and Gain 10 / Master 10, each with the suite's general 3 dB clean-up floor (touch_db). Before the per-Gain knee (CLIP_KNEE_DB 0 / 0 / 0 / 3 / 9) they read 2.6 / 2.5 / 0.1 / -1.2 dB",
- "quarter_floors_presence_masked_note": "2026-12-01 (the coordinator's ruling (a)): Presence's floors re-derived on the suite's masking-aware shape_of (2026-11-30), same recipe (80 % of an even split of the stock 2203 Presence network's quarter sum: a 41.6k linear pot, 53 nF, shunt 8.88k, at the Feedback overlay, on the current engine, h6/var/pstock): stock quarters clean M3 0.096 / 0.179 / 0.468 / 3.845 dB (sum 4.588) etc. Floors 0.918 / 0.894 / 0.634 / 0.915 / 0.908 / 0.564 at clean M3 / M6.5 / M9.5 / crunch / lead / lead M9.5 (were 0.95 / 0.93 / 0.72 / 0.94 / 0.94 / 0.61 on the unmasked shape)",
- "_presence_taper_note": "2026-12-01 (the coordinator's ruling (b)): TAPER_PRES 2.5 / 5.0 / 6.75 -> 3.0 / 5.0 / 6.75 (the first quarter failed the re-derived floors on the masked shape_of); default_knobs presence 4.7 -> 4.6 (the same physical setting); base stays 5.0 (the law's midpoint is unchanged)"
+ "touch_contexts_note": "2026-11-30 (a ruling): Clip 10 must not make soft playing dirtier than hard. Touch rows at Clip 10 at lead, lead Master 9.5, Gain 9 / Master 5 and Gain 10 / Master 10, each with the suite's general 3 dB clean-up floor (touch_db). Before the per-Gain knee (CLIP_KNEE_DB 0 / 0 / 0 / 3 / 9) they read 2.6 / 2.5 / 0.1 / -1.2 dB",
+ "quarter_floors_presence_masked_note": "2026-12-01 (a ruling (a)): Presence's floors re-derived on the suite's masking-aware shape_of (2026-11-30), same recipe (80 % of an even split of the stock 2203 Presence network's quarter sum: a 41.6k linear pot, 53 nF, shunt 8.88k, at the Feedback overlay, on the current engine, h6/var/pstock): stock quarters clean M3 0.096 / 0.179 / 0.468 / 3.845 dB (sum 4.588) etc. Floors 0.918 / 0.894 / 0.634 / 0.915 / 0.908 / 0.564 at clean M3 / M6.5 / M9.5 / crunch / lead / lead M9.5 (were 0.95 / 0.93 / 0.72 / 0.94 / 0.94 / 0.61 on the unmasked shape)",
+ "_presence_taper_note": "2026-12-01 (a ruling (b)): TAPER_PRES 2.5 / 5.0 / 6.75 -> 3.0 / 5.0 / 6.75 (the first quarter failed the re-derived floors on the masked shape_of); default_knobs presence 4.7 -> 4.6 (the same physical setting); base stays 5.0 (the law's midpoint is unchanged); 2026-12-09 (1.4, a ruling: minimax over the quarters contexts' half shares, then re-pinned): TAPER_PRES 3.0 / 5.0 / 6.75 -> 3.0 / 4.826 / 6.75 (3 + 1.68 / 0.92: within 0.2 points of the minimax 4.81, and it puts the default exactly on the plug-in's 0.1 grid); the same pot positions: base presence 5 -> 5.225989, default_knobs 4.6 -> 4.8 (the presets' 6 -> 6.1 on the plug-in's grid, 6.136 exactly; reference row edge 6 -> 6.135593)",
+ "engine_sources": [
+  "source/dsp/*.h",
+  "tools/hanwell_cli.cpp",
+  "extern/rootstock/include/rootstock/**/*.h"
+ ],
+ "pump_fx": {
+  "netlist_ref": {
+   "provenance": {
+    "netlist_commit": "f20e8f4",
+    "script": "hardware/verify/pump_fx/netlist_rows.py",
+    "stimulus": "amp_sanity held_tones (82.5 / 123.75 / 165 Hz, 0.15 FS hard / 0.05 FS medium per tone, the pick), 1.6 V at 0 dBFS, cab off (speaker volts); ngspice .tran 2.5 us, the time effects = the shipping Engine::effects (realfx.cpp) on the netlist's own send at 48 kHz, injected as the loop's two returns; windows and holds = the engine's (engine_rows.py, t_pump_fx's method)",
+    "engine_check": "engine (cli 28d019d) - netlist at every declared point and channel within 0.08 dB (worst: base Sag 10 / Master 10 medium, -0.08 / -0.07)",
+    "generated": "engine_rows.py (its docstring fixed: at 52bfe05 it could not run, so the rows committed then did not come from the committed script) on the stamped cli 28d019d, then netlist_rows.py at f20e8f4 (gmin 1e-12); written into this block by script from runs/netlist_{base,gain10}.json, no hand edits"
+   },
+   "tol_db": 0.25,
+   "rows": {
+    "base + echo 5, reverb 5": [
+     {
+      "at": {
+       "sag": 7.8719,
+       "master": 10
+      },
+      "level": "hard",
+      "db": [
+       -1.16,
+       0.95
+      ]
+     },
+     {
+      "at": {
+       "sag": 10,
+       "master": 10
+      },
+      "level": "hard",
+      "db": [
+       -1.1,
+       1.42
+      ]
+     },
+     {
+      "at": {
+       "sag": 10,
+       "master": 10
+      },
+      "level": "medium",
+      "db": [
+       -1.38,
+       1.04
+      ]
+     }
+    ],
+    "gain 10 + echo 5, reverb 5": [
+     {
+      "at": {
+       "sag": 10,
+       "master": 10
+      },
+      "level": "hard",
+      "db": [
+       -1.41,
+       0.6
+      ]
+     },
+     {
+      "at": {
+       "sag": 7.8719,
+       "master": 10
+      },
+      "level": "medium",
+      "db": [
+       -1.12,
+       1.02
+      ]
+     },
+     {
+      "at": {
+       "sag": 10,
+       "master": 10
+      },
+      "level": "medium",
+      "db": [
+       -1.07,
+       1.5
+      ]
+     }
+    ]
+   },
+   "_note": "declared: every point where either channel's engine wet gain is over 0.75 dB, and Sag 10 / Master 10. The clip 10 row is not missing for any physical reason: the netlist has had the stepped Clip (B1) since 1.4, and the row is declared from 1.4's final Clip post law (pass 2), which sets the follower's drive in both the engine and the netlist. It is [not covered] only until that law is committed."
+  }
+ },
+ "quarter_monotone_netlist": {
+  "provenance": {
+   "netlist_commit": "1.4's final circuit; deck hash 695cbf257b4a0309, with corner forms and constants 7dd76ae0d51607e2 (2026-12-25)",
+   "script": "hardware/verify/presence_ac_ref.py",
+   "settings": "ngspice .ac of the speaker volts at Presence 0 / 2.5 / 5 / 7.5 / 10 (the final law, 3.375 / 4.625 / 6 at the quarters), each quarters context with quarter_overlay.presence (Feedback 7.3888) over the spec base; per band the mean |H|^2 over its third octave; shape_db = band_db less the 22 bands' mean"
+  },
+  "tol_db": 0.25,
+  "quantity": "shape",
+  "bands_hz": [
+   62.5,
+   78.75,
+   99.21,
+   125.0,
+   157.49,
+   198.43,
+   250.0,
+   314.98,
+   396.85,
+   500.0,
+   629.96,
+   793.7,
+   1000.0,
+   1259.92,
+   1587.4,
+   2000.0,
+   2519.84,
+   3174.8,
+   4000.0,
+   5039.68,
+   6349.6,
+   8000.0
+  ],
+  "knobs": {
+   "presence": {
+    "direction": "up",
+    "contexts": {
+     "clean M3": {
+      "0": {
+       "band_db": [
+        -7.303,
+        -6.05,
+        -5.275,
+        -4.736,
+        -4.252,
+        -3.832,
+        -3.545,
+        -3.394,
+        -3.27,
+        -2.913,
+        -2.005,
+        -0.4,
+        1.747,
+        4.137,
+        6.535,
+        8.816,
+        10.949,
+        12.95,
+        14.849,
+        16.666,
+        18.405,
+        20.049
+       ],
+       "shape_db": [
+        -10.4,
+        -9.147,
+        -8.372,
+        -7.832,
+        -7.349,
+        -6.928,
+        -6.642,
+        -6.491,
+        -6.367,
+        -6.01,
+        -5.102,
+        -3.496,
+        -1.35,
+        1.04,
+        3.438,
+        5.719,
+        7.852,
+        9.853,
+        11.752,
+        13.57,
+        15.308,
+        16.952
+       ]
+      },
+      "2.5": {
+       "band_db": [
+        -7.567,
+        -5.908,
+        -4.628,
+        -3.626,
+        -2.773,
+        -2.081,
+        -1.605,
+        -1.324,
+        -1.114,
+        -0.709,
+        0.216,
+        1.81,
+        3.915,
+        6.232,
+        8.519,
+        10.649,
+        12.592,
+        14.376,
+        16.049,
+        17.651,
+        19.199,
+        20.682
+       ],
+       "shape_db": [
+        -12.138,
+        -10.478,
+        -9.198,
+        -8.197,
+        -7.344,
+        -6.652,
+        -6.176,
+        -5.894,
+        -5.685,
+        -5.279,
+        -4.354,
+        -2.761,
+        -0.655,
+        1.662,
+        3.948,
+        6.078,
+        8.021,
+        9.805,
+        11.478,
+        13.08,
+        14.629,
+        16.111
+       ]
+      },
+      "5": {
+       "band_db": [
+        -7.763,
+        -6.144,
+        -4.849,
+        -3.761,
+        -2.747,
+        -1.843,
+        -1.137,
+        -0.632,
+        -0.227,
+        0.334,
+        1.374,
+        3.049,
+        5.209,
+        7.563,
+        9.871,
+        12.007,
+        13.938,
+        15.681,
+        17.279,
+        18.771,
+        20.183,
+        21.514
+       ],
+       "shape_db": [
+        -13.112,
+        -11.492,
+        -10.198,
+        -9.109,
+        -8.096,
+        -7.192,
+        -6.486,
+        -5.98,
+        -5.576,
+        -5.015,
+        -3.975,
+        -2.3,
+        -0.139,
+        2.214,
+        4.522,
+        6.659,
+        8.589,
+        10.332,
+        11.93,
+        13.422,
+        14.835,
+        16.166
+       ]
+      },
+      "7.5": {
+       "band_db": [
+        -7.876,
+        -6.297,
+        -5.03,
+        -3.941,
+        -2.884,
+        -1.883,
+        -1.027,
+        -0.33,
+        0.285,
+        1.047,
+        2.261,
+        4.076,
+        6.346,
+        8.789,
+        11.178,
+        13.396,
+        15.412,
+        17.243,
+        18.917,
+        20.453,
+        21.853,
+        23.095
+       ],
+       "shape_db": [
+        -14.016,
+        -12.438,
+        -11.17,
+        -10.081,
+        -9.024,
+        -8.023,
+        -7.167,
+        -6.47,
+        -5.855,
+        -5.093,
+        -3.879,
+        -2.064,
+        0.206,
+        2.649,
+        5.038,
+        7.256,
+        9.272,
+        11.103,
+        12.777,
+        14.313,
+        15.713,
+        16.954
+       ]
+      },
+      "10": {
+       "band_db": [
+        -7.96,
+        -6.419,
+        -5.187,
+        -4.124,
+        -3.073,
+        -2.044,
+        -1.109,
+        -0.273,
+        0.535,
+        1.521,
+        2.96,
+        4.978,
+        7.42,
+        10.009,
+        12.533,
+        14.894,
+        17.083,
+        19.144,
+        21.132,
+        23.095,
+        25.049,
+        26.931
+       ],
+       "shape_db": [
+        -15.101,
+        -13.559,
+        -12.328,
+        -11.264,
+        -10.214,
+        -9.185,
+        -8.25,
+        -7.413,
+        -6.606,
+        -5.62,
+        -4.18,
+        -2.163,
+        0.279,
+        2.868,
+        5.392,
+        7.753,
+        9.943,
+        12.003,
+        13.992,
+        15.954,
+        17.908,
+        19.79
+       ]
+      }
+     },
+     "clean M6.5": {
+      "0": {
+       "band_db": [
+        9.126,
+        10.383,
+        11.14,
+        11.653,
+        12.115,
+        12.522,
+        12.801,
+        12.946,
+        13.068,
+        13.423,
+        14.33,
+        15.934,
+        18.078,
+        20.465,
+        22.856,
+        25.126,
+        27.241,
+        29.213,
+        31.066,
+        32.812,
+        34.439,
+        35.914
+       ],
+       "shape_db": [
+        -10.267,
+        -9.01,
+        -8.253,
+        -7.74,
+        -7.278,
+        -6.871,
+        -6.593,
+        -6.447,
+        -6.325,
+        -5.97,
+        -5.063,
+        -3.459,
+        -1.315,
+        1.072,
+        3.462,
+        5.733,
+        7.848,
+        9.819,
+        11.673,
+        13.418,
+        15.046,
+        16.52
+       ]
+      },
+      "2.5": {
+       "band_db": [
+        8.858,
+        10.525,
+        11.788,
+        12.759,
+        13.581,
+        14.249,
+        14.709,
+        14.979,
+        15.181,
+        15.582,
+        16.505,
+        18.097,
+        20.2,
+        22.515,
+        24.798,
+        26.92,
+        28.85,
+        30.609,
+        32.241,
+        33.775,
+        35.216,
+        36.53
+       ],
+       "shape_db": [
+        -11.981,
+        -10.315,
+        -9.051,
+        -8.08,
+        -7.258,
+        -6.59,
+        -6.131,
+        -5.861,
+        -5.658,
+        -5.257,
+        -4.335,
+        -2.743,
+        -0.639,
+        1.676,
+        3.958,
+        6.081,
+        8.01,
+        9.77,
+        11.401,
+        12.936,
+        14.377,
+        15.691
+       ]
+      },
+      "5": {
+       "band_db": [
+        8.663,
+        10.291,
+        11.571,
+        12.631,
+        13.614,
+        14.49,
+        15.174,
+        15.661,
+        16.051,
+        16.602,
+        17.635,
+        19.305,
+        21.462,
+        23.812,
+        26.116,
+        28.245,
+        30.163,
+        31.884,
+        33.443,
+        34.871,
+        36.179,
+        37.344
+       ],
+       "shape_db": [
+        -12.938,
+        -11.31,
+        -10.03,
+        -8.969,
+        -7.987,
+        -7.11,
+        -6.426,
+        -5.939,
+        -5.549,
+        -4.998,
+        -3.965,
+        -2.295,
+        -0.138,
+        2.212,
+        4.515,
+        6.645,
+        8.563,
+        10.284,
+        11.843,
+        13.271,
+        14.579,
+        15.744
+       ]
+      },
+      "7.5": {
+       "band_db": [
+        8.551,
+        10.138,
+        11.392,
+        12.456,
+        13.484,
+        14.457,
+        15.289,
+        15.964,
+        16.558,
+        17.302,
+        18.502,
+        20.305,
+        22.567,
+        25.004,
+        27.385,
+        29.594,
+        31.596,
+        33.403,
+        35.038,
+        36.511,
+        37.809,
+        38.887
+       ],
+       "shape_db": [
+        -13.822,
+        -12.234,
+        -10.98,
+        -9.917,
+        -8.889,
+        -7.915,
+        -7.083,
+        -6.409,
+        -5.814,
+        -5.07,
+        -3.87,
+        -2.067,
+        0.195,
+        2.631,
+        5.013,
+        7.222,
+        9.223,
+        11.031,
+        12.666,
+        14.139,
+        15.437,
+        16.515
+       ]
+      },
+      "10": {
+       "band_db": [
+        8.467,
+        10.018,
+        11.237,
+        12.277,
+        13.3,
+        14.304,
+        15.216,
+        16.029,
+        16.812,
+        17.774,
+        19.19,
+        21.187,
+        23.612,
+        26.188,
+        28.698,
+        31.044,
+        33.212,
+        35.241,
+        37.181,
+        39.067,
+        40.902,
+        42.602
+       ],
+       "shape_db": [
+        -14.876,
+        -13.326,
+        -12.106,
+        -11.067,
+        -10.043,
+        -9.039,
+        -8.127,
+        -7.315,
+        -6.532,
+        -5.57,
+        -4.154,
+        -2.157,
+        0.269,
+        2.844,
+        5.355,
+        7.7,
+        9.869,
+        11.898,
+        13.837,
+        15.724,
+        17.559,
+        19.258
+       ]
+      }
+     },
+     "clean M9.5": {
+      "0": {
+       "band_db": [
+        18.241,
+        19.509,
+        20.278,
+        20.807,
+        21.285,
+        21.709,
+        22.003,
+        22.164,
+        22.3,
+        22.669,
+        23.589,
+        25.207,
+        27.366,
+        29.77,
+        32.18,
+        34.471,
+        36.61,
+        38.612,
+        40.505,
+        42.306,
+        44.015,
+        45.61
+       ],
+       "shape_db": [
+        -10.451,
+        -9.183,
+        -8.413,
+        -7.884,
+        -7.406,
+        -6.983,
+        -6.688,
+        -6.527,
+        -6.391,
+        -6.022,
+        -5.102,
+        -3.484,
+        -1.325,
+        1.079,
+        3.488,
+        5.78,
+        7.919,
+        9.921,
+        11.813,
+        13.615,
+        15.324,
+        16.919
+       ]
+      },
+      "2.5": {
+       "band_db": [
+        17.972,
+        19.649,
+        20.924,
+        21.91,
+        22.75,
+        23.436,
+        23.913,
+        24.201,
+        24.42,
+        24.837,
+        25.775,
+        27.383,
+        29.504,
+        31.837,
+        34.139,
+        36.284,
+        38.237,
+        40.024,
+        41.693,
+        43.281,
+        44.801,
+        46.235
+       ],
+       "shape_db": [
+        -12.174,
+        -10.497,
+        -9.221,
+        -8.235,
+        -7.396,
+        -6.71,
+        -6.232,
+        -5.945,
+        -5.725,
+        -5.308,
+        -4.371,
+        -2.763,
+        -0.642,
+        1.691,
+        3.994,
+        6.138,
+        8.091,
+        9.879,
+        11.547,
+        13.135,
+        14.655,
+        16.089
+       ]
+      },
+      "5": {
+       "band_db": [
+        17.776,
+        19.414,
+        20.706,
+        21.781,
+        22.78,
+        23.674,
+        24.376,
+        24.882,
+        25.291,
+        25.859,
+        26.91,
+        28.598,
+        30.774,
+        33.145,
+        35.47,
+        37.623,
+        39.565,
+        41.314,
+        42.91,
+        44.389,
+        45.775,
+        47.058
+       ],
+       "shape_db": [
+        -13.136,
+        -11.498,
+        -10.206,
+        -9.132,
+        -8.132,
+        -7.238,
+        -6.536,
+        -6.03,
+        -5.621,
+        -5.053,
+        -4.003,
+        -2.315,
+        -0.138,
+        2.232,
+        4.558,
+        6.711,
+        8.653,
+        10.402,
+        11.997,
+        13.477,
+        14.862,
+        16.146
+       ]
+      },
+      "7.5": {
+       "band_db": [
+        17.664,
+        19.262,
+        20.527,
+        21.604,
+        22.648,
+        23.639,
+        24.489,
+        25.182,
+        25.795,
+        26.559,
+        27.778,
+        29.602,
+        31.886,
+        34.346,
+        36.752,
+        38.987,
+        41.016,
+        42.853,
+        44.526,
+        46.051,
+        47.425,
+        48.62
+       ],
+       "shape_db": [
+        -14.027,
+        -12.43,
+        -11.164,
+        -10.087,
+        -9.043,
+        -8.052,
+        -7.203,
+        -6.509,
+        -5.896,
+        -5.132,
+        -3.913,
+        -2.089,
+        0.194,
+        2.654,
+        5.061,
+        7.295,
+        9.324,
+        11.162,
+        12.835,
+        14.359,
+        15.734,
+        16.928
+       ]
+      },
+      "10": {
+       "band_db": [
+        17.58,
+        19.141,
+        20.372,
+        21.425,
+        22.464,
+        23.484,
+        24.413,
+        25.243,
+        26.045,
+        27.026,
+        28.464,
+        30.484,
+        32.934,
+        35.536,
+        38.075,
+        40.451,
+        42.652,
+        44.717,
+        46.701,
+        48.648,
+        50.569,
+        52.396
+       ],
+       "shape_db": [
+        -15.093,
+        -13.532,
+        -12.302,
+        -11.249,
+        -10.21,
+        -9.19,
+        -8.261,
+        -7.43,
+        -6.629,
+        -5.647,
+        -4.21,
+        -2.19,
+        0.26,
+        2.862,
+        5.402,
+        7.778,
+        9.978,
+        12.043,
+        14.028,
+        15.974,
+        17.896,
+        19.722
+       ]
+      }
+     },
+     "crunch": {
+      "0": {
+       "band_db": [
+        18.034,
+        19.289,
+        20.062,
+        20.596,
+        21.076,
+        21.495,
+        21.782,
+        21.934,
+        22.061,
+        22.423,
+        23.336,
+        24.946,
+        27.098,
+        29.492,
+        31.891,
+        34.172,
+        36.3,
+        38.292,
+        40.176,
+        41.969,
+        43.668,
+        45.25
+       ],
+       "shape_db": [
+        -10.391,
+        -9.136,
+        -8.363,
+        -7.828,
+        -7.348,
+        -6.929,
+        -6.642,
+        -6.491,
+        -6.363,
+        -6.002,
+        -5.089,
+        -3.478,
+        -1.327,
+        1.067,
+        3.466,
+        5.747,
+        7.876,
+        9.868,
+        11.752,
+        13.544,
+        15.243,
+        16.825
+       ]
+      },
+      "2.5": {
+       "band_db": [
+        17.769,
+        19.431,
+        20.709,
+        21.705,
+        22.553,
+        23.241,
+        23.716,
+        23.997,
+        24.209,
+        24.618,
+        25.548,
+        27.147,
+        29.257,
+        31.578,
+        33.866,
+        35.996,
+        37.936,
+        39.712,
+        41.37,
+        42.948,
+        44.458,
+        45.878
+       ],
+       "shape_db": [
+        -12.124,
+        -10.462,
+        -9.184,
+        -8.188,
+        -7.34,
+        -6.652,
+        -6.177,
+        -5.896,
+        -5.684,
+        -5.275,
+        -4.345,
+        -2.746,
+        -0.636,
+        1.685,
+        3.973,
+        6.103,
+        8.043,
+        9.819,
+        11.477,
+        13.056,
+        14.565,
+        15.986
+       ]
+      },
+      "5": {
+       "band_db": [
+        17.573,
+        19.195,
+        20.488,
+        21.572,
+        22.58,
+        23.48,
+        24.183,
+        24.687,
+        25.092,
+        25.656,
+        26.7,
+        28.379,
+        30.545,
+        32.901,
+        35.211,
+        37.348,
+        39.275,
+        41.011,
+        42.594,
+        44.063,
+        45.437,
+        46.707
+       ],
+       "shape_db": [
+        -13.094,
+        -11.472,
+        -10.179,
+        -9.095,
+        -8.087,
+        -7.187,
+        -6.484,
+        -5.98,
+        -5.575,
+        -5.012,
+        -3.968,
+        -2.288,
+        -0.123,
+        2.234,
+        4.544,
+        6.681,
+        8.608,
+        10.343,
+        11.927,
+        13.396,
+        14.77,
+        16.039
+       ]
+      },
+      "7.5": {
+       "band_db": [
+        17.461,
+        19.042,
+        20.308,
+        21.393,
+        22.445,
+        23.442,
+        24.295,
+        24.99,
+        25.604,
+        26.367,
+        27.583,
+        29.401,
+        31.675,
+        34.121,
+        36.511,
+        38.728,
+        40.741,
+        42.564,
+        44.224,
+        45.737,
+        47.099,
+        48.279
+       ],
+       "shape_db": [
+        -13.994,
+        -12.413,
+        -11.147,
+        -10.062,
+        -9.01,
+        -8.013,
+        -7.16,
+        -6.465,
+        -5.851,
+        -5.088,
+        -3.872,
+        -2.054,
+        0.22,
+        2.666,
+        5.056,
+        7.274,
+        9.286,
+        11.109,
+        12.769,
+        14.282,
+        15.644,
+        16.824
+       ]
+      },
+      "10": {
+       "band_db": [
+        17.377,
+        18.921,
+        20.151,
+        21.211,
+        22.257,
+        23.282,
+        24.214,
+        25.048,
+        25.855,
+        26.84,
+        28.28,
+        30.299,
+        32.743,
+        35.334,
+        37.858,
+        40.217,
+        42.401,
+        44.452,
+        46.425,
+        48.361,
+        50.273,
+        52.089
+       ],
+       "shape_db": [
+        -15.073,
+        -13.529,
+        -12.298,
+        -11.239,
+        -10.193,
+        -9.167,
+        -8.235,
+        -7.401,
+        -6.595,
+        -5.609,
+        -4.169,
+        -2.15,
+        0.294,
+        2.884,
+        5.408,
+        7.767,
+        9.952,
+        12.003,
+        13.975,
+        15.912,
+        17.824,
+        19.639
+       ]
+      }
+     },
+     "lead": {
+      "0": {
+       "band_db": [
+        25.754,
+        27.009,
+        27.775,
+        28.302,
+        28.774,
+        29.188,
+        29.47,
+        29.618,
+        29.74,
+        30.096,
+        31.003,
+        32.607,
+        34.752,
+        37.139,
+        39.532,
+        41.806,
+        43.927,
+        45.909,
+        47.779,
+        49.55,
+        51.216,
+        52.748
+       ],
+       "shape_db": [
+        -10.323,
+        -9.068,
+        -8.302,
+        -7.775,
+        -7.303,
+        -6.889,
+        -6.607,
+        -6.459,
+        -6.337,
+        -5.981,
+        -5.074,
+        -3.47,
+        -1.325,
+        1.062,
+        3.455,
+        5.729,
+        7.85,
+        9.832,
+        11.702,
+        13.473,
+        15.139,
+        16.671
+       ]
+      },
+      "2.5": {
+       "band_db": [
+        25.488,
+        27.151,
+        28.423,
+        29.41,
+        30.247,
+        30.927,
+        31.395,
+        31.67,
+        31.876,
+        32.279,
+        33.202,
+        34.794,
+        36.898,
+        39.212,
+        41.495,
+        43.62,
+        45.553,
+        47.32,
+        48.966,
+        50.523,
+        52.001,
+        53.371
+       ],
+       "shape_db": [
+        -12.049,
+        -10.386,
+        -9.114,
+        -8.128,
+        -7.29,
+        -6.61,
+        -6.143,
+        -5.867,
+        -5.661,
+        -5.259,
+        -4.336,
+        -2.743,
+        -0.64,
+        1.675,
+        3.958,
+        6.082,
+        8.016,
+        9.783,
+        11.428,
+        12.986,
+        14.464,
+        15.834
+       ]
+      },
+      "5": {
+       "band_db": [
+        25.292,
+        26.916,
+        28.203,
+        29.278,
+        30.277,
+        31.167,
+        31.862,
+        32.358,
+        32.755,
+        33.31,
+        34.346,
+        36.018,
+        38.176,
+        40.526,
+        42.831,
+        44.962,
+        46.882,
+        48.61,
+        50.181,
+        51.631,
+        52.974,
+        54.194
+       ],
+       "shape_db": [
+        -13.014,
+        -11.391,
+        -10.103,
+        -9.029,
+        -8.03,
+        -7.14,
+        -6.445,
+        -5.949,
+        -5.552,
+        -4.997,
+        -3.961,
+        -2.289,
+        -0.131,
+        2.22,
+        4.524,
+        6.655,
+        8.576,
+        10.303,
+        11.875,
+        13.324,
+        14.667,
+        15.887
+       ]
+      },
+      "7.5": {
+       "band_db": [
+        25.18,
+        26.762,
+        28.023,
+        29.1,
+        30.143,
+        31.13,
+        31.974,
+        32.66,
+        33.265,
+        34.018,
+        35.224,
+        37.032,
+        39.298,
+        41.736,
+        44.12,
+        46.331,
+        48.336,
+        50.151,
+        51.798,
+        53.292,
+        54.623,
+        55.754
+       ],
+       "shape_db": [
+        -13.909,
+        -12.326,
+        -11.065,
+        -9.988,
+        -8.946,
+        -7.958,
+        -7.114,
+        -6.428,
+        -5.824,
+        -5.071,
+        -3.865,
+        -2.056,
+        0.209,
+        2.647,
+        5.031,
+        7.242,
+        9.248,
+        11.062,
+        12.71,
+        14.203,
+        15.534,
+        16.665
+       ]
+      },
+      "10": {
+       "band_db": [
+        25.096,
+        26.642,
+        27.867,
+        28.919,
+        29.957,
+        30.973,
+        31.897,
+        32.721,
+        33.517,
+        34.49,
+        35.918,
+        37.925,
+        40.358,
+        42.939,
+        45.454,
+        47.805,
+        49.981,
+        52.021,
+        53.978,
+        55.892,
+        57.768,
+        59.528
+       ],
+       "shape_db": [
+        -14.979,
+        -13.433,
+        -12.207,
+        -11.156,
+        -10.118,
+        -9.102,
+        -8.178,
+        -7.353,
+        -6.558,
+        -5.584,
+        -4.157,
+        -2.15,
+        0.283,
+        2.864,
+        5.38,
+        7.73,
+        9.906,
+        11.947,
+        13.904,
+        15.817,
+        17.693,
+        19.453
+       ]
+      }
+     },
+     "lead M9.5": {
+      "0": {
+       "band_db": [
+        41.158,
+        42.427,
+        43.196,
+        43.725,
+        44.204,
+        44.627,
+        44.922,
+        45.082,
+        45.218,
+        45.588,
+        46.507,
+        48.125,
+        50.283,
+        52.686,
+        55.093,
+        57.381,
+        59.515,
+        61.507,
+        63.386,
+        65.165,
+        66.838,
+        68.378
+       ],
+       "shape_db": [
+        -10.433,
+        -9.165,
+        -8.395,
+        -7.866,
+        -7.388,
+        -6.964,
+        -6.67,
+        -6.509,
+        -6.373,
+        -6.004,
+        -5.084,
+        -3.467,
+        -1.308,
+        1.094,
+        3.502,
+        5.79,
+        7.923,
+        9.916,
+        11.794,
+        13.573,
+        15.247,
+        16.786
+       ]
+      },
+      "2.5": {
+       "band_db": [
+        40.89,
+        42.567,
+        43.843,
+        44.829,
+        45.668,
+        46.354,
+        46.832,
+        47.12,
+        47.339,
+        47.756,
+        48.693,
+        50.3,
+        52.421,
+        54.753,
+        57.053,
+        59.194,
+        61.141,
+        62.92,
+        64.574,
+        66.139,
+        67.624,
+        69.002
+       ],
+       "shape_db": [
+        -12.156,
+        -10.479,
+        -9.203,
+        -8.217,
+        -7.378,
+        -6.692,
+        -6.214,
+        -5.926,
+        -5.707,
+        -5.29,
+        -4.353,
+        -2.745,
+        -0.625,
+        1.707,
+        4.007,
+        6.148,
+        8.095,
+        9.874,
+        11.528,
+        13.093,
+        14.578,
+        15.957
+       ]
+      },
+      "5": {
+       "band_db": [
+        40.694,
+        42.332,
+        43.624,
+        44.699,
+        45.698,
+        46.593,
+        47.295,
+        47.801,
+        48.209,
+        48.778,
+        49.828,
+        51.515,
+        53.691,
+        56.06,
+        58.384,
+        60.533,
+        62.469,
+        64.21,
+        65.791,
+        67.248,
+        68.598,
+        69.826
+       ],
+       "shape_db": [
+        -13.119,
+        -11.48,
+        -10.188,
+        -9.114,
+        -8.114,
+        -7.22,
+        -6.518,
+        -6.012,
+        -5.603,
+        -5.035,
+        -3.985,
+        -2.297,
+        -0.122,
+        2.248,
+        4.571,
+        6.72,
+        8.657,
+        10.397,
+        11.978,
+        13.435,
+        14.785,
+        16.013
+       ]
+      },
+      "7.5": {
+       "band_db": [
+        40.582,
+        42.18,
+        43.445,
+        44.523,
+        45.567,
+        46.557,
+        47.407,
+        48.101,
+        48.714,
+        49.477,
+        50.696,
+        52.52,
+        54.803,
+        57.261,
+        59.666,
+        61.897,
+        63.92,
+        65.748,
+        67.407,
+        68.909,
+        70.248,
+        71.388
+       ],
+       "shape_db": [
+        -14.01,
+        -12.412,
+        -11.146,
+        -10.069,
+        -9.025,
+        -8.034,
+        -7.185,
+        -6.491,
+        -5.878,
+        -5.114,
+        -3.895,
+        -2.072,
+        0.211,
+        2.67,
+        5.074,
+        7.305,
+        9.328,
+        11.157,
+        12.815,
+        14.318,
+        15.657,
+        16.796
+       ]
+      },
+      "10": {
+       "band_db": [
+        40.498,
+        42.059,
+        43.29,
+        44.343,
+        45.382,
+        46.402,
+        47.331,
+        48.162,
+        48.963,
+        49.945,
+        51.382,
+        53.401,
+        55.851,
+        58.452,
+        60.989,
+        63.361,
+        65.556,
+        67.612,
+        69.582,
+        71.506,
+        73.392,
+        75.163
+       ],
+       "shape_db": [
+        -15.076,
+        -13.515,
+        -12.284,
+        -11.231,
+        -10.192,
+        -9.171,
+        -8.243,
+        -7.412,
+        -6.61,
+        -5.629,
+        -4.192,
+        -2.172,
+        0.277,
+        2.878,
+        5.415,
+        7.787,
+        9.982,
+        12.039,
+        14.008,
+        15.932,
+        17.818,
+        19.589
+       ]
+      }
+     }
+    }
+   }
+  }
+ },
+ "_clip_switch_note": "2026-12-09 (1.4): Clip is an 11-position switch, so its first step on is position 1 (switch_in at 1, switches 0 <-> 1); settings between positions round to the nearest one in the engine, as in the plug-in",
+ "_pots_note": "2026-12-10 (1.4, the owner: no digital pots): the knobs are plain pots (hardware/design.py, the pots block). Every knob setting here was renumbered to the same pot position (the old laws are git 92fce3b's): base, defaults, contexts, overlays, grids, corners, ranges. Context names (\"lead M9.5\" etc.) keep their old labels. Left as they were: the rules' own numbers (quarter_half_max, tone_dead_share, default_shape, tone_min_db's values (its context keys renamed with the settings), small_signal, quarter_floors, switch_in) and quarter_monotone_netlist (Bass, Presence and Master keep their laws: custom-taper modules)",
+ "post_note_infra": {
+  "line": "cab_off",
+  "_line_note": "2026-12-10 (suite owner's lf_convergence / post_note_infra): the Line output, cab_off = cabmode 0 (Speaker out: Line)"
+ },
+ "expansion": {
+  "reference": "clipper",
+  "grid": {
+   "clip": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "bright": [
+    0,
+    1
+   ]
+  },
+  "contexts": [
+   {
+    "name": "clean M3",
+    "knobs": {
+     "gain": 0.9336,
+     "master": 3
+    }
+   },
+   {
+    "name": "clean M6.5",
+    "knobs": {
+     "gain": 0.9336,
+     "master": 6.5
+    }
+   },
+   {
+    "name": "clean M9.5",
+    "knobs": {
+     "gain": 0.9336,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "crunch",
+    "knobs": {
+     "gain": 6.5326,
+     "master": 4
+    }
+   },
+   {
+    "name": "lead",
+    "knobs": {
+     "gain": 7.6963,
+     "master": 5
+    }
+   },
+   {
+    "name": "lead M9.5",
+    "knobs": {
+     "gain": 7.6963,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 0.5, master 3.45",
+    "knobs": {
+     "gain": 0.5,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 2, master 3.45",
+    "knobs": {
+     "gain": 2,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 4, master 3.45",
+    "knobs": {
+     "gain": 4,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 6, master 3.45",
+    "knobs": {
+     "gain": 6,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 8, master 3.45",
+    "knobs": {
+     "gain": 8,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 9.62, master 3.45",
+    "knobs": {
+     "gain": 9.62,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 10, master 3.45",
+    "knobs": {
+     "gain": 10,
+     "master": 3.45
+    }
+   },
+   {
+    "name": "gain 0.5, master 9.5",
+    "knobs": {
+     "gain": 0.5,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 2, master 9.5",
+    "knobs": {
+     "gain": 2,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 4, master 9.5",
+    "knobs": {
+     "gain": 4,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 6, master 9.5",
+    "knobs": {
+     "gain": 6,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 8, master 9.5",
+    "knobs": {
+     "gain": 8,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 9.62, master 9.5",
+    "knobs": {
+     "gain": 9.62,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "gain 10, master 9.5",
+    "knobs": {
+     "gain": 10,
+     "master": 9.5
+    }
+   },
+   {
+    "name": "saved 1.3.1 lead",
+    "knobs": {
+     "gain": 9.62,
+     "bass": 8.31,
+     "middle": 6.47,
+     "treble": 7.66,
+     "presence": 7.19,
+     "feedback": 6.79,
+     "sag": 3.87,
+     "master": 4.3
+    }
+   }
+  ],
+  "random": 40
+ }
 }

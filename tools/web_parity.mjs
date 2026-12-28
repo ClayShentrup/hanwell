@@ -4,7 +4,7 @@
 // docs/play/amp.js), and fails if any output sample differs by more than --limit dB relative to that output's peak.
 // The input can be any mono or stereo WAV; CI uses the built-in recording, decoded. --bench also reports the realtime
 // CPU fraction of the WebAssembly engine (seconds of processing per second of audio, one core, 128-sample blocks).
-// --floor (the strict check, 2026-11-29, the coordinator's ruling): at every setting the limit is max(--limit, the native
+// --floor (the strict check, 2026-11-29, ruled): at every setting the limit is max(--limit, the native
 // engine's own sensitivity floor + 6 dB), the floor being how far the native output moves when the input changes by 1 ppm.
 // Where the circuit itself is chaotic (Gain, Clip, Feedback, Presence and the effects all at 10), last-bit differences between
 // the builds grow the same way, so a fixed -135 dB would judge the circuit's sensitivity, not the build.

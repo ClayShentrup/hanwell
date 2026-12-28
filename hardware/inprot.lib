@@ -1,0 +1,6 @@
+* (1.4, 2026-12-16) the input protection's diodes: the amp family's shared block (UH-20's guarded clamp, as Rickhouse copied it), models
+* copied unchanged from UH-20 (UH-20's hardware/spice/rhythm.py lines 458-461: fitted to the sheets' VF maxima; read, not edited).
+* BAV199 (Nexperia): VF max 0.9 V @ 1 mA, 1.0 @ 10 mA, 1.1 @ 50 mA; Cd 2 pF; trr 3 us max
+.model BAV199 D(IS=9.6e-13 N=1.68 RS=0.6 CJO=2p M=0.33 VJ=0.7 TT=2u BV=85 IBV=1u)
+* BAV99 (onsemi BAV99LT1): VF max 715 mV @ 1 mA, 855 @ 10 mA, 1 V @ 50 mA, 1.25 @ 150 mA; Cd 1.5 pF
+.model BAV99 D(IS=7.9e-9 N=2.36 RS=1.5 CJO=1.5p M=0.33 VJ=0.7 TT=6n BV=100 IBV=1u)

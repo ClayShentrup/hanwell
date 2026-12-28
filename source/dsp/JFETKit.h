@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "TubeKit.h"
+#include <atomic>
 #include <rootstock/dsp/jfet.h>
 #include <rootstock/dsp/junction.h>
 #include <cstring>
@@ -15,11 +16,15 @@
 #endif
 
 namespace jk {
+// (1.4) Solves that ran out of steps before they settled, counted since the program started. Zero in every render: the renderer ends with an
+// error otherwise. The plug-in plays on from the last iterate, which every solve keeps inside its own bounds (the clamps, the rails).
+inline std::atomic<long>& unsolved() { static std::atomic<long> n{0}; return n; }
+inline void countUnsolved(bool failed) { if (failed) [[unlikely]] unsolved().fetch_add(1, std::memory_order_relaxed); }
 using tk::clampd; using tk::cellOf;
 
 // Fairchild/onsemi J201 (j201.lib): Beta 1.304m, Vto -0.5961, Lambda 2.8m, gate diode Is 114.5f, N 1
 struct J201 {
-    static constexpr double BETA = 1.304e-3, VTO = -0.5961, LAM = 2.8e-3, IS = 114.5e-15, VT = 0.025852;
+    static constexpr double BETA = 1.304e-3, VTO = -0.5961, LAM = 2.8e-3, IS = 114.5e-15, VT = 0.0258649;   // VT: kT/q at 27 C as ngspice-47 computes it, as the netlist's gate diodes (design.py NV; 1.4; 300 K's 0.025852 until then)
     static constexpr double CGD0 = 4.06e-12, CGS0 = 3.002e-12, PB = 0.5, MJ = 0.3876, FC = 0.5;
     // junction capacitance at bias v (SPICE's depletion law, linearised above Fc*Pb)
     static double cj(double c0, double v) {
@@ -33,9 +38,21 @@ struct J201 {
     // netlist's J201MX: no kink at cutoff (level 1's square law, until 1.3, stopped dead at Vto and aliased there) and no
     // curvature jump at the knee (level 1's and Z = 0.01's sharp corner aliased where a stage is driven into triode), the
     // same Beta, Vto and Lambda in conduction. Only the tables call it (built once), so its cost is the build's, not the audio's: the
-    // fast path (Rootstock FastParkerSkellern<j201::Measured>, within 4.5e-7 of the exact model; one static instance,
-    // about 60 kB of tables) makes the build quicker, which the browser feels most (no threads there).
-    static inline double id(double vgs, double vds) { static const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Measured> m; return m.id(vgs, vds); }
+    // fast path (Rootstock FastParkerSkellern<j201::Measured>, within 6.2e-8 of the exact model; one static instance,
+    // about 92 kB of tables) makes the build quicker, which the browser feels most (no threads there). (1.4, Rootstock fid05:
+    // until then its knee was cut to 1 at a = 46 and its u cells were 1/8: on a clean low E2 at Master 9.5 the speaker's
+    // difference from the exact model was -101 dBV under 1 kHz and -110 at 4-8 kHz, as loud as the true products there; now
+    // -188 dBV and under in every band)
+    // (1.4) id takes the terminals' voltages: the card's 1-ohm Rd and Rs (j201_ps.lib J201MX) sit inside: two fixed-point steps
+    // (each contracts by about gm Rs + gds (Rd + Rs): 1e-3 in saturation, a few 1e-2 deep in triode) and Aitken's extrapolation,
+    // within 1.6e-13 of the converged current over vgs -1.5..0.6, vds 0..40 (three channel evaluations). Until 1.4 the channel
+    // took the terminals' voltages itself: every stage's gain was 0.1-0.2 % over ngspice's (the speaker +0.024 dB at clean Master
+    // 9.5, on a low E2; with the rails' own clamp that is where a Feedback 10 -> 0 jump grazes the rail or not)
+    static constexpr double RD_INT = 1.0, RS_INT = 1.0;
+    static inline double id(double vgs, double vds) {
+        static const rootstock::dsp::FastParkerSkellern<rootstock::dsp::j201::Measured> m;
+        const double i0 = m.id(vgs, vds), i1 = m.id(vgs - RS_INT * i0, vds - (RD_INT + RS_INT) * i0), i2 = m.id(vgs - RS_INT * i1, vds - (RD_INT + RS_INT) * i1);
+        const double d = i2 - 2 * i1 + i0; return d != 0 ? i2 - (i2 - i1) * (i2 - i1) / d : i2; }
     static inline double ig(double vgs) { return IS * std::expm1(std::min(vgs / VT, 80.0)); }
 };
 
@@ -64,8 +81,9 @@ template <class F> inline double rootFP(F f, double lo, double hi, double tol = 
 
 // (1.3) The expensive tables' values recorded once and replayed: tools/hanwell_tables.cpp records every table the shared stages
 // fill (in build order) into a blob; the browser build embeds that blob and replays it, so a phone does not spend tens of seconds
-// solving the phase inverter's grid (the plug-in builds them on its threads, as before). Replay checks each table's size
-// against the recorded one and, at the first mismatch (a blob from other sources), stops replaying and computes the rest.
+// solving the phase inverter's grid. (2026-12-24) The plug-in replays it too (hw::useTables): building them took 11 s of CPU on every
+// core while the host waited for its first Hanwell. Replay checks each table's size against the recorded one, and solves a few of
+// its points afresh (fits()): at the first mismatch (a blob from other sources) it stops replaying and computes the rest.
 struct TableIO {
     enum Mode { Off, Record, Replay } mode = Off;
     std::vector<float> rec; std::vector<uint32_t> sizes;            // recording
@@ -75,28 +93,51 @@ struct TableIO {
         if (k >= rsz.size() || rsz[k] != y.size() || pos + y.size() > src.size()) { mode = Off; return false; }
         std::copy(src.begin() + (long)pos, src.begin() + (long)(pos + y.size()), y.begin()); pos += y.size(); ++k; return true;
     }
+    // a replayed point against the device equations' own answer: within abs + 1e-5 of it, or the blob is another circuit's
+    bool fits(double have, double want, double abs) { if (std::abs(have - want) <= abs + 1e-5 * std::abs(want)) return true; mode = Off; return false; }
+    // what the next tables are built from (part values, device constants, spans, sizes), by value: recorded beside them, and a replay whose
+    // recording holds anything else ends there, so a recording can't serve another version of the values. 1e-9: two processors' or two math
+    // libraries' last places, where a value is worked out (a stage's supply); no part or constant changes by so little
+    std::vector<double> keys, rkeys; size_t kpos = 0;
+    void key(std::initializer_list<double> v) { keyOf(v.begin(), v.size()); }
+    void keyOf(const double* v, size_t n) {
+        if (mode == Record) { keys.push_back((double)n); keys.insert(keys.end(), v, v + n); }
+        if (mode != Replay) return;
+        bool same = kpos < rkeys.size() && rkeys[kpos] == (double)n && rkeys.size() - kpos > n; ++kpos;
+        if (same) for (size_t i = 0; i < n; ++i) same &= std::abs(rkeys[kpos++] - v[i]) <= 1e-9 * std::abs(v[i]);
+        if (!same) mode = Off;
+    }
+    bool whole() const { return mode == Replay && k == rsz.size() && pos == src.size() && kpos == rkeys.size(); }   // all of the recording used, nothing turned down
     void put(const std::vector<float>& y) { if (mode == Record) { rec.insert(rec.end(), y.begin(), y.end()); sizes.push_back((uint32_t)y.size()); } }
-    // the blob: "HWT2", the table count, each table's size, then the values: each table's float32 bit patterns XOR'd with their
-    // predecessor's (smooth tables share their high bits), split into four byte planes (exact, and it compresses to about a
-    // third: the transport's gzip carries it)
+    // the blob: "HWT4", the count of tables and of keys, each table's size, the keys, then the values, exactly. Each table's float32 bit patterns are taken as
+    // integers in the floats' own order, differenced three times along the table (the tables are smooth, so what is left is a few units
+    // in the last place) and written with the sign folded in, 7 bits to a byte, low first, the top bit set while more follow. (2026-12-24)
+    // Until then ("HWT2") XOR'd neighbors in byte planes: 4.4 MB, 1.24 gzipped; now 1.4 and 1.0, which an installer carries once for
+    // each format and processor in it
+    static uint32_t ordered(uint32_t u) { return u & 0x80000000u ? ~(u & 0x7fffffffu) : u; }
+    static uint32_t bitsOf(uint32_t m) { return m & 0x80000000u ? ~m | 0x80000000u : m; }
     std::vector<unsigned char> blob() const {
-        const size_t N = rec.size(); std::vector<uint32_t> u(N); std::memcpy(u.data(), rec.data(), 4 * N);
-        for (size_t i = N, t = sizes.size(); t-- > 0;) { const size_t s = sizes[t]; for (size_t j = i - 1; j > i - s; --j) u[j] ^= u[j - 1]; i -= s; }
-        std::vector<unsigned char> b(8 + 4 * sizes.size() + 4 * N); std::memcpy(b.data(), "HWT2", 4); const uint32_t n = (uint32_t)sizes.size(); std::memcpy(b.data() + 4, &n, 4);
-        std::memcpy(b.data() + 8, sizes.data(), 4 * sizes.size()); unsigned char* d = b.data() + 8 + 4 * sizes.size();
-        for (size_t i = 0; i < N; ++i) for (int p = 0; p < 4; ++p) d[(size_t)p * N + i] = (unsigned char)(u[i] >> (8 * p));
+        std::vector<unsigned char> b(12 + 4 * sizes.size() + 8 * keys.size()); std::memcpy(b.data(), "HWT4", 4); const uint32_t n[2] = {(uint32_t)sizes.size(), (uint32_t)keys.size()}; std::memcpy(b.data() + 4, n, 8);
+        std::memcpy(b.data() + 12, sizes.data(), 4 * sizes.size()); std::memcpy(b.data() + 12 + 4 * sizes.size(), keys.data(), 8 * keys.size()); size_t i = 0;
+        for (const uint32_t len : sizes) { uint32_t m = 0, d1 = 0, d2 = 0;
+            for (const size_t end = i + len; i < end; ++i) {
+                uint32_t u; std::memcpy(&u, &rec[i], 4); u = ordered(u);
+                const uint32_t e1 = u - m, e2 = e1 - d1, e3 = e2 - d2; m = u; d1 = e1; d2 = e2;
+                uint32_t z = (e3 << 1) ^ (e3 & 0x80000000u ? 0xffffffffu : 0u);
+                while (z > 127) { b.push_back((unsigned char)(z | 128)); z >>= 7; } b.push_back((unsigned char)z); } }
         return b;
     }
     bool replayFrom(const unsigned char* b, size_t len) {
-        if (len < 8 || std::memcmp(b, "HWT2", 4)) return false; uint32_t n; std::memcpy(&n, b + 4, 4);
-        if (len < 8 + 4 * (size_t)n) return false; rsz.resize(n); std::memcpy(rsz.data(), b + 8, 4 * (size_t)n);
-        size_t N = 0; for (auto s : rsz) N += s; if (len != 8 + 4 * (size_t)n + 4 * N) return false;
-        const unsigned char* d = b + 8 + 4 * (size_t)n; src.resize(N);   // decoded straight into the values (no second copy)
-        for (size_t i = 0, t = 0; t < rsz.size(); i += rsz[t++]) { uint32_t prev = 0;
-            for (size_t j = i; j < i + rsz[t]; ++j) {
-                uint32_t u = (uint32_t)d[j] | (uint32_t)d[N + j] << 8 | (uint32_t)d[2 * N + j] << 16 | (uint32_t)d[3 * N + j] << 24;
-                if (j > i) u ^= prev; prev = u; std::memcpy(&src[j], &u, 4); } }
-        pos = k = 0; mode = Replay; return true;
+        if (len < 12 || std::memcmp(b, "HWT4", 4)) return false; uint32_t n[2]; std::memcpy(n, b + 4, 8);
+        const size_t kAt = 12 + 4 * (size_t)n[0]; if (len < kAt + 8 * (size_t)n[1]) return false; rsz.resize(n[0]); std::memcpy(rsz.data(), b + 12, 4 * (size_t)n[0]); rkeys.resize(n[1]); std::memcpy(rkeys.data(), b + kAt, 8 * (size_t)n[1]);
+        size_t N = 0, at = kAt + 8 * (size_t)n[1], i = 0; for (auto s : rsz) N += s; if (N > len - at) return false;   // (a value is a byte or more)
+        src.resize(N);   // decoded straight into the values (no second copy)
+        for (const uint32_t size : rsz) { uint32_t m = 0, d1 = 0, d2 = 0;
+            for (const size_t end = i + size; i < end; ++i) {
+                uint32_t z = 0; for (int sh = 0;; sh += 7) { if (at >= len || sh > 28) return false; const uint32_t c = b[at++]; z |= (c & 127) << sh; if (c < 128) break; }
+                d2 += (z >> 1) ^ (z & 1 ? 0xffffffffu : 0u); d1 += d2; m += d1; const uint32_t u = bitsOf(m); std::memcpy(&src[i], &u, 4); } }
+        if (at != len) return false;
+        pos = k = kpos = 0; mode = Replay; return true;
     }
 };
 inline TableIO& tableIO() { static TableIO t; return t; }
@@ -124,13 +165,24 @@ inline double catmull(const float* p, double f, int i, int n) {
     return y1 + 0.5 * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0)));
 }
 
-// The same Catmull-Rom cubic, its coefficients worked out once per cell of a table (after the table is filled:
+// A cubic through the points, its coefficients worked out once per cell of a table (after the table is filled:
 // finalize()) and kept as floats beside it: y = c0 + f (c1 + f (c2 + f c3)), c0 the point itself. Reading it is one
 // 16-byte load and three multiply-adds instead of four loads, the edge tests and the combination of the four points.
 // The coefficients are rounded to float as the points are (about 1e-7 of each), so the cubic is the same to that.
+// (1.4) The cells' slopes at the knots are the five-point (fourth-order) central difference, (y[-2] - 8 y[-1] + 8 y[1] - y[2]) / 12,
+// so the cubic is a Hermite one exact to h^4 (Catmull-Rom's three-point slopes, until 1.4, are exact to h^3: tied to the knots,
+// their error is periodic in the cell, and a note sweeping the cells read it as harmonics. On the phase inverter's 757-point
+// table, at clean Master 9.5 on a low E2, the speaker's 2-8 kHz products sat 54 dB over ngspice's (-65 against -120 dBV);
+// with these slopes -100, as a 3025-point table's Catmull-Rom gives -92). Within two points of a table's ends: the three-point
+// slope, the ends extended linearly, as before. (Re-checked with Rootstock's knee run on to infinity: Catmull-Rom is still
+// -66 / -74 / -84 dBV at 2-4 / 4-8 / 8-12 kHz against these slopes' -100 / -110 / -113 and ngspice's -120 / -140 / -139: these
+// tables' slopes are finite differences, not the device's exact ones, so the order of the slope still matters here.)
 inline void cubicCell(const float* p, int i, int n, float* c) {
-    const double y0 = i > 0 ? p[-1] : 2.0 * p[0] - p[1], y1 = p[0], y2 = p[1], y3 = i + 2 < n ? p[2] : 2.0 * p[1] - p[0];
-    c[0] = p[0]; c[1] = (float)(0.5 * (y2 - y0)); c[2] = (float)(0.5 * (2 * y0 - 5 * y1 + 4 * y2 - y3)); c[3] = (float)(0.5 * (3 * (y1 - y2) + y3 - y0));
+    auto at = [&](int k) -> double { const int j = i + k; return j < 0 ? 2.0 * p[-i] - p[1 - i] : j >= n ? 2.0 * p[n - 1 - i] - p[n - 2 - i] : p[k]; };
+    auto slope = [&](int k) -> double { const int j = i + k;
+        return j >= 2 && j + 2 < n ? (at(k - 2) - 8 * at(k - 1) + 8 * at(k + 1) - at(k + 2)) / 12.0 : 0.5 * (at(k + 1) - at(k - 1)); };
+    const double y1 = p[0], y2 = p[1], m1 = slope(0), m2 = slope(1);
+    c[0] = p[0]; c[1] = (float)m1; c[2] = (float)(3 * (y2 - y1) - 2 * m1 - m2); c[3] = (float)(2 * (y1 - y2) + m1 + m2);
 }
 inline void cubicRows(const std::vector<float>& y, int nx, std::vector<float>& c) {   // rows of nx points, one cell per point (the last one unused)
     c.assign(y.size() * 4, 0.f);
@@ -161,6 +213,26 @@ inline double rowMean(const std::vector<float>& c, const std::vector<double>& P,
     return (rowF(c, P, r, nx, tb) - rowF(c, P, r, nx, ta)) / d;
 }
 
+// (2026-12-25) across the supply's rows a table is read as a quadratic B-spline whose curve goes through every row: three rows a point, value and
+// slope both continuous. Until then a straight line between two rows: its slope along the rail jumped at each one (the phase inverter's drain:
+// 0.56 to 0.94 where the circuit's rises smoothly), and between them a drain near its triode corner sat up to 118 mV (rms 13) off the exact
+// solve; now 36 (4). rowSpline: the rows' weights from the rows' values (y[row][n], solved column by column), kept beside the values themselves;
+// the ends go on straight. Row3: where a rail value falls, the three weights and their slopes (per row step)
+inline std::vector<float> rowSpline(const std::vector<float>& y, int nr, size_t n = 0) {   // n: values from one row to the next (0: all the rest; else blocks of nr rows, one after another)
+    if (!n) n = y.size() / (size_t)nr; const size_t N = n * (size_t)nr; std::vector<float> o(y.size()); std::vector<double> cp((size_t)nr), d((size_t)nr);
+    for (size_t b0 = 0; b0 < y.size(); b0 += N) for (size_t e = b0; e < b0 + n; ++e) {   // c[k-1]/8 + 3 c[k]/4 + c[k+1]/8 = y[k]
+        cp[0] = 0; d[0] = y[e];
+        for (int k = 1; k < nr; ++k) { const bool end = k == nr - 1; const double a = end ? 0 : 0.125, b = end ? 1 : 0.75, w = 1 / (b - a * cp[(size_t)k - 1]); cp[(size_t)k] = a * w; d[(size_t)k] = (y[(size_t)k * n + e] - a * d[(size_t)k - 1]) * w; }
+        for (int k = nr - 1; k-- > 0;) d[(size_t)k] -= cp[(size_t)k] * d[(size_t)k + 1];
+        for (int k = 0; k < nr; ++k) o[(size_t)k * n + e] = (float)d[(size_t)k]; }
+    return o;
+}
+struct Row3 {
+    int k; double w[3], d[3];   // the first of the three rows
+    // (m is 1 or more for every number; a NaN's cell 0 would put k at -1, a read outside the table: it takes the first rows, and its weights carry the NaN on)
+    Row3(double t, int nr) { const double u = clampd(t, 0.5, nr - 1.501); const int m = std::max(cellOf(u + 0.5), 1); const double g = u - m, a = 0.5 - g, b = 0.5 + g; k = m - 1; w[0] = 0.5 * a * a; w[1] = 0.75 - g * g; w[2] = 0.5 * b * b; d[0] = -a; d[1] = -2 * g; d[2] = b; }
+};
+
 // linear interpolation in a uniform table
 struct Tab1 {
     std::vector<float> y, c; double x0 = 0, x1 = 1, inv = 1;
@@ -173,19 +245,30 @@ struct Tab1 {
     }
     inline double slope(double x) const {
         const double t = clampd((x - x0) * inv, 0.0, y.size() - 1.001); const int i = cellOf(t);
-        return (y[(size_t)i + 1] - y[(size_t)i]) * inv;
+        return cubicSlope(&c[(size_t)i * 4], t - i) * inv;   // the curve's own (until 2026-12-25 the cell's mean slope, which steps from cell to cell)
     }
 };
-// bilinear table over (x, r): r is a supply rail
+// table over (x, r), cubic along x; r is a supply rail: straight between its rows, or smooth (Row3) after finalize(true)
 struct Tab2 {
+    bool smooth = false;
+    // the three rows at (cell i, rail r) as one cubic, and as the cubic of the slope along r (per row)
+    inline void sum3(const Row3& R, const double* w, int i, double* q) const {   // (row by row into a local: the compiler makes vectors of it)
+        double t[4] = {}; const float* p = &c[((size_t)R.k * nx + i) * 4]; for (int n = 0; n < 3; ++n, p += 4 * (size_t)nx) for (int m = 0; m < 4; ++m) t[m] += w[n] * p[m];
+        for (int m = 0; m < 4; ++m) q[m] = t[m];
+    }
+    inline void blend3(const Row3& R, int i, double* q) const { sum3(R, R.w, i, q); }
+    inline void blend3d(const Row3& R, int i, double* q) const { sum3(R, R.d, i, q); }
+    static inline double poly(const double* q, double f) { return q[0] + f * (q[1] + f * (q[2] + f * q[3])); }
+    static inline double polySlope(const double* q, double f) { return q[1] + f * (2 * q[2] + 3 * f * q[3]); }
     std::vector<float> y, c; double x0 = 0, x1 = 1, r0 = 0, r1 = 1, ix = 1, ir = 1; int nx = 2, nr = 2;
     void init(double a, double b, int n, double ra, double rb, int m) { x0 = a; x1 = b; nx = n; r0 = ra; r1 = rb; nr = m; ix = (n - 1) / (b - a); ir = (m - 1) / (rb - ra); y.assign((size_t)n * m, 0.f); }
     std::vector<double> P;   // the rows' antiderivatives (mean())
-    void finalize() { cubicRows(y, nx, c); cubicPrefix(c, nx, P); }
+    void finalize(bool sm = false) { smooth = sm; cubicRows(sm ? rowSpline(y, nr) : y, nx, c); cubicPrefix(c, nx, P); }
     float& at(int i, int k) { return y[(size_t)k * nx + i]; }
     // the mean of the interpolant over x in [xa, xb] at rail r (first-order ADAA)
     inline double mean(double xa, double xb, double r) const {   // (a move under half a cell: the middle, as Tab3::pairMean)
         if (std::abs(xb - xa) * ix < 0.5) return (*this)(0.5 * (xa + xb), r);
+        if (smooth) { double s; return meanEnd(xa, xb, r, s); }
         const double u = clampd((r - r0) * ir, 0.0, nr - 1.001); const int k = cellOf(u); const double g = u - k;
         const double ta = (xa - x0) * ix, tb = (xb - x0) * ix;
         const double lo = rowMean(c, P, (size_t)k, nx, ta, tb), hi = rowMean(c, P, (size_t)k + 1, nx, ta, tb); return lo + g * (hi - lo);
@@ -194,6 +277,7 @@ struct Tab2 {
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(t); return cubicAt(&c[(size_t)i * 4], t - i);
     }
     inline double operator()(double x, double r) const {
+        if (smooth) { const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(t); double q[4]; blend3(Row3((r - r0) * ir, nr), i, q); return poly(q, t - i); }
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = cellOf(t), k = cellOf(u); const double f = t - i, g = u - k;
         const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
@@ -202,11 +286,40 @@ struct Tab2 {
     }
     // the value and its slope along x (the interpolant's own derivative)
     inline double withSlope(double x, double r, double& s) const {
+        if (smooth) { const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(t); double q[4]; blend3(Row3((r - r0) * ir, nr), i, q); s = polySlope(q, t - i) * ix; return poly(q, t - i); }
         const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
         const int i = cellOf(t), k = cellOf(u); const double f = t - i, g = u - k;
         const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
         const double sa = cubicSlope(a, f), sb = cubicSlope(b, f); s = (sa + g * (sb - sa)) * ix;
         const double lo = cubicAt(a, f), hi = cubicAt(b, f); return lo + g * (hi - lo);
+    }
+    // (2026-12-24, speed) the value and both its slopes, along x and along r, from one read
+    inline double withSlopes(double x, double r, double& sx, double& sr) const {
+        if (smooth) { const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(t); const Row3 R((r - r0) * ir, nr); double q[4], e[4]; blend3(R, i, q); blend3d(R, i, e); sx = polySlope(q, t - i) * ix; sr = poly(e, t - i) * ir; return poly(q, t - i); }
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((r - r0) * ir, 0.0, nr - 1.001);
+        const int i = cellOf(t), k = cellOf(u); const double f = t - i, g = u - k;
+        const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx;
+        const double sa = cubicSlope(a, f), sb = cubicSlope(b, f), lo = cubicAt(a, f), hi = cubicAt(b, f);
+        sx = (sa + g * (sb - sa)) * ix; sr = (hi - lo) * ir; return lo + g * (hi - lo);
+    }
+    // (2026-12-24, speed) mean(xa, xb, r) and its slope against the end xb: (f(xb) - mean) / (xb - xa); at a short move f'(mid) / 2. The rail's
+    // rows are blended into one cubic a cell first (blend), so it costs the cells once
+    inline double meanEnd(double xa, double xb, double r, double& slope) const {
+        const Row3 R((r - r0) * ir, smooth ? nr : 3); const double u = clampd((r - r0) * ir, 0.0, nr - 1.001); const int k = smooth ? R.k : cellOf(u); const double g = u - k;
+        auto blend = [&](int i, double* q) { if (smooth) { blend3(R, i, q); return; } const float* a = &c[((size_t)k * nx + i) * 4]; const float* b = a + 4 * nx; for (int m = 0; m < 4; ++m) q[m] = a[m] + g * ((double)b[m] - a[m]); };
+        auto at = [](const double* q, double e) { return q[0] + e * (q[1] + e * (q[2] + e * q[3])); };
+        const double ta = (xa - x0) * ix, tb = (xb - x0) * ix, cb = clampd(tb, 0.0, nx - 1.001); const int j = cellOf(cb); double B[4]; blend(j, B);
+        const double fb = at(B, cb - j); double mean;
+        if (std::abs(xb - xa) * ix < 0.5) {   // (as mean(): the middle)
+            const double tm = clampd((0.5 * (xa + xb) - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(tm); double M[4]; const double* q = B; if (i != j) { blend(i, M); q = M; }
+            mean = at(q, tm - i); if (std::abs(xb - xa) <= 1e-6) { const double e = tm - i; slope = 0.5 * (q[1] + e * (2 * q[2] + 3 * e * q[3])) * ix; return mean; }
+        } else {
+            const double ca = clampd(ta, 0.0, nx - 1.001); const int i = cellOf(ca); double A[4]; blend(i, A);
+            auto in = [](const double* q, double e) { return e * (q[0] + e * (q[1] / 2 + e * (q[2] / 3 + e * (q[3] / 4)))); };
+            auto pre = [&](int n) { const double* p = &P[(size_t)k * nx + n]; return smooth ? R.w[0] * p[0] + R.w[1] * p[nx] + R.w[2] * p[2 * nx] : p[0] + g * (p[nx] - p[0]); };
+            mean = (pre(j) + in(B, cb - j) + (tb - cb) * fb - (pre(i) + in(A, ca - i) + (ta - ca) * at(A, ca - i))) / (tb - ta);
+        }
+        slope = (fb - mean) / (xb - xa); return mean;
     }
     // cubic along both axes (Catmull-Rom along x in four rows, then across them)
     inline double bicubic(double x, double r) const {
@@ -225,7 +338,11 @@ template <class F> inline void parallelRows(int n, F f) {
     for (int k = 0; k < n; ++k) f(k);
     return;
 #else
+#ifdef JK_MAX_THREADS   // a build option (not a design value): cap the table-build threads, e.g. -DJK_MAX_THREADS=1 on a shared machine
+    const int nt = std::max(1, std::min({n, (int)std::thread::hardware_concurrency(), JK_MAX_THREADS}));
+#else
     const int nt = std::max(1, std::min(n, (int)std::thread::hardware_concurrency()));
+#endif
     std::vector<std::thread> th; th.reserve((size_t)nt);
     for (int t = 0; t < nt; ++t) th.emplace_back([&, t] { for (int k = t; k < n; k += nt) f(k); });
     for (auto& x : th) x.join();
@@ -272,7 +389,13 @@ struct CSStage {
     void build(double gLo, double gHi, int n, double railLo = -1, double railHi = -1, int m = 1) {
         rlo = railLo > 0 ? railLo : vdd; rhi = railHi > 0 ? railHi : vdd + 1; nr = m;
         td.init(gLo, gHi, n, rlo, rhi, std::max(m, 2)); ts.init(gLo, gHi, n, rlo, rhi, std::max(m, 2));
-        if (tableIO().take(td.y) && tableIO().take(ts.y)) {}   // replayed (TableIO)
+        auto fits = [&] {
+            for (int q = 0; q < 6; ++q) { const int i = (n - 1) * q / 5, k = m > 1 ? (m - 1) * (q % 3) / 2 : 0; double d, s;
+                solve(gLo + (gHi - gLo) * i / (n - 1), m > 1 ? rlo + (rhi - rlo) * k / (m - 1) : vdd, d, s);
+                if (!tableIO().fits(td.at(i, k), d, 2e-6) || !tableIO().fits(ts.at(i, k), s, 2e-6)) return false; }
+            return true; };
+        tableIO().key({1, rd, rs, vdd, gLo, gHi, (double)n, rlo, rhi, (double)m});
+        if (tableIO().take(td.y) && tableIO().take(ts.y) && fits()) {}   // replayed (TableIO)
         else if (m > 1) parallelRows(m, [&](int k) {
             const double v = rlo + (rhi - rlo) * k / (m - 1);
             for (int i = 0; i < n; ++i) { double d, s; solve(gLo + (gHi - gLo) * i / (n - 1), v, d, s); td.at(i, k) = (float)d; ts.at(i, k) = (float)s; }
@@ -282,7 +405,7 @@ struct CSStage {
             for (int i = 0; i < n; ++i) { td.at(i, 1) = td.at(i, 0); ts.at(i, 1) = ts.at(i, 0); }
         }
         tableIO().put(td.y); tableIO().put(ts.y);
-        td.finalize(); ts.finalize();
+        td.finalize(m > 2); ts.finalize(m > 2);
         solve(0, vdd, vdq, vsq);
         // where the junction starts to conduct (vg - vs = 0.3 V)
         vgOn = bisect([&](double g) { double d, s; solve(g, vdd, d, s); return (g - s) - 0.3; }, gLo, gHi, 60);
@@ -306,6 +429,7 @@ struct CSStage {
     }
     inline void at(double vg, double rail, double& vd, double& vs) const { vd = td(vg, rail); vs = ts(vg, rail); }
     inline double drain(double vg, double rail) const { return nr > 1 ? td(vg, rail) : td.row0(vg); }
+    inline double drainSlopes(double vg, double rail, double& sg, double& sr) const { return td.withSlopes(vg, rail, sg, sr); }   // and the drain's slopes against the gate and the rail
     inline double drainMean(double va, double vb, double rail) const { return td.mean(va, vb, nr > 1 ? rail : rlo); }   // the mean over the gate moving va -> vb (ADAA)
     // the input capacitance at the bias (gate at 0 V for the preamp stages)
     double inputCap(double vg0) const {
@@ -336,7 +460,23 @@ struct CSStage {
             if (!(n > lo && n < hi) || std::abs(f) > 0.5 * fPrev) n = 0.5 * (lo + hi);
             fPrev = std::abs(f); g = n;
         }
-        return g;
+        countUnsolved(true); return g;
+    }
+    // (2026-12-24, speed) the same root from a nearby start (the gate's own prediction), with its slope against v: Newton, the source's
+    // value and slope from one read, and a step final once what it leaves, the junction's curvature times its square
+    // (s^2 / 2 VT, less where the source resistance shares the slope), is under 1e-12 V. Six steps at most, then gateSolve
+    double gateFrom(double v, double r, double rail, double lo0, double start, double& slope) const {
+        const double ir = 1 / r; double g = start;
+        if (g > lo0 && g <= v) for (int it = 0; it < 6; ++it) {
+            double dts; const double vgs = g - ts.withSlope(g, rail, dts), ex = std::exp(std::min(vgs / J201::VT, 80.0)), gj = J201::IS / J201::VT * ex * (1 - dts);
+            const double df = ir + gj, st = ((v - g) * ir - J201::IS * (ex - 1)) / df;
+            if (!(std::abs(st) < 0.3 && gj >= 0)) break;
+            g = std::min(g + (gj > 1e-3 * ir && st > 2 * J201::VT ? 2 * J201::VT : st), v); if (!(g > lo0)) break;   // (from below, the exponential runs ahead of its tangent; the root is never over v)
+            if (st * st * gj < 2e-12 * J201::VT * df) { slope = ir / df; return g; }
+        }
+        g = gateSolve(v, r, rail, lo0);
+        double dts; const double vgs = g - ts.withSlope(g, rail, dts), gj = J201::IS / J201::VT * std::exp(std::min(vgs / J201::VT, 80.0)) * (1 - dts);
+        slope = ir / (ir + gj); return g;
     }
     // the clamped gate voltage tabulated over the source voltage (and the rail) for one source resistance: rebuilt when
     // that resistance changes (a pot moves), read by linear interpolation every sample
@@ -363,7 +503,10 @@ struct CSStage {
     void buildClampR(double rLo, double rHi, int rows, double vmax, int n = 1201) {
         clampR = 0; clampV1 = vmax;
         clampT.init(vgOn, vmax, n, std::log(rLo), std::log(rHi), rows);
-        if (!tableIO().take(clampT.y)) parallelRows(rows, [&](int k) {
+        auto fits = [&] { for (int q = 0; q < 6; ++q) { const int i = (n - 1) * q / 5, k = (rows - 1) * (q % 3) / 2;
+            if (!tableIO().fits(clampT.at(i, k), gateExact(vgOn + (vmax - vgOn) * i / (n - 1), std::exp(clampT.r0 + k / clampT.ir), vdd), 2e-6)) return false; } return true; };
+        tableIO().key({2, rd, rs, vdd, vgOn, vmax, (double)n, rLo, rHi, (double)rows});
+        if (!(tableIO().take(clampT.y) && fits())) parallelRows(rows, [&](int k) {
             const double r = std::exp(clampT.r0 + k / clampT.ir);
             for (int i = 0; i < n; ++i) clampT.at(i, k) = (float)gateExact(vgOn + (vmax - vgOn) * i / (n - 1), r, vdd);
         });
@@ -416,30 +559,36 @@ struct CSBypassed {
     // (1.3) the bypass cap integrated by the trapezoidal rule, the source node solved within the sample (secant steps) (the drain then
     // read at the new source): until 1.3 forward Euler, whose first-order error (a flat -60 dB re the signal at 8x, four times
     // smaller at 32x) was most of the preamp's difference from the 32x reference; now under -85 dB
-    double fPrev = 0, dfPrev = 0;   // the source node's net current at the last sample (the rule's other end), and its slope against the source voltage
+    double fPrev = 0;   // the source node's net current at the last sample (the rule's other end)
     inline double tick(double v, double r) {
-        auto f = [&](double s, double& vd, double& x) { x = junction(v - s, r, J201::IS, J201::VT); const double ig = x < v - s ? (v - s - x) / r : 0.0;
-            vd = td(x, s); return (vdd - vd) * grd + ig - s * grs; };
-        // secant iterations from the forward step, the slope carried from the last sample (the node's conductance barely moves)
-        double vd, x, s = vs + kc * fPrev, fs_ = f(s, vd, x), d = dfPrev;
+        // (2026-12-24, speed) Newton from the forward step with the node's own slope d (the table's two slopes, the gate following the source, less
+        // where it conducts), the drain carried along its slope with the last step: what a step leaves is the curvature times its square
+        // (under 1e-10 V at 1e-5 V), so one evaluation nearly always does
+        double vd, dvd, x, gx, d, s = vs + kc * fPrev, fs_;
+        auto f = [&](double sn) {
+            x = junction(v - sn, r, J201::IS, J201::VT); double ig = 0; gx = 1;   // gx: d x / d (v - s)
+            if (x < v - sn) { ig = (v - sn - x) / r; const double gj = (ig + J201::IS) / J201::VT; gx = 1 / (1 + r * gj); }
+            double sx, ss; vd = td.withSlopes(x, sn, sx, ss); dvd = ss - gx * sx; d = -dvd * grd - (1 - gx) / r - grs;
+            return (vdd - vd) * grd + ig - sn * grs; };
+        fs_ = f(s);
+        bool ok = false;
         for (int it = 0; it < 8; ++it) {
-            const double st = (s - vs - 0.5 * kc * (fPrev + fs_)) / (1 - 0.5 * kc * d), sn = s - st;
-            if (std::abs(st) < 1e-9) { s = sn; fs_ -= d * st; break; }   // the last correction, under a nanovolt, taken on the slope
-            double vn, xn; const double fn = f(sn, vn, xn);
-            if (std::abs(sn - s) > 1e-12) d = (fn - fs_) / (sn - s);
-            s = sn; fs_ = fn; vd = vn; x = xn;
+            const double st = (s - vs - 0.5 * kc * (fPrev + fs_)) / (1 - 0.5 * kc * d);
+            s -= st; if (std::abs(st) < 1e-5) { fs_ -= d * st; vd -= dvd * st; x += gx * st; ok = true; break; }
+            fs_ = f(s);
         }
-        vs = s; fPrev = fs_; dfPrev = d; vg = x + vs; vsBias += kBias * (vs - vsBias);
+        countUnsolved(!ok);
+        vs = s; fPrev = fs_; vg = x + vs; vsBias += kBias * (vs - vsBias);
         return vd - vdq;
     }
 };
 
 // source follower: source voltage tabulated over the gate voltage (gate below the source: no conduction)
 struct Follower {
-    double rs = 56e3, vdd = 30; Tab1 t; double q = 0;
+    double rs = 56e3, vdd = 30, vtop = 0; Tab1 t; double q = 0;   // vtop: the gate table's top (0: vdd)
     void build(double vgq) {
-        t.init(0, vdd, 3001);
-        for (int i = 0; i < 3001; ++i) { const double g = vdd * i / 3000;
+        const double top = vtop > 0 ? vtop : vdd; t.init(0, top, 3001);
+        for (int i = 0; i < 3001; ++i) { const double g = top * i / 3000;
             t.y[(size_t)i] = (float)bisect([&](double s) { return s / rs - J201::id(g - s, std::max(vdd - s, 0.0)); }, 0.0, std::max(g + 1.0, 0.5), 70); }
         t.finalize();
         q = t(vgq);
@@ -447,63 +596,71 @@ struct Follower {
     inline double tick(double vg) const { return t(vg) - q; }
 };
 
-// trilinear table over (x, c, r)
+// table over (x, c, r): cubic along x, a quadratic spline across c and across the rail's rows r (Row3)
 struct Tab3 {
     std::vector<float> y, cf; double x0, ix, c0, ic, r0, ir; int nx, nc, nr;
     std::vector<double> P;   // the rows' antiderivatives along x, for pairMean (built by withPrefix)
-    void finalize() { cubicRows(y, nx, cf); }
-    // (1.3) across c the rows are blended by Catmull-Rom (four rows), not linearly: the pair's drains curve with the feedback
-    // gate's swing, and a linear blend's kinks every 0.5 V put the phase inverter's 10-16 kHz products 0.8 dB off ngspice
-    static inline void crw(double g, double* w) { const double g2 = g * g, g3 = g2 * g; w[0] = 0.5 * (-g3 + 2 * g2 - g); w[1] = 0.5 * (3 * g3 - 5 * g2 + 2); w[2] = 0.5 * (-3 * g3 + 4 * g2 + g); w[3] = 0.5 * (g3 - g2); }
-    inline void rows4(int j, int* jj) const { for (int q = 0; q < 4; ++q) jj[q] = std::min(std::max(j - 1 + q, 0), nc - 1); }
+    void finalize() { cubicRows(rowSpline(rowSpline(y, nr), nc, (size_t)nx), nx, cf); }
+    // (1.3) across c the rows are blended smoothly, not linearly: the pair's drains curve with the feedback gate's swing, and a linear blend's
+    // kinks every 0.5 V put the phase inverter's 10-16 kHz products 0.8 dB off ngspice (until 2026-12-25 Catmull-Rom, four rows)
     void withPrefix() { cubicPrefix(cf, nx, P); }
     void init(double xa, double xb, int n, double ca, double cb, int m, double ra, double rb, int l) {
         x0 = xa; nx = n; ix = (n - 1) / (xb - xa); c0 = ca; nc = m; ic = (m - 1) / (cb - ca); r0 = ra; nr = l; ir = (l - 1) / (rb - ra);
         y.assign((size_t)n * m * l, 0.f);
     }
     float& at(int i, int j, int k) { return y[((size_t)k * nc + j) * nx + i]; }
-    inline double operator()(double x, double c, double r) const {
-        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = cellOf(t), j = cellOf(u), k = cellOf(v); const double f = t - i, g = u - j, h = v - k;
-        double w[4]; int jj[4]; crw(g, w); rows4(j, jj);
-        auto plane = [&](int kk) { double s = 0; for (int q = 0; q < 4; ++q) s += w[q] * cubicAt(&cf[(((size_t)kk * nc + jj[q]) * nx + i) * 4], f); return s; };
-        const double p0 = plane(k), p1 = plane(k + 1); return p0 + h * (p1 - p0);
-    }
-    // two tables on the same grid read at the same point (the indices found once)
-    static inline void pair(const Tab3& A, const Tab3& B, double x, double c, double r, double& a, double& b) {
-        const double t = clampd((x - A.x0) * A.ix, 0.0, A.nx - 1.001), u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
-        const int i = cellOf(t), j = cellOf(u), k = cellOf(v); const double f = t - i, g = u - j, h = v - k;
-        double w[4]; int jj[4]; crw(g, w); A.rows4(j, jj);
-        auto plane = [&](const Tab3& T, int kk) { double s = 0; for (int q = 0; q < 4; ++q) s += w[q] * cubicAt(&T.cf[(((size_t)kk * T.nc + jj[q]) * T.nx + i) * 4], f); return s; };
-        const double a0 = plane(A, k), a1 = plane(A, k + 1), b0 = plane(B, k), b1 = plane(B, k + 1);
-        a = a0 + h * (a1 - a0); b = b0 + h * (b1 - b0);
-    }
-    // two tables' means over x in [xa, xb] at (c, r) (first-order ADAA; both need withPrefix)
+    inline double operator()(double x, double c, double r) const { double s; return withSlope(place(c, r), x, s); }
+    // two tables' values, and their means over x in [xa, xb] at (c, r) (first-order ADAA; needs withPrefix); dr (when asked): the slopes along r
+    static inline void pair(const Tab3& A, const Tab3& B, double x, double c, double r, double& a, double& b, double* dr = nullptr) { pairMean(A, B, x, x, c, r, a, b, dr); }
     // A move under half a cell reads the interpolant at its middle instead: the mean and the middle differ by f'' dx^2 / 24,
     // far under the tables' own accuracy there, and only the fast moves that alias (a stage flipping within a sample) take
     // the antiderivatives, so the cost stays near a plain read
-    static inline void pairMean(const Tab3& A, const Tab3& B, double xa, double xb, double c, double r, double& a, double& b) {
-        if (std::abs(xb - xa) * A.ix < 0.5) { pair(A, B, 0.5 * (xa + xb), c, r, a, b); return; }
-        const double u = clampd((c - A.c0) * A.ic, 0.0, A.nc - 1.001), v = clampd((r - A.r0) * A.ir, 0.0, A.nr - 1.001);
-        const int j = cellOf(u), k = cellOf(v); const double g = u - j, h = v - k, ta = (xa - A.x0) * A.ix, tb = (xb - A.x0) * A.ix;
-        double w[4]; int jj[4]; crw(g, w); A.rows4(j, jj); const int nx = A.nx;
-        auto m4 = [&](const Tab3& T) {
-            double p0 = 0, p1 = 0;
-            for (int q = 0; q < 4; ++q) { p0 += w[q] * rowMean(T.cf, T.P, (size_t)k * T.nc + jj[q], nx, ta, tb); p1 += w[q] * rowMean(T.cf, T.P, (size_t)(k + 1) * T.nc + jj[q], nx, ta, tb); }
-            return p0 + h * (p1 - p0); };
-        a = m4(A); b = m4(B);
+    static inline void pairMean(const Tab3& A, const Tab3& B, double xa, double xb, double c, double r, double& a, double& b, double* dr = nullptr) {
+        const At p = A.place(c, r); double s, d[2]; a = A.meanShift(p, xa, xb, s, d[0]); b = B.meanShift(p, xa, xb, s, d[1]); if (dr) { dr[0] = d[0]; dr[1] = d[1]; }
     }
-    // the same interpolant and its slope along x (the derivative of the Catmull-Rom cubic, blended as the values are)
-    inline double withSlope(double x, double c, double r, double& dydx) const {
-        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001), u = clampd((c - c0) * ic, 0.0, nc - 1.001), v = clampd((r - r0) * ir, 0.0, nr - 1.001);
-        const int i = cellOf(t), j = cellOf(u), k = cellOf(v); const double f = t - i, g = u - j, h = v - k;
-        double w[4]; int jj[4]; crw(g, w); rows4(j, jj);
-        auto plane = [&](int kk, double& d) { double s = 0; d = 0;
-            for (int q = 0; q < 4; ++q) { const float* p = &cf[(((size_t)kk * nc + jj[q]) * nx + i) * 4]; s += w[q] * cubicAt(p, f); d += w[q] * cubicSlope(p, f) * ix; }
-            return s; };
-        double d0, d1; const double p0 = plane(k, d0), p1 = plane(k + 1, d1);
-        dydx = d0 + h * (d1 - d0); return p0 + h * (p1 - p0);
+    // (2026-12-24, speed) one place (c, r) on the other two axes, for any table on this grid: the nine rows it reads, their weights and those of the slope along r.
+    // The interpolant along x there is one cubic a cell, the rows' blended by those weights (blend), so its values, slopes, secants and
+    // means at several x cost one blend a cell instead of nine cubics a point
+    struct At { size_t row[9]; double w[9], d[9]; };
+    inline At place(double c, double r) const {
+        const Row3 R((r - r0) * ir, nr), S((c - c0) * ic, nc); At a;
+        for (int k = 0; k < 3; ++k) for (int q = 0; q < 3; ++q) { const int n = 3 * k + q; a.row[n] = ((size_t)(R.k + k) * nc + (size_t)(S.k + q)) * nx; a.w[n] = S.w[q] * R.w[k]; a.d[n] = S.w[q] * R.d[k]; }
+        return a;
     }
+    inline void sum(const At& a, const double* w, int i, double* q) const {
+        double t[4] = {}; for (int n = 0; n < 9; ++n) { const float* p = &cf[(a.row[n] + (size_t)i) * 4]; for (int m = 0; m < 4; ++m) t[m] += w[n] * p[m]; }
+        for (int m = 0; m < 4; ++m) q[m] = t[m];
+    }
+    inline void blend(const At& a, int i, double* q) const { sum(a, a.w, i, q); }
+    // the value, its slope and half its second derivative along x; C keeps the cell's blend for the next x (an iteration rarely leaves the cell)
+    struct Cell { int i = -1; double q[4]; };
+    inline double withSlope(const At& a, Cell& C, double x, double& dydx, double& half2) const {
+        const double t = clampd((x - x0) * ix, 0.0, nx - 1.001); const int i = cellOf(t); const double f = t - i; if (i != C.i) { blend(a, i, C.q); C.i = i; } const double* q = C.q;
+        dydx = (q[1] + f * (2 * q[2] + 3 * f * q[3])) * ix; half2 = (q[2] + 3 * f * q[3]) * ix * ix; return q[0] + f * (q[1] + f * (q[2] + f * q[3]));
+    }
+    inline double withSlope(const At& a, double x, double& dydx) const { Cell C; double h; return withSlope(a, C, x, dydx, h); }
+    inline void blendR(const At& a, int i, double* q) const { sum(a, a.d, i, q); }   // the same for the slope along r (per row)
+    inline void blend2(const At& a, int i, double* q, double* e) const {   // both, from one read
+        double t[4] = {}, u[4] = {}; for (int n = 0; n < 9; ++n) { const float* p = &cf[(a.row[n] + (size_t)i) * 4]; const double w = a.w[n], d = a.d[n]; for (int m = 0; m < 4; ++m) { const double v = p[m]; t[m] += w * v; u[m] += d * v; } }
+        for (int m = 0; m < 4; ++m) { q[m] = t[m]; e[m] = u[m]; }
+    }
+    // the mean over x in [xa, xb] (first-order ADAA, as pairMean), its slope against a shift of both ends (the secant), and its slope along r
+    inline double meanShift(const At& p, double xa, double xb, double& slope, double& dr) const {
+        const double ta = (xa - x0) * ix, tb = (xb - x0) * ix, d = tb - ta, ca = clampd(ta, 0.0, nx - 1.001), cb = clampd(tb, 0.0, nx - 1.001);
+        const int i = cellOf(ca), j = cellOf(cb); const double f = ca - i, g = cb - j; double a[4], b[4], q[4]; const double tm = clampd((0.5 * (xa + xb) - x0) * ix, 0.0, nx - 1.001); const int m = cellOf(tm);
+        if (m == i) blend2(p, i, a, q); else { blend(p, i, a); blendR(p, m, q); }
+        auto at = [](const double* q, double e) { return q[0] + e * (q[1] + e * (q[2] + e * q[3])); };
+        const bool one = i == j && ca == ta && cb == tb; if (i != j) blend(p, j, b); const double* e = i == j ? a : b;
+        if (one) slope = (a[1] + a[2] * (f + g) + a[3] * (f * f + f * g + g * g)) * ix;   // the cubic's own secant
+        else if (std::abs(d) > 1e-9) slope = (at(e, g) - at(a, f)) / d * ix;
+        else slope = (a[1] + f * (2 * a[2] + 3 * f * a[3])) * ix;
+        dr = at(q, tm - m) * ir;   // along r: the middle's
+        if (std::abs(d) < 0.5) return m == i ? at(a, tm - m) : at(e, tm - m);   // (a move under half a cell: the middle, as pairMean)
+        double Pa = 0, Pb = 0; for (int n = 0; n < 9; ++n) { Pa += p.w[n] * P[p.row[n] + (size_t)i]; Pb += p.w[n] * P[p.row[n] + (size_t)j]; }
+        auto in = [](const double* q, double e) { return e * (q[0] + e * (q[1] / 2 + e * (q[2] / 3 + e * (q[3] / 4)))); };
+        return (Pb + in(e, g) + (tb - cb) * at(e, g) - (Pa + in(a, f) + (ta - ca) * at(a, f))) / d;
+    }
+    inline double withSlope(double x, double c, double r, double& dydx) const { return withSlope(place(c, r), x, dydx); }
 };
 
 // self-biased differential pair (the phase inverter): drains rda / rdb to the rail, sources joined through rb to the
@@ -518,7 +675,10 @@ struct DiffPair {
     // real leak once the pair is driven into cutoff, where the junction stops following (a hot Master: the coupling cap's
     // charge, and so the pair's bias shift, are then the netlist's)
     double rl1 = 0, rl2 = 0;
-    static constexpr double U_LO = -30, U_HI = 14;
+    // (1.4) the table's spans, fitted to this circuit's swings: over 48 hard settings (every knob to its end, the input to 4x a hot DI) gate 1
+    // stays in -1.41..1.10 V and gate 2 in -0.76..0.87 V about rest. (Until 1.4 -30..14 V and +-4 V, an older circuit's: the cells were so
+    // coarse that on a sagged rail the drains sat 0.1 V rms, 0.9 V at worst, off the pair's own exact solve, +0.46 dB at 12.7 kHz.)
+    static constexpr double U_LO = -3.5, U_HI = 3.5, C_SPAN = 1.125;
     // tq: gate 1's junction charge (pC; Cgs to the tail's source, Cgd to drain A), for GateCharge
     Tab3 ta, tb, tg, tq; Tab1 qa, qb, qj; double rail0 = 33, uOn = 0;   // uOn: below this gate-1 swing its junction current is nil
     // gates at absolute voltages g1, g2: drain voltages and gate 1's junction current
@@ -555,6 +715,11 @@ struct DiffPair {
         I = ia + ib + J201::ig(g1 - vs) + J201::ig(g2 - vs); jj = jOf(I); vsOut = vs;
         ig1 = J201::ig(g1 - vs) + ja + (g1 - jj) * c1;
     }
+    // the drains and the junction at rest on this rail (one place, three tables on one grid)
+    inline void rest(double rail, double& a, double& b, double& j) const {
+        const double t = clampd((rail - qa.x0) * qa.inv, 0.0, qa.y.size() - 1.001); const int i = cellOf(t); const double f = t - i; const size_t n = (size_t)i * 4;
+        a = cubicAt(&qa.c[n], f); b = cubicAt(&qb.c[n], f); j = cubicAt(&qj.c[n], f);
+    }
     // small-signal at the nominal rail: how far the junction follows gate 1 (kj), drain A's gain from gate 1 (av),
     // the source node's follow (as), and the bias voltages that set gate 1's junction capacitances
     double kj = 0, av = 0, as = 0, vgs0 = 0, vgd0 = 0;
@@ -574,13 +739,20 @@ struct DiffPair {
     }
     void build(double railLo, double railHi, int m, double nominal) {
         rail0 = nominal; smallSignal(nominal);
-        // gate 1's swing from U_LO to U_HI: a hot Master drives it to -21 V (harder playing further) (its coupling cap's charge on top of the
-        // swing), where the pair is cut off and gate 1's leak current is all the netlist's (see rl1); the table must reach it
-        const int NU = 757, NC = 33;   // (1.3) converged: doubling either axis moves the 10-16 kHz products under 1 dB of residual
-        ta.init(U_LO, U_HI, NU, -4, 4, NC, railLo, railHi, m); tb = ta; tg = ta; tq = ta;
+        const int NU = 244, NC = 37;   // with 25 rail rows (1 V); tests/pair_table_test.cpp holds them to the exact solve
+        ta.init(U_LO, U_HI, NU, -C_SPAN, C_SPAN, NC, railLo, railHi, m); tb = ta; tg = ta; tq = ta;
         qa.init(railLo, railHi, m); qb.init(railLo, railHi, m); qj.init(railLo, railHi, m);
         auto& io = tableIO();
-        const bool replayed = io.take(ta.y) && io.take(tb.y) && io.take(tg.y) && io.take(tq.y) && io.take(qa.y) && io.take(qb.y) && io.take(qj.y);
+        auto fits = [&] { for (int q = 0; q < 8; ++q) {
+            const int i = (NU - 1) * (q + 1) / 9, jc = (NC - 1) * (q % 4) / 3, k = (m - 1) * (q % 3) / 2; const double v = railLo + (railHi - railLo) * k / (m - 1), j0 = junction0(v),
+                u = U_LO + (U_HI - U_LO) * i / (NU - 1), c = -C_SPAN + 2 * C_SPAN * jc / (NC - 1);
+            double a0, b0, g0, a, b, g, jj, vs, c1, c2; solve(j0, j0, v, a0, b0, g0); solveJS(j0 + c + u, j0 + c, v, a, b, g, jj, vs); if (rl1 > 0) g -= (c + u) * (1 - kj) / rl1;
+            using DQ = rootstock::dsp::DepletionCharge<rootstock::dsp::j201::Junctions>; const double g1 = j0 + c + u, cq = 1e12 * (rootstock::dsp::j201::Junctions::cgs0 * DQ::exact(g1 - vs, c1) + rootstock::dsp::j201::Junctions::cgd0 * DQ::exact(g1 - a, c2));
+            if (!io.fits(qa.y[(size_t)k], a0, 2e-6) || !io.fits(qb.y[(size_t)k], b0, 2e-6) || !io.fits(qj.y[(size_t)k], j0, 2e-6)
+                || !io.fits(ta.at(i, jc, k), a - a0, 2e-6) || !io.fits(tb.at(i, jc, k), b - b0, 2e-6) || !io.fits(tg.at(i, jc, k), g, 1e-12) || !io.fits(tq.at(i, jc, k), cq, 1e-5)) return false; }
+            return true; };
+        io.key({3, rda, rdb, rb, rt, rl1, rl2, U_LO, U_HI, C_SPAN, (double)NU, (double)NC, railLo, railHi, (double)m, nominal});
+        const bool replayed = io.take(ta.y) && io.take(tb.y) && io.take(tg.y) && io.take(tq.y) && io.take(qa.y) && io.take(qb.y) && io.take(qj.y) && fits();
         if (!replayed) parallelRows(m * NC, [&](int row) {
             const int k = row / NC, jc = row % NC;
             const double v = railLo + (railHi - railLo) * k / (m - 1), j0 = junction0(v);
@@ -588,7 +760,7 @@ struct DiffPair {
             if (jc == 0) { qa.y[(size_t)k] = (float)a0; qb.y[(size_t)k] = (float)b0; qj.y[(size_t)k] = (float)j0; }
             double hint = 1e300;
             for (int i = 0; i < NU; ++i) {
-                const double u = U_LO + (U_HI - U_LO) * i / (NU - 1), c = -4 + 8.0 * jc / (NC - 1);
+                const double u = U_LO + (U_HI - U_LO) * i / (NU - 1), c = -C_SPAN + 2 * C_SPAN * jc / (NC - 1);
                 double a, b, g, jj, vs; solveJS(j0 + c + u, j0 + c, v, a, b, g, jj, vs, hint); hint = vs;
                 if (rl1 > 0) g -= (c + u) * (1 - kj) / rl1;   // the linear part of gate 1's leak is the drive network's (see rl1)
                 ta.at(i, jc, k) = (float)(a - a0); tb.at(i, jc, k) = (float)(b - b0); tg.at(i, jc, k) = (float)g;
@@ -601,14 +773,14 @@ struct DiffPair {
         // the smallest gate-1 swing (any feedback swing, any rail) at which its junction passes 1 pA
         uOn = 14;
         for (int k = 0; k < m; ++k) for (int jc = 0; jc < NC; ++jc) for (int i = 0; i < NU; ++i)
-            if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -4 + 8.0 * jc / (NC - 1) + (U_LO + (U_HI - U_LO) * i / (NU - 1))); break; }
+            if (tg.at(i, jc, k) > 1e-12) { uOn = std::min(uOn, -C_SPAN + 2 * C_SPAN * jc / (NC - 1) + (U_LO + (U_HI - U_LO) * i / (NU - 1))); break; }
         uOn -= 0.25;
     }
     // g1, g2: the gates' AC swings (signal, feedback); AC outputs
     inline void tick(double g1, double g2, double rail, double& oa, double& ob) const { Tab3::pair(ta, tb, g1 - g2, g2, rail, oa, ob); }
     // the same, as the mean over gate 1 moving from g1a to g1b in the sample (gate 2 and the rail held): first-order ADAA, so
     // a drive that flips the pair within a sample does not alias as a step would
-    inline void tickMean(double g1a, double g1b, double g2, double rail, double& oa, double& ob) const { Tab3::pairMean(ta, tb, g1a - g2, g1b - g2, g2, rail, oa, ob); }
+    inline void tickMean(double g1a, double g1b, double g2, double rail, double& oa, double& ob, double* dr = nullptr) const { Tab3::pairMean(ta, tb, g1a - g2, g1b - g2, g2, rail, oa, ob, dr); }
     // gate 1 behind a Thevenin source (v0, r), with gate 2 at g2: the voltage that balances gate 1's junction current
     // drop: the previous solve's v0 - gate (the caller keeps it, one per gate): the next solve starts there, since at the
     // oversampled rate the drop barely moves from one sample to the next
@@ -621,7 +793,7 @@ struct DiffPair {
         // leak is the swing under uOn a sure no-current)
         if (v0 < uOn) {   // the junction is off: only the leak's own part, smooth and far weaker than 1 / r, so one Newton step from v0
             if (rl1 <= 0) { drop = 0; return v0; }
-            double s; const double i0 = tg.withSlope(v0 - g2, g2, rail, s);
+            double s; const double i0 = tg.withSlope(tg.place(g2, rail), v0 - g2, s);
             drop = r * i0 / (1 + r * s); return v0 - drop;
         }
         auto ig = [&](double g) { return tg(g - g2, g2, rail); };
@@ -635,10 +807,17 @@ struct DiffPair {
         // quadratically: after a step under 1e-7 V the root is closer than 1e-12 V
         // f(v0) = -ig(v0): with gate 1 conducting it is negative and the root is under v0; with the leak's current flowing in
         // (the pair cut off) it is positive and the root is above v0
+        // (2026-12-24, speed) from the last drop, plain Newton, a step final once what it leaves (the interpolant's own curvature times its
+        // square) is under 1e-12 V; the bracketed solve below if it does not settle
+        { const Tab3::At at = tg.place(g2, rail); Tab3::Cell C; const double ir = 1 / r; double g = v0 - drop, s, h;
+          for (int it = 0; it < 6; ++it) {
+              const double ii = tg.withSlope(at, C, g - g2, s, h), G = ir + s, st = ((v0 - g) * ir - ii) / G; if (!(std::abs(st) < 0.1 && s > -0.5 * ir)) break;
+              g += st; if (std::abs(h) * st * st < 1e-12 * G && std::abs(st) < 1e-3) { drop = v0 - g; return g; } } }
         const bool above = ig(v0) < 0;
         double lo = above ? v0 : -1e300, hi = above ? 1e300 : v0, g = v0 - drop;
         if (!(g > lo && g < hi)) g = v0;
         double s, ii = tg.withSlope(g - g2, g2, rail, s);
+        bool ok = false;
         for (int it = 0; it < 50; ++it) {
             const double f = (v0 - g) / r - ii; if (f > 0) lo = g; else hi = g;
             const double df = -1 / r - s;
@@ -648,9 +827,10 @@ struct DiffPair {
                 if (hi > 1e299) { hi = v0 + 2; while (ig(hi) * r < v0 - hi) hi += 2; }
                 if (!(n > lo && n < hi)) n = 0.5 * (lo + hi);
             }
-            if (std::abs(n - g) < 1e-7) { g = n; break; }
+            if (std::abs(n - g) < 1e-7) { g = n; ok = true; break; }
             g = n; ii = tg.withSlope(g - g2, g2, rail, s);
         }
+        countUnsolved(!ok);
         drop = v0 - g; return g;
     }
 };
@@ -678,16 +858,22 @@ template <class Q> struct GateCharge {
     inline void thevenin(double v0, double r, double& v, double& rr) const { const double d = 1 / (1 + r * gq); v = (v0 - r * hq) * d; rr = r * d; }
     inline bool near(double g) const { return std::abs(g - vgp) <= TOL_V; }
     inline void commit(double g) { ia = gq * g + hq; qa = qp + ce * (g - vgp); g3 = g2; g2 = g1; g1 = g; }
-    // (1.3.2) the charge's history current, handed to a network's capacitor across the same two nodes (its history: hist -= takeCurrent()).
-    // With a history each, the trapezoidal rule leaves a current circling between the two that no node voltage shows and that grows by
-    // the same step with every note: unheard until an effect came in, which then popped, louder the longer the amp had been played
+    // (1.4) the charge's history current, handed to a network's capacitor across the same two nodes (its history: hist -= takeCurrent()).
+    // With a history each, the trapezoidal rule leaves a current circling between the two that no node voltage shows and that grew by
+    // the same step with every note (35 mA after 60): unheard until the network changed, when an effect came in (-36 dB re the note after 150)
     inline double takeCurrent() { const double i = ia; ia = 0; return i; }
 };
 // the phase inverter's gate 1: its charge over its swing with gate 2 and the rail where they are this sample
-struct PairQ { const Tab3* t = nullptr; double g2 = 0, rail = 0; inline double withSlope(double v, double& s) const { return t->withSlope(v - g2, g2, rail, s); } };
+// (2026-12-24, speed) at: those two's place in the table, found once a sample (at2)
+struct PairQ {
+    const Tab3* t = nullptr; double g2 = 0, rail = 0; Tab3::At at = {};
+    inline void at2(double g2_, double rail_) { g2 = g2_; rail = rail_; at = t->place(g2, rail); }
+    inline double withSlope(double v, double& s) const { return t->withSlope(at, v - g2, s); }
+};
 // V1's charge read at the stage's source voltage, smoothed (its bias, not its ripple: against ngspice the ripple read through the
 // table put V1's gain 0.02 dB off at every frequency; at the smoothed bias V1 matches to 0.00 dB)
-struct BypassedQ { const Tab2* t = nullptr; double vs = 0; inline double withSlope(double v, double& s) const { return t->withSlope(v - vs, vs, s); } };
+// cpf (1.4): a linear capacitor from the gate to ground (pF), C_GIN, integrated with the junction's charge
+struct BypassedQ { const Tab2* t = nullptr; double vs = 0, cpf = 0; inline double withSlope(double v, double& s) const { const double q = t->withSlope(v - vs, vs, s); s += cpf; return q + cpf * v; } };
 // a Tab2 read at a fixed second coordinate (a fixed-rail stage's charge over its gate voltage)
 struct Tab2At { const Tab2* t = nullptr; double r = 0; inline double withSlope(double x, double& s) const { return t->withSlope(x, r, s); } };
 
@@ -718,7 +904,8 @@ struct DrainCharge {
     // where the junction's capacitance changes several-fold and a charge kept off its law would drift)
     inline double commit(double vstatic) {
         double vd = b0 * vstatic + z1;
-        for (int it = 0; it < 12 && std::abs(vd + rest - vdp) > TOL_V; ++it) { linearize(vd + rest); vd = b0 * vstatic + z1; }
+        int it = 0; for (; it < 12 && std::abs(vd + rest - vdp) > TOL_V; ++it) { linearize(vd + rest); vd = b0 * vstatic + z1; }
+        countUnsolved(it == 12 && std::abs(vd + rest - vdp) > TOL_V);
         const double va = vd + rest, q = qp + ce * (va - vdp); qb = qa; qa = q; d3 = d2; d2 = d1; d1 = va; return vd;
     }
 };
@@ -744,11 +931,13 @@ struct CoupledGate {
     static void buildCharge(const CSStage& st, double gLo, double gHi, int n, Tab2& q) {
         const int m = std::max(st.nr, 2); const bool fixed = st.nr <= 1;   // a fixed-rail stage: two equal rows about its rail
         q.init(gLo, gHi, n, fixed ? st.vdd - 1 : st.rlo, fixed ? st.vdd + 1 : st.rhi, m);
-        if (!tableIO().take(q.y)) parallelRows(m, [&](int k) { const double v = st.nr > 1 ? st.rlo + (st.rhi - st.rlo) * k / (m - 1) : st.vdd;
-            for (int i = 0; i < n; ++i) { const double vg = gLo + (gHi - gLo) * i / (n - 1); double d, s, c1, c2; st.solve(vg, v, d, s);
-                q.at(i, k) = (float)(1e12 * (CGS0 * DQ::exact(vg - s, c1) + CGD0 * DQ::exact(vg - d, c2))); } });
+        auto point = [&](int i, int k) { const double v = st.nr > 1 ? st.rlo + (st.rhi - st.rlo) * k / (m - 1) : st.vdd, vg = gLo + (gHi - gLo) * i / (n - 1); double d, s, c1, c2;
+            st.solve(vg, v, d, s); return 1e12 * (CGS0 * DQ::exact(vg - s, c1) + CGD0 * DQ::exact(vg - d, c2)); };
+        auto fits = [&] { for (int t = 0; t < 6; ++t) { const int i = (n - 1) * t / 5, k = (m - 1) * (t % 2); if (!tableIO().fits(q.at(i, k), point(i, k), 1e-5)) return false; } return true; };
+        tableIO().key({4, st.rd, st.rs, st.vdd, gLo, gHi, (double)n, st.rlo, st.rhi, (double)m});
+        if (!(tableIO().take(q.y) && fits())) parallelRows(m, [&](int k) { for (int i = 0; i < n; ++i) q.at(i, k) = (float)point(i, k); });
         tableIO().put(q.y);
-        q.finalize();
+        q.finalize(m > 2);
     }
     const Tab2* qT = nullptr;
     double charge(double vg, double rail, double& cap) const { const double q = 1e-12 * qT->withSlope(vg, rail, cap); cap *= 1e-12; return q; }
@@ -770,9 +959,20 @@ struct CoupledGate {
         if (J201::IS * std::exp(std::min((v - st.ts(v, rail)) / J201::VT, 80.0)) * r < 1e-6) return v;
         return st.gateSolve(v, r, rail, on - 1);
     }
-    inline double tick(double vsrc, const CSStage& st, double rail) {   // after prepare()
-        const double veq = vsrc - vc - h * ic; double g = clampGate(st, kv * veq + kb, rt, rail, low);
-        for (int it = 0; it < 8 && std::abs(g - vgp) > TOL_V; ++it) { linearize(st, g, rail); g = clampGate(st, kv * veq + kb, rt, rail, low); }
+    // the same, warm: from a start near the root; slope: d gate / d v (1 while it does not conduct). The 1 uV test is made on the root's own
+    // drop, which is the junction's at v to a few parts in 1e5 there
+    static inline double clampFrom(const CSStage& st, double v, double r, double rail, bool low, double start, double& slope) {
+        slope = 1; const double on = low ? std::min(st.vgOn, st.vgMin) : st.vgOn; if (v <= on) return v;
+        const double g = st.gateFrom(v, r, rail, on - 1, std::min(start, v), slope); if (v - g >= 1e-6) return g;
+        slope = 1; return v;
+    }
+    // gL, vL, sL: the look-ahead's solve against this same linearization (the gate, its Thevenin source, its slope): within 0.2 uV of
+    // vL the gate follows along the slope (what that leaves is under 1e-12 V)
+    inline double tick(double vsrc, const CSStage& st, double rail, double gL, double vL, double sL) {   // after prepare()
+        const double veq = vsrc - vc - h * ic, vth = kv * veq + kb; double sl;
+        double g = std::abs(vth - vL) < 2e-7 ? gL + sL * (vth - vL) : clampFrom(st, vth, rt, rail, low, gL, sl);
+        int it = 0; for (; it < 8 && std::abs(g - vgp) > TOL_V; ++it) { linearize(st, g, rail); g = clampFrom(st, kv * veq + kb, rt, rail, low, g, sl); }
+        countUnsolved(it == 8 && std::abs(g - vgp) > TOL_V);
         const double i = (veq - g) * greq;
         vc += h * (i + ic); ic = i;
         const double q = qp + ce * (g - vgp); qb = qa; qa = q; g3 = g2; g2 = g1; g1 = g;

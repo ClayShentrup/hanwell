@@ -70,14 +70,14 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
     help = kIdle;
     struct Def { const char* id; const char* label; int x, y, d; const char* help; };
     const Def defs[] = {
-        {"gain", "gain", 118, 214, 92, "Gain: a 100k pot on its own smooth law between the first JFET stage and a second one biased to clip early. One continuous sweep: clean at 0-1, the edge of breakup at 3, Plexi / Astoria crunch at 5-6, BE-100 HG at 8, Recto saturation at 9-10."},
-        {"jubilee", "clip", 250, 214, 60, "Clip: what kind of distortion, while Gain sets how much. At 0 the JFET stages do the squashing, soft and round; turned up, the same amount moves to diode strings (two red LEDs one way, a silicon diode the other): a hard, lopsided edge with more even harmonics, at the same loudness. A ganged pot undoes its own drive, so the stage is exactly unity below the strings' knee. Clip acts once the amp is distorting; at clean settings it does little by design (there is no distortion to re-make)."},
-        {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k log, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
+        {"gain", "gain", 118, 214, 92, "Gain: a 100k pot between the first JFET stage and a second one biased to clip early. One continuous sweep: clean at the very bottom, the edge of breakup at about 0.5 to 1, crunch from 1.5 to 3, and heavier from there: a Plexi or Astoria turned up at 6-7, a BE-100 HG at 8, a Recto at 9-10."},
+        {"jubilee", "clip", 250, 214, 60, "Clip: what kind of distortion, while Gain sets how much. An 11-position switch. At 0 the JFET stages do all of it, soft and round; from 1 to 10 more of it comes from strings of LEDs and silicon diodes: a harder, lopsided edge, at about the same loudness. At clean settings it does little."},
+        {"bass", "bass", 400, 214, 60, "Bass: the low end of the tone stack (100k, 220 nF). It sits after the distortion, so it shapes the sound without muddying the gain."},
         {"middle", "middle", 500, 214, 60, "Middle: the tone stack's 2.5k mid control. Pull it back for a scooped rhythm; push it for a voice that cuts."},
         {"treble", "treble", 600, 214, 60, "Treble: the tone stack's 25k treble control with its 4.7 nF cap. The three tone controls lean on each other."},
-        {"presence", "presence", 700, 214, 60, "Presence: 100 nF and a 50k reverse-log pot shunt treble out of the speaker feedback, as on a 2203, so the top end opens up. It works through Feedback: strongest with Feedback high, gentle at the default, subtle below Feedback 5, nothing to act on at 0."},
-        {"master", "master", 850, 214, 60, "Master: a 100k pot on its own smooth law after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Up to about 7 it is mostly volume (the power section stays clean); from about 7.5 to 10 the power section compresses and Sag comes in."},
-        {"sag", "sag", 950, 214, 60, "Sag: the supply's give. At 0 the power amp's rails are stiff; turned up, they droop with the load like a valve rectifier's reservoir (down and back up alike, about 20 ms): earlier breakup when you dig in, a spongier feel, longer notes and some brown-out, with no swell. It works with Master high (about 8.5 to 10, where the power section is driven); below about 8 the supply barely moves and Sag does little."},
+        {"presence", "presence", 700, 214, 60, "Presence: 100 nF and a 50k pot shunt treble out of the speaker feedback, as on a 2203, so the top end opens up. It works through Feedback: strongest with Feedback high, gentle at the default, nothing to act on at 0."},
+        {"master", "master", 850, 214, 60, "Master: a 100k pot after the tone stack: how hard the phase inverter, the power JFETs and the LM3886 are driven. Up to about 7 it is mostly volume (the power section stays clean); from about 7.5 to 10 the power section compresses."},
+        {"sag", "sag", 950, 214, 60, "Sag: the supply's give. At 0 the power amp's rails are stiff; turned up, they droop with the load like a valve rectifier's reservoir: earlier breakup when you dig in, a spongier feel, longer notes and some brown-out, with no swell. It acts from about Master 8 up; below that the supply barely moves."},
         {"feedback", "feedback", 1050, 214, 60, "Feedback: a 100k pot sets how much of the speaker signal (through 62k) returns to the phase inverter: up to about 13 dB of feedback. At 0 the power stage blooms and chimes; turned up, the amp tightens and barks."},
         {"echo", "echo", 400, 370, 60, "Echo: a tape-style echo in the effects loop, after the master. One knob raises its level and its repeats together."},
         {"time", "time", 500, 370, 60, "Time: the echo's delay, 60 ms (slapback) to one second."},
@@ -111,6 +111,24 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
         apvts.addParameterListener(id, this);
         toggles.push_back(std::move(tg));
     }
+    // (1.4) Speaker out: one of four, each its own button
+    struct S { const char* label; const char* help; };
+    const S so[] = {
+        {"line", "Speaker out, Line: the voltage at the speaker's terminals, with no cabinet or microphone. For your own cabinet and mic simulation, or a real guitar speaker."},
+        {"cab", "Speaker out, Cab: the cabinet as heard in front of it, with no microphone."},
+        {"mic classic", "Speaker out, Mic (classic): the cabinet through the close microphone Hanwell has always had. The default."},
+        {"mic sm57", "Speaker out, Mic (SM57): the cabinet with a model of an SM57, on axis, 2.5 cm from the middle of the cone."},
+    };
+    for (int i = 0; i < 4; ++i) {
+        auto tg = std::make_unique<Toggle>(so[i].label);
+        tg->isOn = [this, i] { return (int)(apvts.getRawParameterValue("cabmode")->load() + 0.5f) == i; };
+        tg->onClick = [this, i] { if (auto* prm = apvts.getParameter("cabmode")) { prm->beginChangeGesture(); prm->setValueNotifyingHost(prm->convertTo0to1((float)i)); prm->endChangeGesture(); } };
+        tg->setHelpText(so[i].help);
+        tg->addMouseListener(this, false);
+        addAndMakeVisible(*tg);
+        toggles.push_back(std::move(tg));
+    }
+    apvts.addParameterListener("cabmode", this);
     buildGround();
     setSize(W, H);
     startTimerHz(24);
@@ -118,6 +136,7 @@ Panel::Panel(juce::AudioProcessorValueTreeState& state, std::atomic<float>* lvl)
 
 Panel::~Panel() {
     apvts.removeParameterListener("bright", this);
+    apvts.removeParameterListener("cabmode", this);
     for (auto& k : knobs) k.s->setLookAndFeel(nullptr);
 }
 
@@ -131,6 +150,7 @@ void Panel::timerCallback() {
 void Panel::resized() {
     for (auto& k : knobs) k.s->setBounds(k.x - k.d / 2 - 10, k.y - k.d / 2 - 10, k.d + 20, k.d + 20);
     toggles[0]->setBounds(W - 50 - 100, 42, 100, 30);
+    for (int i = 0; i < 4; ++i) toggles[(size_t)(1 + i)]->setBounds(697 + 138 * (i % 2), 338 + 38 * (i / 2), 130, 30);
 }
 
 // brushed graphite: a matte black ground with fine horizontal grain, drawn once
@@ -179,7 +199,7 @@ void Panel::paint(juce::Graphics& g) {
         spaced(g, kMute, s, juce::Rectangle<float>(x0, 304, x1 - x0, 12), juce::Justification::horizontallyCentred, 2.6f);
     };
     group("DRIVE", 70, 300); group("TONE", 350, 750); group("POWER", 800, 1100);
-    group2("AIR", 350, 650); group2("LEVEL", 1000, 1100);
+    group2("AIR", 350, 650); group2("SPEAKER OUT", 697, 965); group2("LEVEL", 1000, 1100);
 
     // knob labels and values
     for (auto& k : knobs) {
@@ -189,6 +209,7 @@ void Panel::paint(juce::Graphics& g) {
         g.setFont(text(11.f)); g.setColour(kMute);
         const double v = k.s->getValue();
         juce::String val = k.id == "output" ? juce::String(v, 1) + " dB" : k.id == "time" ? juce::String((int)v) + " ms"
+                         : k.id == "jubilee" && v >= 0.5 ? juce::String((int)(v + 0.5))
                          : ((k.id == "jubilee" || k.id == "echo" || k.id == "reverb") && v < 0.05 ? "off" : (k.id == "feedback" && v < 0.2 ? "none" : juce::String(v, 1)));
         g.drawText(val, juce::Rectangle<float>((float)k.x - 60, y + 16, 120, 14), juce::Justification::centred);
     }

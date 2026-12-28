@@ -1,13 +1,14 @@
-"""Clip strings (1.3): two red LEDs one way, one 1N4007 the other (until 1.3: red LED + 2 x 1N4007 / red LED + 1N4007, then two red
+"""Clip strings (1.4: the Jubilee 2555's, a red TLHR5400 and two 1N4007 one way, a red LED and one 1N4007 the other; RS not in the
+closed form; 1.3: two red LEDs one way, one 1N4007 the other (until 1.3: red LED + 2 x 1N4007 / red LED + 1N4007, then two red
 LEDs / one red LED). In series, the
 string's V(I) = sum n_k Vt ln(1 + I/Is_k): one exponential with N = sum n_k and ln Is = sum(n_k ln Is_k) / N, exact
 wherever I >> Is (all of conduction). Checked against ngspice."""
 import numpy as np, subprocess, tempfile, os
 VT = 0.025852
-LED = (93.1e-12, 3.63); D4007 = (7.02767e-9, 1.80803)
+LED = (2.5e-16, 2.0); D4007 = (7.02767e-9, 1.80803)
 def combine(parts):
     N = sum(n for _, n in parts); lnIs = sum(n * np.log(i) for i, n in parts) / N; return N, np.exp(lnIs)
-for name, parts in (("up (2 x red LED)", [("LEDRED", LED), ("LEDRED", LED)]), ("down (1N4007)", [("D1N4007", D4007)])):
+for name, parts in (("up (red LED + 2 x 1N4007, 1.4)", [("TLHR5400", LED), ("D1N4007", D4007), ("D1N4007", D4007)]), ("down (red LED + 1N4007, 1.4)", [("TLHR5400", LED), ("D1N4007", D4007)])):
     N, Is = combine([p for _, p in parts]); nd = len(parts)
     v1m = N * VT * np.log(1e-3 / Is)
     net = f""".include diodes.lib

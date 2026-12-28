@@ -1,0 +1,287 @@
+# Every element of netlist.py: a part the builder fits, or the reason it is not one. names (* allowed; _2 is the second power section) ; part or why ; value or type, "var" where a control sets it ; what it is
+RJBL;part;10M;input bleed
+RJS;part;47;the tip's series resistor, 1 W metal film (Vishay PR01)
+CJIN;part;100n;input coupling, film
+RJBI;part;1.1M;input bias
+DJG1 DJG2;part;BAV199;input clamp to the buffer's own output
+RJGD;part;1k;input clamp's guard feed
+DJGR1 DJGR2;part;BAV99;guard to the op-amp rails
+RJPI;part;1k;input buffer's stopper
+XJB;part;OPA2134;input buffer
+CJOUT;part;10u;input buffer's coupling, 25 V
+RIN1;part;8.2k;input divider
+RIN2;part;1.2k;input divider
+RGST;part;1k;V1's gate stopper
+CGIN;part;2n;V1's gate, C0G
+XJ1 XJ2 XJ3 XJ4;part;PN4338;V1, cold clipper, V2a, follower. InterFET, sheet IF35007 (2N4338 / PN4338 / SMP4338): the J201's die, 50 V, IDSS 0.2-0.6 mA, cutoff 0.3-1.0 V, inside the J201's 0.2-1.0 mA and 0.3-1.5 V (IF35018); or a J201 sorted for 50 V drain to gate
+RDF1 RDF2 RDF3 RDF4;part;220;drain feeds
+CDF1 CDF2 CDF3 CDF4;part;470u;drain feeds, 50 V
+RD1;part;39k;V1's drain
+RS1;part;1.2k;V1's source: 270 + a 2k trimmer, set at the bench
+CS1;part;1.5u;V1's source, film
+CBU1;part;47n;V1's buffer coupling
+RBU1;part;10M;V1's buffer bias
+XBU1;part;OPA2134;V1's buffer
+RBU1F;part;14k;V1's buffer gain
+RBU1G;part;10k;V1's buffer gain
+RGSRT;part;5.11k;ahead of the Gain pot
+RGSRB;part;15.4k;ahead of the Gain pot
+C1;part;220n;ahead of the Gain pot, film
+RGS;part;16k;ahead of the Gain pot
+CGS;part;15n;ahead of the Gain pot, film
+RPGUS;part;9.53k;Gain pot's fixed resistor
+RPGU RPGA;part;var;Gain, the 220k linear module
+RPGUP;part;187k;Gain pot's fixed resistor
+RPGQ;part;2.74k;Gain pot's fixed resistor
+RPGL;part;var;Gain, the 220k log module
+RPGLA;part;221;Gain pot's fixed resistor
+RPGLP;part;162k;Gain pot's fixed resistor
+CBR;part;3.3n;Bright, C0G or film
+RBRS;part;var;Bright's vactrol cell, VTL5C3
+CGA;part;100p;Gain wiper to ground, C0G
+CWIP;part;47p;Gain wiper to ground (C_WIPER), C0G
+XWF;part;OPA2140;Gain wiper's follower
+RWFF RBU5F;part;3.32k;x1.332 stages
+RWFG RBU5G;part;10k;x1.332 stages
+RVA RVB RVPA RVPB RVAD RVPAD;part;var;Clip's bypass crossfade cells, 2 x VTL5C3/2, lit or dark
+RSER;part;15k;R_GATESER, 0.1 %
+RD2;part;68k;cold clipper's drain
+RS2;part;330;cold clipper's source, unbypassed part
+RS2B;part;1.17k;cold clipper's source, bypassed part: 220 + a 2k trimmer, set at the bench
+CS2;part;1u;cold clipper's source, film
+RREA;part;2.67k;buffer reference
+RREB;part;348;buffer reference
+QREF;part;QREF;buffer reference, an NPN
+RREC;part;33.2k;buffer reference
+RRED;part;var;buffer reference: 1.8k + the 1k trimmer TR-BU2
+RREF;part;10k;buffer reference's filter
+CREF;part;47u;buffer reference's filter
+RB2T;part;5.11M;cold clipper's divider
+CB2T;part;15p;cold clipper's divider, C0G
+RB2B;part;3.24M;cold clipper's divider
+CB2B;part;24p;cold clipper's divider: 18 pF C0G and the op-amp's own 6 pF
+XBU2;part;OPA2134;cold clipper's buffer
+RBU2F;part;15.8k;cold clipper's buffer gain
+RBU2G;part;10k;cold clipper's buffer gain
+RJSRC;part;14.3k;after the cold clipper
+C2;part;100n;after the cold clipper, film
+RJ;part;10k;after the cold clipper
+CJJ;part;1n;after the cold clipper, C0G
+RINT;part;100k;V2a's input network
+CINT;part;2.2n;V2a's input network, C0G or film
+RY;part;23.7k;V2a's input network
+CYA;part;120p;V2a's gate to ground, C0G
+RD3;part;100k;V2a's drain
+RS3;part;3.9k;V2a's source
+RS4;part;56k;follower's source
+CB3;part;470n;C_B3IN, PET film
+RB3T;part;1M;follower divider
+RB3B;part;50.5k;follower divider, Clip at 0
+XBU3;part;OPA2134;follower divider's buffer
+XPB;part;OPA2134;post tap's buffer
+XBU5;part;OPA2140;Clip's buffer
+XOA XBK XOH;part;OPA2140;Clip's drive, strings buffer, hold
+RTA1 RTA2;part;2.8k;Clip's T networks
+RTB1 RTB2;part;6083;Clip's T networks, 6.04k 0.1 % + 43.2 ohm 1 % in series
+RTS1 RTS2;part;5.25k;Clip's T networks, 5.23k 0.1 % + 20 ohm 1 % in series
+RNTC1 RNTC2;part;10k;NTC B57330V2103F260
+RCF RCF2;part;var;Clip's switch, drive and hold decks
+RCS;part;4.7k;into the strings
+DU1_* DD1_*;part;TLHR5400;strings, red LED
+DU2_* DU3_*;part;1N4007;strings
+RKB;part;10M;strings buffer's bias
+RHMA RHMB;part;var;Gain following in the hold, the 47k linear module
+RHL;part;1.87k;Gain following in the hold
+RHJ;part;var;Clip's switch, the hold's Gain-following deck
+XEB;part;OPA2140;hold divider's follower
+RB3P;part;var;Clip's switch, the post deck
+RTRC;part;var;TR-CLIP, 10k trimmer
+RKPDT;part;4.32k;post's Gain following
+RKPDB;part;5.76k;post's Gain following
+XKP;part;OPA2134;post's Gain following
+RKPIN;part;121k;post's Gain following
+CKPG;part;470u;post's module leg, bipolar 25 V
+RKPS;part;127k;post's Gain following
+RKPM;part;var;post's Gain following, the 22k log module
+RPT RPB;part;var;Clip's switch, the post tap deck, 10k in all
+CPB;part;47u;post's string, bipolar 25 V
+RSSRC;part;78;the tone stack's source resistance: 78.7 ohm 1 %
+CT;part;4.7n;Treble capacitor, film
+RT1 RT2;part;var;Treble
+RSL;part;3.3k;tone stack slope resistor
+CTB CTM;part;220n;Bass and Middle capacitors, film
+RB;part;var;Bass
+RM;part;var;Middle
+RMA RMB;part;var;Master
+CPI;part;220n;phase inverter's coupling, film
+RL5;part;100k;phase inverter's gate leak
+CPA;part;330p;phase inverter's gate, C0G
+RFP1 RFP2;part;var;Feedback
+RFT;part;150k;Feedback, wiper to top
+CF2;part;220n;feedback coupling, film
+RL6;part;1M;feedback gate leak
+XJ5 XJ6;part;PN4338;phase inverter, a matched pair
+RDA;part;56k;phase inverter's drain
+RDB;part;62k;phase inverter's drain
+RBT;part;430;phase inverter's bias, a 1k trimmer
+RTT;part;1.1k;phase inverter's tail
+CMA CMB;why;;the wiring's stray capacitance at the phase inverter's drains, 10 pF
+CCa CCb;part;1.8n;into the power-character pair, C0G or film
+RSEa RSEb;part;3M;into the power-character pair
+RGLa RGLb;part;220k;power-character gate leaks
+XJaE XJbE;part;PN4338;power-character pair, matched
+RDEa RDEb;part;68k;power-character drains
+RSOa RSOb;part;4.7k;power-character sources
+RVBT;part;100k;power-character gate bias
+RVBB;part;3.09k;power-character gate bias
+CVB;part;47u;power-character gate bias
+CBIa CBIb;part;4.7n;into the drain buffers, film or C0G
+RDTa RDTb RDBa RDBb;part;10M;drain buffers' dividers
+CDTa CDTb CDBa CDBb;part;33p;drain buffers' dividers, C0G
+XBFa XBFb;part;OPA2134;drain buffers
+RDP1 RDN1;part;20k;difference amplifier, 0.1 %
+RDP2 RDN2;part;10k;difference amplifier, 0.1 %
+XDA;part;OPA2134;difference amplifier
+CLI;part;4.7u;C_BLK, film
+RLB;part;23.7k;C_BLK's return
+RLF;part;1k;LM3886's input filter
+CLF;part;1.5n;LM3886's input filter, C0G
+RFB;part;24.9k;feedback
+RGB;part;14.3k;feedback
+CGB;part;4.7u;C_G, film
+RSNS;part;0.1;current sense, 3 W
+XSA;part;OPA1612;sense amplifier
+RSF;part;19.1k;sense amplifier's gain
+RSG;part;1k;sense amplifier's gain
+CSA;part;22u;C_C, film
+RSA;part;698;current feedback
+ROEP ROEN;part;39.2k;TR-OUT's ends
+ROTP ROTN;part;var;TR-OUT, 100k trimmer
+ROI;part;10M;TR-OUT's injection
+XPA;part;LM3886;power amplifier
+RFUP* RFUN*;part;0.0202;the fuse in each LM3886's rail leads: Littelfuse 273 004, 4 A very fast, 125 V DC (its cold resistance)
+LOUT;part;100u;output coil
+RLDC;why;;the output coil's own resistance
+RLOUT;part;47;across the coil, 3 W
+RZB;part;10;Zobel, 3 W
+CZB;part;470n;Zobel, film
+RSE LSE RES LES CES;why;;the speaker
+RNF;part;62k;Presence's network
+RFS;part;7.32k;Presence's network
+CPR;part;100n;Presence, film
+RPR;part;var;Presence
+RST;part;820;Presence's network
+CST;part;10n;Presence's network, C0G or film
+RFEED;part;470;JFET rail's feed, Vishay PR03 3 W (PR03000204700JAC00)
+CJ;part;560u;JFET rail, 50 V (Panasonic EEU-FR1H561)
+REMU;part;100;power-character rail's feed
+CEMU;part;47u;power-character rail
+BRPRE BIRPRE;why;;the LM317HV's behavior; the part is in the Supply row
+R1RPRE;part;120;+30 V
+R2RPRE;part;2.74k;+30 V
+CARPRE CORPRE;part;10u;+30 V
+DARPRE DARP15 DARN15;part;1N4007;regulators' protection
+BRP15 BIRP15 BRN15 BIRN15;why;;the LM317's and LM337's behavior; the parts are in the Supply row
+R1RP15 R1RN15;part;120;+-15 V
+R2RP15 R2RN15;part;1.32k;+-15 V
+CARP15 CORP15 CARN15 CORN15;part;10u;+-15 V
+IRPRE IRP15 IRN15;why;;the regulators' adjust-pin current
+ROPP ROPN;part;2.2;op-amp rails
+COPP COPN;part;1000u;op-amp rails
+CBP CBN;part;10m;reservoirs, 50 V
+RBPE RBNE;why;;the reservoirs' own series resistance
+RSP RSN;why;;the DC form's stand-in for the main transformer's and the bridge's resistance
+VNLP VNLN VAUX VMNA VMNB;why;;transformer windings, held to the named transformers by winding_check.py
+RMNA RMNB;why;;the main transformer's resistance, held to its sheet by winding_check.py
+RSCA RSCB;part;0.215;in each secondary, after its fuse: two Vishay AC10 0.43 in parallel
+DMNA DMNB DMNC DMND;why;;the main bridge, the Supply row's GBU8D, with a diode curve of 1.02 V at 4 A (the sheet: at most 1.0 V)
+VIN;why;;the guitar
+VSENSE VSRPRE VSRP15 VSRN15 VSBPO VSBNO VSGIDp VSGIDn;why;;current probes, 0 V
+BSPK;why;;reads the speaker's voltage, draws nothing
+BCH2P BCH2N BJ2 BE2;why;;the second channel's draw on the shared rails
+BTdp BTdn Rdp Cdp Rdn Cdn BFbpo BFbno;why;;the Sag circuit reduced to its law; the parts form has every part
+RSGI*;part;1k;Sag's x10 amps, 0.1 %
+RSGF?;part;10k;Sag's x10 amps, 0.1 %
+XSGA* XSGR* XSGS* XSGT* XSGF* XSGC* XSGM* XSGE*;part;OPA2140;Sag
+RSGPU;part;470;gate supply's pump, 2 W
+CSGPU;part;10u;gate supply's pump, 100 V
+DSGP1 DSGP2;part;1N4007;gate supply's pump
+VSGPC SSGPU VSGAUX DSGAUXH;why;;start aids for the operating point, gone after 0.25 s
+RSGAUX;why;;the gate supply's pump reduced to its source resistance, 470 ohm + 1 / (50 Hz x 10 uF); the pump itself is RSGPU, CSGPU, DSGP1, DSGP2
+CSGAUX;part;100u;gate supply, 25 V
+DSGAUX;part;BZX79C12;gate supply
+RSGR1* RSGR2* RSGS1? RSGS2? RSGSF?;part;10k;Sag's rectifiers and summers, 0.1 %
+DSGR1* DSGR2* DSGAW?;part;BAV199;Sag's rectifiers and error amps
+RSGTI?;part;3.09k;Sag's gain, 0.1 %, with the 2k trimmer
+RSGTT?;part;var;Sag's gain, 2k 25-turn trimmer
+RSGTF?;part;var;Sag, a stock 22k linear dual, one section per rail
+RSGTP?;part;75k;across each Sag section, 0.1 %
+RSGRC?;part;20k;Sag's 20 ms
+CSGRC?;part;1u;Sag's 20 ms, film, 5 %
+RSGVA?;part;27.7k;Sag's 4.00 V clamp reference, 0.1 %
+RSGVB?;part;10k;Sag's 4.00 V clamp reference, 0.1 %
+RSGCL?;part;1k;Sag's clamp
+DSGC?;part;1N4148;Sag's clamp
+RSGA1? RSGB1?;part;40k;difference amplifiers, 2 x 20k 0.1 %
+RSGA2? RSGB2?;part;10k;difference amplifiers, 0.1 %
+RSGE1? RSGE2?;part;100k;error amps
+RSGEZ?;part;220k;error amps
+CSGEZ?;part;680p;error amps, C0G
+RSGTBA? RSGTBB?;part;var;standing drop, 10k trimmer
+RSGBD1?;part;100k;standing drop
+RSGBD2?;part;6.2k;standing drop
+RSGBD3?;part;196k;standing drop
+RSGBQ?;part;1k;gate drive
+QSGp;part;2N5551;gate drive
+QSGn QSGM1 QSGM2;part;2N5401;gate drive
+RSGEQp;part;1.5k;gate drive
+RSGEQn;part;470;gate drive
+RSGM1 RSGM2;part;220;gate drive's mirror
+DSGZR;part;BZX79C15;gate drive
+RSGZF;part;2.4k;gate drive, 0.5 W
+CSGZR;part;10u;gate drive
+RSGPD;part;3.3k;gate drive
+RSGST?;part;100;gate drive
+RSGGSn;part;1.5k;gate drive
+DSGZA DSGZB DSGZn;part;BZX79C12;gate protection
+MSGp MSGn;part;IPB017N10N5LF;pass devices
+CSGD*;part;47u;at each LM3886 supply pin
+RSGD*;why;;those capacitors' own series resistance
+CSGH*;part;100n;at each LM3886 supply pin
+CSND;part;220n;effects send, film
+RSND;part;137k;effects send
+CSNA;why;;the send buffer's input capacitance and wiring, 10 pF
+XSND XRT;part;OPA2134;effects send and returns
+EDSP;why;;the effects board and its converters
+RRTF;part;15.8k;effects return
+RRTG;part;100k;effects return
+RRET;part;22k;effects return
+VMENV;why;;the mains switch, on and off
+BMNA BMNB BAUXW;why;;transformer windings with the mains switched, held to the named transformers by winding_check.py
+RAUXW;why;;the small transformer's resistance, from its regulation
+RAUXG0 RAUXG1;why;;the small transformer's winding has no other path to ground in the simulation while the bridge is off
+DAUX1 DAUX2 DAUX3 DAUX4;part;1N4007;+30 V bridge
+CAUX;part;1000u;+30 V reservoir, 100 V
+BUV BM8V VM8 BMF BMU;why;;the LM3886's own mute pin and under-voltage lockout
+DM8A DM8B DM8R;part;1N4148;mute hold
+CM8N;part;4.7u;mute hold, 63 V
+RM8N;part;10k;mute hold
+RM8D;part;1M;mute hold
+CM8D;part;10u;mute hold, 50 V or more
+QM8U;part;BC556B;mute hold
+RM8U RM8U2;part;15k;mute hold, one per LM3886
+XSPK;why;;the speaker switch's block; its parts are XDRV, MA, MB and the clamp
+XDRV;part;VOM1271;speaker switch, VOM1271T
+MA MB;part;IRLB4030;speaker switch, IRLB4030PBF
+DTA DTB;part;SMCJ43CA;speaker switch's clamp, one part
+RTV;why;;the clamp's own series resistance
+RPDF;part;47k;DC detector
+CPDF;part;22u;DC detector, bipolar
+QPD1 QPD2 QPDR QPDS;part;2N5551;DC detector and driver, MMBT5551
+DPD1;part;1N4148;DC detector
+RPDL;part;100k;speaker switch's delay
+CPDL;part;22u;speaker switch's delay
+RPDB;part;2.2M;DC detector
+RLED;part;1.8k;speaker switch's LED, 1 W
+VLED;why;;current probe, 0 V
+RPDE;part;100k;speaker switch's driver

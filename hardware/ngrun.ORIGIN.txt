@@ -1,0 +1,7 @@
+ngrun.py, treestamp.py: the amp family's runner and tree stamp (UH-20's, revised by Rickhouse), copied unchanged 2026-12-23, by the hashes below. Do not edit here.
+(2026-12-24) role words taken out of the comments, the code as copied: now 45693354 and 741d0f68.
+sha256 ngrun.py      27c460b04febd5d28952132b585b4ba8f08b0b20eaf60a3c2dce5ccb3c5bccef
+sha256 treestamp.py  1340d81abee53423a6594974a520c4ff37e055f1f9727dcf601594614e54f72c
+Install the two together. They replace this tree's first stamp and spiceguard.py, and the pair of 2398d44c / b131cd73, which mixed up stamps
+between threads and could stamp a deck clean that was built with an environment switch set. This tree's layout is declared in treestamp.json;
+treecheck.py adds what the family stamp does not look for outside hardware/.

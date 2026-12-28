@@ -9,7 +9,7 @@ python3 (_netlist_text).
 
     render(kind, repo, knobs, x, fs, dt_us=1.3)   kind "hanwell" | "uh20" | "rindu"; x the DI at fs in dBFS units (full scale 1)
 
-The netlists are the builders'. What each adapter takes from its repo:
+The netlists are the developers'. What each adapter takes from its repo:
   hanwell  hardware/netlist.py cir(k, source, analysis, probes): the source "PWL(...)", probe v(spk)
   uh20     hardware/spice/rhythm.py netlist(amp, kn, out): its VIN line replaced by the PWL source, its .tran by ours; the
            fourth probe (v(out)) is the speaker
@@ -96,13 +96,23 @@ def _ngspice(net, d, timeout, dry=False):
     # (2026-11-29) a template slot no adapter filled is an error, in a real run as in the self-test: never a netlist with a
     # literal __NAME__ in it (ngspice may read it as a node name and run a different circuit)
     left = sorted(set(PLACEHOLDER.findall(net)))
-    if left and not _DRY[0]: raise RuntimeError(f"unfilled netlist placeholders {left[:8]}: the generator has a slot its builder did not fill")
+    if left and not _DRY[0]: raise RuntimeError(f"unfilled netlist placeholders {left[:8]}: the generator has a slot its developer did not fill")
     if _DRY[0]: raise _Dry(net)
     f = os.path.join(d, "c.cir"); open(f, "w").write(net)
     r = subprocess.run(["ngspice", "-b", f], capture_output=True, text=True, timeout=timeout, cwd=d)
     if not any(n.endswith(".txt") and n not in ("in.pwl",) for n in os.listdir(d)):
         raise RuntimeError("ngspice wrote no output:\n" + r.stdout[-2000:] + r.stderr[-2000:])
+    # (2026-12-24, the family rule: a run that failed or stopped short is NO RESULT) what it wrote before dying is not a measurement
+    if r.returncode or re.search(r"timestep too small|simulation\(s\) aborted|run simulation\(s\) aborted|doAnalyses:", r.stdout + r.stderr, re.I):
+        raise RuntimeError(f"ngspice failed (exit {r.returncode}): no result\n" + r.stdout[-1500:] + r.stderr[-1500:])
     return r
+
+def _covers(ts, ys, T, fs):
+    """the transient reached its requested end (two host samples short: the rindu adapter asks for that) with finite values: else _resample
+    would hold its last value to the end and call it output"""
+    ts, ys = np.atleast_1d(ts), np.atleast_1d(ys)
+    if not (len(ts) and np.isfinite(ts).all() and np.isfinite(ys).all()): raise RuntimeError("ngspice's output is empty or not finite: no result")
+    if ts[0] > 1 / fs or ts[-1] < T - 3 / fs: raise RuntimeError(f"ngspice's output covers {ts[0]:.6g} to {ts[-1]:.6g} s of {T:.6g}: no result")
 
 def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
     repo = os.path.abspath(os.path.expanduser(repo)); x = np.asarray(x, float) * INVOLTS; n = len(x); T = n / fs
@@ -138,7 +148,7 @@ def render(kind, repo, knobs, x, fs, dt_us=1.3, timeout=6 * 3600):
         _ngspice(net, d, timeout); o = np.loadtxt(os.path.join(d, "sp.txt")); ts, ys = o[:, 0], o[:, 1]
     else:
         raise ValueError(f"unknown spice_null kind {kind!r}")
-    return _resample(ts, ys, fs, n)
+    _covers(ts, ys, T, fs); return _resample(ts, ys, fs, n)
 
 
 def netlist(kind, repo, knobs, x, fs, dt_us=1.3):
@@ -152,7 +162,7 @@ def netlist(kind, repo, knobs, x, fs, dt_us=1.3):
         _DRY[0] = False
     raise RuntimeError("render() returned without building a netlist")
 
-# (2026-12-01, the lead's ruling) circuit to circuit: the engine side runs each amp's engine at UP x the host rate with its
+# (2026-12-01, the review ruling) circuit to circuit: the engine side runs each amp's engine at UP x the host rate with its
 # oversampling factor 1 (no up- or down-sampling converters, which a netlist has not; they are judged by convergence against
 # 32x and by the tone rule), fed engine_input(): the same band-limited samples ngspice integrates (in dBFS units). Per kind,
 # how the converters are bypassed at that rate (OS1): a kind whose shipping build already runs OS 1 there needs nothing; one
@@ -172,8 +182,27 @@ def engine_output(y, n):
     from scipy.signal import resample
     return resample(np.asarray(y, float)[:n * UP], n)
 
-REPOS = {"hanwell": ("~/hanwell", "."), "uh20": ("~/unterholz-uh20", "."), "rindu": ("~/rindu-v22", ".")}
+# (2026-12-24) no home paths: the amps' repos under $AMP_REFS/repos/<kind> (folders or links), or the current folder
+REPOS = {k: (f"$AMP_REFS/repos/{k}", ".") for k in ("hanwell", "uh20", "rindu")}
+
+def repo_path(p):
+    if p.startswith("$AMP_REFS"): p = (os.environ.get("AMP_REFS") or "/nonexistent/AMP_REFS-unset") + p[len("$AMP_REFS"):]
+    return os.path.expanduser(p)
 MARK = {"hanwell": "hardware/netlist.py", "uh20": "hardware/spice/rhythm.py", "rindu": "hardware/spice/rindu.cir.tmpl"}
+
+def unformatted(net):
+    """the {name}s an f-string or format() left in a netlist. A {name} the netlist itself declares is ngspice's own parameter syntax, not a
+    slot: one on its .subckt line (params: name=..; good to its .ends) or on a .param line (2026-12-24, UH-20's LM393BX)"""
+    lines = re.sub(r"\n\+", " ", net).split("\n"); names = lambda l: {n.lower() for n in re.findall(r"([A-Za-z_]\w*)\s*=", l)}
+    top = set().union(*(names(l) for l in lines if re.match(r"\s*\.param\b", l, re.I)), set()); scope = []; left = []
+    for l in lines:
+        if re.match(r"\s*\*", l): continue
+        if re.match(r"\s*\.subckt\b", l, re.I): scope.append(names(l))
+        known = top.union(*scope) if scope else top; left += [m for m in re.findall(r"\{[a-z_]+\}", l) if m[1:-1] not in known]
+        if re.match(r"\s*\.ends\b", l, re.I) and scope: scope.pop()
+    return left
+
+NOT_COVERED = []   # adapters the self-test could not run
 
 def selftest(verbose=True, knobs=None):
     """each adapter on one setting (its defaults, 20 ms of a 220 Hz tone) without ngspice: the netlist must build, hold the
@@ -181,17 +210,24 @@ def selftest(verbose=True, knobs=None):
     syntax or name slip in an adapter, or a generator change it no longer fits, at landing. A kind whose repo is not on this
     machine (CI holds one repo) is skipped and said so. Returns the number of failures."""
     import re as _re
-    fails = 0; fs = 48000; x = 0.1 * np.sin(2 * np.pi * 220 * np.arange(int(0.02 * fs)) / fs)
+    sub = ".subckt A 1 2 params: vk=0.5\n+ iol=2m\nB1 1 2 I={iol}*V(1)/{vk}\n.ends\n"
+    cases = [("declared on the .subckt line", sub, []), ("a slot inside a subcircuit", sub.replace("{vk}", "{vkk}"), ["{vkk}"]), ("a subcircuit's name used outside it", sub + "R1 1 2 {vk}\n", ["{vk}"]),
+             ("a .param", ".param rx=5\nR1 1 2 {rx}\n", []), ("a plain slot", "R1 1 2 {rx}\n", ["{rx}"]), ("in a comment", "* {rx}\nR1 1 2 5\n", [])]
+    bad = [f"{n}: {unformatted(t)}" for n, t, w in cases if unformatted(t) != w]
+    if verbose: print(f"  {'FAIL' if bad else 'PASS'}  spice_null unformatted slots against ngspice's own parameters: {'; '.join(bad) or f'{len(cases)} cases'}")
+    fails = len(bad)
+    fs = 48000; x = 0.1 * np.sin(2 * np.pi * 220 * np.arange(int(0.02 * fs)) / fs)
     for kind, cands in REPOS.items():
-        repo = next((os.path.expanduser(p) for p in cands if os.path.exists(os.path.join(os.path.expanduser(p), MARK[kind]))), None)
+        repo = next((repo_path(p) for p in cands if os.path.exists(os.path.join(repo_path(p), MARK[kind]))), None)
         if not repo:
-            if verbose: print(f"  SKIP  spice_null adapter {kind}: no repo here ({', '.join(cands)})")
+            NOT_COVERED.append(kind)
+            if verbose: print(f"  SKIP  [not covered] spice_null adapter {kind}: no repo here ({', '.join(cands)})")
             continue
         try:
             net = netlist(kind, repo, dict(knobs or {}), x, fs)
             probs = [p for p, ok in ((".tran", ".tran" in net.lower()), ("input", "pwl" in net.lower() or "filesource" in net.lower()),
                                       ("wrdata", "wrdata" in net.lower())) if not ok]
-            left = PLACEHOLDER.findall(net) + _re.findall(r"\{[a-z_]+\}", net)   # any __PLACEHOLDER__ surviving fails
+            left = PLACEHOLDER.findall(net) + unformatted(net)   # any __PLACEHOLDER__ surviving fails
             if kind == "rindu":   # (2026-11-29) Rindu's Volume law: continuous in value and slope at 0.3, as Rindu.h's
                 vr = _load(os.path.join(repo, "hardware", "verify", "verify_rindu.py"), "rindu_verify"); e = 1e-4
                 lv = lambda u: np.log10(vr.lawVolume(u)); d1, d0 = (lv(0.3 + 2 * e) - lv(0.3 + e)) / e, (lv(0.3 - e) - lv(0.3 - 2 * e)) / e
@@ -206,5 +242,5 @@ def selftest(verbose=True, knobs=None):
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
-        f = selftest(); print(f"spice_null selftest: {f} failed"); sys.exit(f)
+        f = selftest(); print(f"spice_null selftest: {f} failed, {len(NOT_COVERED)} not covered"); sys.exit(f)
     print(__doc__)

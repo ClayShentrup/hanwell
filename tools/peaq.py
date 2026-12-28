@@ -27,7 +27,7 @@ What is simplified, and why it does not matter for an A/B of two renders of the 
     accumulation).
 
 Calibration (selftest(), documented there): identical signals give ODG +0.219; ODG falls monotonically as white noise is added
-at falling SNR; a 1 dB boost of 16-20 kHz, which Clay heard in a blind A/B of Hanwell's optimized engine (2026-11-28), registers
+at falling SNR; a 1 dB boost of 16-20 kHz, which the owner heard in a blind A/B of Hanwell's optimized engine (2026-11-28), registers
 only weakly (ODG -0.09, Total NMR -36 dB: the ear model barely weights the top octave); a 0.1 dB gain change does not.
 FOR NEAR-IDENTICAL SIGNALS USE Total NMR AND RelDistFrames, NOT THE ODG: the modulation-difference MOVs are relative to the
 reference's own modulation (AvgModDiff2's offset is 0.01), so a -90 dB difference on a held note reads AvgModDiff2 5.6 and moves
@@ -93,7 +93,10 @@ def _spread_raw(Pp):
     aUCE = A_UC[None, :] * Pp ** (0.2 * DZ)
     gIU = (1 - aUCE ** (NB - _idx[None, :])) / (1 - aUCE)
     En = Pp / (G_IL[None, :] + gIU - 1); Ene = En ** 0.4; aUe = aUCE ** 0.4
-    low = Ene @ _LOWM.T                                                # includes each band's own Ene
+    # (2026-12-03, the UH-20 developer's finding) einsum, not a BLAS matmul: Accelerate's matmul raises spurious divide/overflow/
+    # invalid FP flags on finite inputs (every run printed them, so a real FP fault would have been invisible); einsum gives the
+    # same result (6e-16 relative) and warns only on a real fault
+    low = np.einsum("fi,ji->fj", Ene, _LOWM)                           # includes each band's own Ene
     d = _idx[None, :] - _idx[:, None]                                  # [source i, target j]
     up = np.einsum("fi,fij->fj", Ene, np.where(d[None] > 0, aUe[:, :, None] ** np.maximum(d, 0)[None], 0.0))
     return (low + up) ** (1 / 0.4)
@@ -243,12 +246,19 @@ def odg(movs):
     sig = lambda v: 1 / (1 + np.exp(-v)); di = WYB + np.dot(WY, sig(WXB + m @ WX))
     return float(-3.98 + 4.2 * sig(di))
 
+def _spread_matmul(Pp):
+    """the spreading as it was computed before 2026-12-03 (a BLAS matmul for the lower slope), for the self-test's comparison"""
+    with np.errstate(all="ignore"):
+        aUCE = A_UC[None, :] * Pp ** (0.2 * DZ); gIU = (1 - aUCE ** (NB - _idx[None, :])) / (1 - aUCE)
+        Ene = (Pp / (G_IL[None, :] + gIU - 1)) ** 0.4; aUe = aUCE ** 0.4; low = Ene @ _LOWM.T; d = _idx[None, :] - _idx[:, None]
+        up = np.einsum("fi,fij->fj", Ene, np.where(d[None] > 0, aUe[:, :, None] ** np.maximum(d, 0)[None], 0.0)); return (low + up) ** (1 / 0.4)
+
 def selftest(verbose=True):
     """Known cases, on a guitar-like phrase through a cab-like band-pass (the signal reference_check compares):
     1. identical signals: ODG near the top of the scale (BS.1387's network gives about +0.17 to +0.2 for transparent items);
     2. white noise added at SNR 60, 40, 30, 20 dB: ODG falls monotonically and is under -2 at 20 dB;
     3. a 0.1 dB gain change: removed by the level adaptation, ODG within 0.1 of identical;
-    4. a 1 dB boost of 16-20 kHz (the base-rate cab Clay heard in a blind A/B, 2026-11-28) on a signal with a full top
+    4. a 1 dB boost of 16-20 kHz (the base-rate cab the owner heard in a blind A/B, 2026-11-28) on a signal with a full top
        octave (the cab off: the speaker signal): Total NMR rises above that of identical signals and ODG falls below identical."""
     from scipy.signal import butter, sosfilt
     rng = np.random.default_rng(3); sr = FS; t = np.arange(int(6 * sr)) / sr; x = np.zeros_like(t)
@@ -262,6 +272,10 @@ def selftest(verbose=True):
     def chk(name, ok, detail):
         nonlocal fails; fails += not ok
         if verbose: print(f"  {'PASS' if ok else 'FAIL'}  PEAQ {name}: {detail}")
+    with np.errstate(all="raise"):   # (2026-12-03) the spreading raises no FP flag on finite input (BLAS matmul did, spuriously)
+        try: sp_ = _spread_raw(np.ones((1, NB))); spok = bool(np.all(np.isfinite(sp_))); sperr = ""
+        except FloatingPointError as e: spok = False; sperr = str(e)
+    chk("spreading without FP flags", spok, sperr or f"finite under np.errstate(all='raise'); matches the matrix product within {float(np.max(np.abs(sp_ - _spread_matmul(np.ones((1, NB)))) / np.abs(sp_))):.1e} relative")
     o0, m0 = basic(cab, cab)
     chk("identical", 0.0 < o0 <= 0.22, f"ODG {o0:+.3f}, Total NMR {m0['TotalNMRB']:.1f} dB")
     res = []

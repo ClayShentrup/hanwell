@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Hanwell VERSION 1.3.2 LANGUAGES C CXX)
+project(Hanwell VERSION 1.4.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
@@ -52,6 +52,13 @@ add_executable(hanwell_bench tools/hanwell_bench.cpp)
 # the converged ground truth (round 3): the same engine at 32x oversampling, for the reference set, convergence and standard checks
 add_executable(hanwell_cli_ref32 tools/hanwell_cli.cpp)
 target_compile_definitions(hanwell_cli_ref32 PRIVATE HW_OS=32)
+# (1.4) the amp at 108 V and 132 V mains, and at 108 V with every supply part at its low end: what tools/amp_sanity.py's supply checks play through (the plug-in is the 120 V amp)
+add_executable(hanwell_cli_108 tools/hanwell_cli.cpp)
+target_compile_definitions(hanwell_cli_108 PRIVATE HW_MAINS=0.9)
+add_executable(hanwell_cli_132 tools/hanwell_cli.cpp)
+target_compile_definitions(hanwell_cli_132 PRIVATE HW_MAINS=1.1)
+add_executable(hanwell_cli_108_low tools/hanwell_cli.cpp)
+target_compile_definitions(hanwell_cli_108_low PRIVATE HW_MAINS=0.9 HW_LOW_END=1)
 
 # tests: tests/hanwell_tests.cpp (run with ctest, or hanwell_tests --update to rewrite the goldens on purpose)
 enable_testing()
@@ -62,7 +69,34 @@ add_executable(hanwell_tests_reference tests/hanwell_tests.cpp)
 target_compile_definitions(hanwell_tests_reference PRIVATE HW_REFERENCE=1)
 add_test(NAME hanwell_tests_reference COMMAND hanwell_tests_reference)
 
-foreach(t Hanwell hanwell_screenshot hanwell_cli hanwell_cli_ref hanwell_cli_ref32 hanwell_bench hanwell_tests hanwell_tests_reference)
+# (1.4) the circuit's tables, solved once while building and embedded; hanwell_tables_test holds them to this source
+include(cmake/HanwellTables.cmake)
+hanwell_embed_tables(Hanwell)
+hanwell_embed_tables(hanwell_screenshot)
+
+# (1.4) the solvers and tables the tests above reach only through sound, each against its own exact solve
+foreach(t pair_table_test output_solve_test effect_pop_test nan_sweep_test)
+    add_executable(${t} tests/${t}.cpp)
+    target_link_libraries(${t} PRIVATE rootstock::dsp Threads::Threads)
+endforeach()
+add_test(NAME pair_table_test COMMAND pair_table_test)
+add_test(NAME output_solve_test COMMAND output_solve_test)
+add_test(NAME nan_sweep_test COMMAND nan_sweep_test quick)   # every value the engine keeps with no argument: some minutes, before a release
+# effect_pop_test reads a recording: tests/effect_pop.py runs it, 1 minute in the quick tier, 10 before a release
+
+# (1.4) the real processor as a host drives it: reset and bypass leave nothing behind, and a 1.3 session opens as the same sound
+foreach(t plugin_reset_test plugin_state_test)
+    juce_add_console_app(${t} PRODUCT_NAME "${t}")
+    target_sources(${t} PRIVATE tests/${t}.cpp source/PluginProcessor.cpp source/PluginEditor.cpp)
+    target_include_directories(${t} PRIVATE source)
+    target_compile_definitions(${t} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 HANWELL_NO_PLUGIN_ENTRY=1)
+    target_link_libraries(${t} PRIVATE juce::juce_audio_utils juce::juce_gui_basics rootstock::dsp HanwellFonts PUBLIC juce::juce_recommended_config_flags)
+    hanwell_embed_tables(${t})
+endforeach()
+add_test(NAME plugin_reset_test COMMAND plugin_reset_test)
+add_test(NAME plugin_state_test COMMAND plugin_state_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/state/session_131.bin)
+
+foreach(t Hanwell hanwell_screenshot hanwell_cli hanwell_cli_ref hanwell_cli_ref32 hanwell_cli_108 hanwell_cli_132 hanwell_cli_108_low hanwell_bench hanwell_tests hanwell_tests_reference)
     target_link_libraries(${t} PRIVATE rootstock::dsp)
 endforeach()
 

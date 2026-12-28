@@ -14,7 +14,7 @@
 #include "../../source/dsp/Hanwell.h"
 #undef private
 int main(int argc, char** argv) {
-    hw::Params p; p.inputVolts = 1; p.cabOn = false; double gl = -1, gr = -1, fs = 48000;
+    hw::Params p; p.inputVolts = 1; p.cabMode = 0; double gl = -1, gr = -1, fs = 48000;
     for (int i = 3; i < argc; ++i) { std::string a = argv[i]; auto e = a.find('='); std::string k = a.substr(0, e); double v = std::atof(a.c_str() + e + 1);
         if (k == "gain") p.gain = v; else if (k == "bass") p.bass = v; else if (k == "middle") p.middle = v; else if (k == "treble") p.treble = v;
         else if (k == "presence") p.presence = v; else if (k == "feedback") p.feedback = v; else if (k == "sag") p.sag = v; else if (k == "jubilee") p.jubilee = v;

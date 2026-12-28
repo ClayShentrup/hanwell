@@ -9,7 +9,7 @@ Measures
                        music and speech signals", JAES 52(7/8) 699-711. Both signals through an outer/middle-ear weighting
                        and 40 fourth-order gammatone filters 1 ERB_N wide (50 Hz - 19.7 kHz, equally spaced on the ERB_N
                        scale); 30 ms frames; in every frame and filter the normalized cross-correlation of the distorted
-                       output's frame against the reference's three frames around it, maximised over lags of -10..+10 ms;
+                       output's frame against the reference's three frames around it, maximized over lags of -10..+10 ms;
                        across filters each frame's maxima are weighted by the filter's output level (full weight within 40
                        dB of the frame's loudest filter, none 80 dB down, linear in dB between) and averaged; Rnonlin is the
                        mean over frames. 1 = no distortion. Implementation follows the description and equations in
@@ -92,7 +92,7 @@ def zero_phase_eq(y, sr, gain_db_fn):
 
 def gammatone_bank(y, sr, fcs, order=4):
     """4th-order gammatone filters 1.019 ERB_N wide, as a cascade of complex one-pole filters (Hohmann 2002, Acta Acustica
-    88: numerically stable at any centre frequency; scipy's expanded polynomial form is not at 50 Hz). Unity gain at fc;
+    88: numerically stable at any center frequency; scipy's expanded polynomial form is not at 50 Hz). Unity gain at fc;
     the real output is 2 Re of the analytic band signal."""
     y = np.asarray(y, float); out = np.empty((len(fcs), len(y)))
     for i, fc in enumerate(fcs):
@@ -206,7 +206,7 @@ def set_lufs(y, target=LISTEN_LUFS, sr=48000):
 
 # ------------------------------------------------------------------ Zwicker-type specific loudness
 DZ = 0.1
-Z = np.arange(DZ / 2, 24.0, DZ)            # band centres, Bark
+Z = np.arange(DZ / 2, 24.0, DZ)            # band centers, Bark
 
 def threshold_quiet_db(f):
     k = np.maximum(np.asarray(f, float), 20.0) / 1000
@@ -364,7 +364,7 @@ def calibrate_texture(target_pdls=(0.0, 6.0), alphas=(0, 0.2, 0.4, 0.6, 0.8, 1.0
     """The calibration behind amp-sanity's clip_character texture rules (its block comment has the numbers). A synthetic Clip: a soft stage tanh(g x)/g, then an LED-type
     clipper (led_clip) whose threshold falls from far above the soft stage's output (alpha 0: soft only) to 0.15 of that output's
     peak (alpha 1: mostly LED clipping), the soft gain g re-solved at each alpha so the guitar-like phrase's pdl stays at the
-    target (Clay's "hold the apparent distortion, change how you get it"). Texture per alpha: DIN sharpness of the phrase, and
+    target (the owner's "hold the apparent distortion, change how you get it"). Texture per alpha: DIN sharpness of the phrase, and
     flat-topping and high-harmonic share of a 196 Hz sine at the phrase's peak through the same clipper. Returns the rows; the
     minimums are read at the alpha where sharpness has risen one JND (10 %)."""
     x = _guitarish(); sr = 48000; s = 0.5 * np.sin(2 * np.pi * 196 * np.arange(2 * sr) / sr); rows = []
@@ -451,7 +451,7 @@ def difference_R(a, b, sr=48000):
 def pdl_of(y, yl, sr=48000):
     return pdl_db(rnonlin(yl, y, sr))
 
-# ------------------------------------------------------------------ masked audibility of aliasing (2026-11-28, QA owner)
+# ------------------------------------------------------------------ masked audibility of aliasing (2026-11-28)
 # The model of Valimaki, Pekonen & Nam (2012), "Perceptually informed synthesis of bandlimited classical waveforms using
 # integrated polynomial interpolation", JASA 131(1) 974-986, section V.A (also used by Lehtonen, Pekonen & Valimaki 2012, JASA
 # 132(4), and Nam et al. 2010): every harmonic of the steady tone is a tonal masker whose masking pattern is the asymmetric
@@ -468,11 +468,11 @@ def pdl_of(y, yl, sr=48000):
 # paper's search evidently did not count those, or stepped past them). Searched f0 by f0 at 1 Hz, exact bins.
 # For the amps the gate departs from the paper in three ways, each stricter, documented in amp_sanity's alias_masked check:
 # (1) the threshold in quiet is ISO 389-7:2005's free-field reference threshold for 18-25 year olds (Terhardt's formula is
-#     25 dB higher at 16 kHz and 32 dB at 18 kHz: Clay hears 1 dB in the 16-20 kHz band, so the young-listener threshold);
+#     25 dB higher at 16 kHz and 32 dB at 18 kHz: the owner hears 1 dB in the 16-20 kHz band, so the young-listener threshold);
 # (2) besides each line on its own, the power of all aliased lines within +/- 0.5 Bark of it (lines a critical band apart
 #     add up in the ear) is reported;
-# (3) the playback level: the tone's harmonics normalised to a full-scale sine at ALIAS_REF_SPL = 96 dB SPL. DECISION (Clay,
-#     2026-11-28, through the coordinator): the design playback level is 96 dB SPL for full scale, the audio-coding convention
+# (3) the playback level: the tone's harmonics normalized to a full-scale sine at ALIAS_REF_SPL = 96 dB SPL. DECISION (the owner,
+#     2026-11-28, through review): the design playback level is 96 dB SPL for full scale, the audio-coding convention
 #     (and the paper's). The margin falls about 1 dB per dB of playback level (the audible aliases sit below the fundamental,
 #     where the threshold in quiet decides), so the checks also report the level up to which a result would be inaudible.
 ALIAS_REF_SPL = 96.0
@@ -533,11 +533,11 @@ def alias_audibility(y, f0, sr, spls=None, tq="iso", downshift=10.0, skirt_hz=2,
     """masked audibility of the aliasing in a steady tone's output (f0 an integer, y at least 1 s of steady output).
     Harmonics (bins at multiples of f0) are the maskers; every other bin from fmin up (except within skirt_hz of a harmonic:
     a harmonic's own slow settling, not aliasing) is aliasing. Levels: the harmonics' total power set to each of spls (dB
-    SPL; default ALIAS_REF_SPL, 96: the output as if played at full scale, Clay's design level), or with absolute=True
+    SPL; default ALIAS_REF_SPL, 96: the output as if played at full scale, the owner's design level), or with absolute=True
     a sine of amplitude 1 at each of spls (the calibration's convention, for a test signal at a known level). Returns {band: {"line": worst line margin dB, "cb": worst margin of the
     aliasing within +/-0.5 Bark, "f": frequency of the worst line, "nmr": the band's alias-to-mask ratio, dB}} over the
     ALIAS_BANDS, the worst over the levels, plus "share": the aliasing's share of the output power, dB (the raw measure)."""
-    spls = (ALIAS_REF_SPL,) if spls is None else spls   # (Clay's decision: 96 dB SPL for full scale)
+    spls = (ALIAS_REF_SPL,) if spls is None else spls   # (the owner's decision: 96 dB SPL for full scale)
     P = line_spectrum(y, sr) if P is None else P; k = np.arange(len(P)); f = k.astype(float); f0 = int(f0)
     hk = np.flatnonzero((k % f0 == 0) & (k > 0)); d = np.abs(k - np.round(k / f0) * f0)
     al = (d > skirt_hz) & (f >= fmin)
@@ -547,7 +547,7 @@ def alias_audibility(y, f0, sr, spls=None, tq="iso", downshift=10.0, skirt_hz=2,
     Pa = np.where(al, P, 0.0); c = np.cumsum(Pa); cb = c[hi] - np.where(lo > 0, c[np.maximum(lo - 1, 0)], 0.0)
     out = {nm: {"line": -300.0, "cb": -300.0, "f": 0.0, "nmr": -300.0} for nm, _, _ in ALIAS_BANDS}
     for spl in spls:
-        ph = 0.5 if absolute else P[hk].sum()   # the harmonics' total normalised to a full-scale sine's power
+        ph = 0.5 if absolute else P[hk].sum()   # the harmonics' total normalized to a full-scale sine's power
         if ph <= 0: continue
         sc = 10 ** (spl / 10) / ph; Lh = 10 * np.log10(P[hk] * sc + 1e-300); keep = Lh > -30
         M = np.maximum(T, tonal_mask_db(hk[keep], Lh[keep], f, downshift, combine))
@@ -602,12 +602,12 @@ def alias_model_selftest(verbose=True):
 # squares, align_error), and since 2026-12-01 the best-fit linear time-invariant map too (lti_fit, below: the gate judges
 # aliasing and distortion differences only; linear differences are the tone rule's and PEAQ's). Both are cut
 # into 2048-sample Hann frames (hop 1024). In each frame the reference is the masker: its power in a critical band (1 Bark,
-# Zwicker & Terhardt's rate) around each of 98 centres 0.25 Bark apart, spread with the eq.-22 function of Valimaki, Pekonen &
+# Zwicker & Terhardt's rate) around each of 98 centers 0.25 Bark apart, spread with the eq.-22 function of Valimaki, Pekonen &
 # Nam (2012) less the 10 dB tonal downshift (the largest masker counts, as in alias_audibility), floored at the ISO 389-7
 # threshold in quiet. The error's power in the same critical band over that threshold is the frame's noise-to-mask ratio
 # (NMR) in that band. Level: the reference's loudest tenth of frames (mean power) is played as a full-scale sine at 96 dB SPL
-# (ALIAS_REF_SPL, Clay's design level), but raised by at most MUSIC_LIFT_MAX_DB (30 dB) over the render's own level at that
-# design level (full scale = 96 dB SPL). (2026-12-01, the lead's ruling) No realistic listener raises a guitar track by more
+# (ALIAS_REF_SPL, the owner's design level), but raised by at most MUSIC_LIFT_MAX_DB (30 dB) over the render's own level at that
+# design level (full scale = 96 dB SPL). (2026-12-01, the review ruling) No realistic listener raises a guitar track by more
 # than about 30 dB to hear it; the cap is continuous in the render's level (no knob edge) and replaces alias_music's skip of
 # "muted" settings (a gain knob under 1), so reference_check and alias_music share one rule. Before it, a near-mute render
 # (Hanwell's Gain 0, -63 LUFS) was raised +59.5 dB and its error judged against the threshold in quiet at that level.
@@ -617,7 +617,7 @@ def alias_model_selftest(verbose=True):
 #   (a) on steady tones, where the published line model applies, the two agree: a naive hard clipper against the same clipper
 #       at 32x reads within 2 dB of alias_audibility's worst line (itself within 0.5 % of Valimaki et al.'s Table VIII), and on
 #       the UH-20 (b7ed1cc) at its hot corners, 2637 Hz at 0.5 / 0.1 / 0.03, within 1.6 dB wherever either is over -15 dB;
-#   (b) Clay's blind verdict (2026-11-29, headphones): the UH-20 b7ed1cc 8x engine against its 32x build, at Volume 10 +
+#   (b) the owner's blind verdict (2026-11-29, headphones): the UH-20 b7ed1cc 8x engine against its 32x build, at Volume 10 +
 #       Master 10, Drive 10 and Volume 10, on the puzzle lead's highest passage (55-77.5 s): "nothing clear enough that I can
 #       hear that's detectable as a problem". Those read -26.2, -26.7 and -26.9 dB with gain and delay removed (their worst
 #       bands the decimators' linear top-octave difference) and -41.4, -41.1 and -43.3 dB with the linear map removed too
@@ -646,7 +646,7 @@ def align_error(y, r, maxlag=64):
     _, g, Rd = fit(tau); return np.fft.irfft(Y - g * Rd, n), float(tau)
 
 def _cb_powers(S, fr):
-    """per frame, the power in a critical band (+/-0.5 Bark) around each MUSIC_ZC centre (bins from 20 Hz)"""
+    """per frame, the power in a critical band (+/-0.5 Bark) around each MUSIC_ZC center (bins from 20 Hz)"""
     z = bark_zt(fr); S = np.where(fr[None, :] >= 20, S, 0.0); c = np.concatenate([np.zeros((len(S), 1)), np.cumsum(S, 1)], 1)
     lo = np.searchsorted(z, MUSIC_ZC - 0.5); hi = np.searchsorted(z, MUSIC_ZC + 0.5)
     return c[:, hi] - c[:, lo]
@@ -703,7 +703,7 @@ def music_alias_nmr(y, r, sr=48000, spl=None, downshift=10.0, segments=None, e=N
     reference's (same input and setting), mono. segments: [(name, s0, s1)] sample ranges judged separately (the level is set
     on the whole). lti: remove the best-fit linear map too (lti_fit; e must then be None). lift_max_db: the level cap
     (default MUSIC_LIFT_MAX_DB; a huge value gives the uncapped measure). Returns
-    {"G": worst 200 ms NMR dB, "f": its band centre Hz, "t": its time s, "seg": segment name, "resid_db": the aligned error re
+    {"G": worst 200 ms NMR dB, "f": its band center Hz, "t": its time s, "seg": segment name, "resid_db": the aligned error re
     the reference, "lti_resid_db": the error left after the linear map re the reference, "lift_db": the level raise over the
     design level (at most MUSIC_LIFT_MAX_DB), "lift_capped", "lag": samples, "per_seg": {name: G}}"""
     spl = ALIAS_REF_SPL if spl is None else spl
@@ -778,7 +778,7 @@ def music_alias_selftest(verbose=True):
     return fails
 
 def music_lift_selftest(verbose=True):
-    """(2026-12-01, the lead's ruling) the level raise is capped at MUSIC_LIFT_MAX_DB. (g) a full-scale sine is raised 0 dB (the
+    """(2026-12-01, the review ruling) the level raise is capped at MUSIC_LIFT_MAX_DB. (g) a full-scale sine is raised 0 dB (the
     design level's reference point); (h) aliasing on _verb_phrase (a naive hard clipper against the same at 32x, gain 256, peak
     0.5) reads the same at 0, -10 and -20 dB (under the cap), never higher as the level falls, and PASSes at -80 dB, where the
     uncapped measure reads as at 0 dB (FAIL); (i) a silent 32x render is judged, not skipped: the engine's noise at -60 dBFS

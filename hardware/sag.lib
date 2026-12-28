@@ -1,0 +1,11 @@
+* (1.4, 2026-12-16) the Sag servo's parts: models copied from work-notes/sagservo/bench.py (this tree's own bench, 2026-12-14).
+* D1N4148, BZX79C12 / C15, 2N5551 / 2N5401: widely circulated models. MLF: the IPB017N10N5LF Linear FET fitted in
+* sagservo/fitlf.py (Vto, Kp typical 20 A/V^2; Cgs / Cgd: MLF650 the data sheet's table and Diagram 11, MLF12N the standard die's 12 nF,
+* both benched because the sheet contradicts itself).
+.model D1N4148 D(IS=4.352n N=1.906 BV=110 IBV=0.0001 RS=0.6458 CJO=0.7048p VJ=0.869 M=0.03 FC=0.5 TT=3.48n)
+.model BZX79C12 D(IS=1e-14 N=1 BV=12.05 IBV=5m NBV=1.5 RS=17 CJO=65p M=0.33)
+.model BZX79C15 D(IS=1e-14 N=1 BV=15.0 IBV=5m NBV=1.5 RS=20 CJO=55p M=0.33)
+.model Q2N5551 NPN(Is=2.511f Xti=3 Eg=1.11 Vaf=100 Bf=242.6 Ne=1.249 Ise=2.511f Ikf=.3458 Xtb=1.5 Br=3.197 Nc=2 Isc=0 Ikr=0 Rc=1 Cjc=4.883p Mjc=.3047 Vjc=.75 Fc=.5 Cje=18.79p Mje=.3416 Vje=.75 Tr=1.202n Tf=560.1p Itf=50m Vtf=5 Xtf=8 Rb=10)
+.model Q2N5401 PNP(Is=21.48f Xti=3 Eg=1.11 Vaf=100 Bf=132.1 Ne=1.375 Ise=21.48f Ikf=.1848 Xtb=1.5 Br=3.661 Nc=2 Isc=0 Ikr=0 Rc=1.6 Cjc=17.63p Mjc=.5312 Vjc=.75 Fc=.5 Cje=73.39p Mje=.3801 Vje=.75 Tr=1.588n Tf=641.9p Itf=0 Vtf=0 Xtf=0 Rb=10)
+.model MLF650 VDMOS(Vto=3.3 Kp=20 Rd=1m Rs=0.5m Rg=44 Cgs=600p Cgdmax=120p Cgdmin=20p A=0.5 Cjo=8n Vj=0.7 M=0.5 Is=1e-9 N=1.3 Rb=1m BV=100 ksubthres=0.1)
+.model MLF12N VDMOS(Vto=3.3 Kp=20 Rd=1m Rs=0.5m Rg=44 Cgs=11.9n Cgdmax=1.5n Cgdmin=80p A=0.5 Cjo=8n Vj=0.7 M=0.5 Is=1e-9 N=1.3 Rb=1m BV=100 ksubthres=0.1)

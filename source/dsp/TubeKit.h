@@ -113,6 +113,81 @@ struct EL84 {   // Duncan Munro 6BQ5/EL84 (duncanamps.com/spice/valves/6bq5.inc,
     static double dig(double v) { return v > -1 ? 75e-6 * std::sqrt(v + 1) : 0; }
 };
 
+// ---------------------------------------------------------------- a linear network with controlled sources (1.4: the LM3886 section)
+// Modified nodal analysis (node voltages plus one current per VCVS), trapezoidal companions for C and L, solved once per build
+// into state-space form: the state is each C's / L's history current, s' = A s + B u and y = C s + D u, for NU inputs (each enters
+// as a current into a node, optionally through a conductance: a Norton source) and NY outputs (node voltages). Fixed storage: no
+// allocation, so a copy (a channel cloned) is plain. NN nodes, at most KK reactive parts and EMAX parts.
+template <int NN, int KK, int NU, int NY>
+struct SSNet {
+    static constexpr int EMAX = 40, NVMAX = 2, NT = NN + NVMAX;
+    struct El { int type, a, b, c, d; double val; };   // 0 R, 1 C, 2 L, 3 VCCS (val (v(c) - v(d)) into a, out of b), 4 VCVS (v(a) - v(b) = val (v(c) - v(d)))
+    struct In { int node, u; double g, k; };           // input u into node: conductance g to ground at the node, current k u into it
+    El el[EMAX]; In in[2 * NU]; int ne = 0, ni = 0, nv = 0, K = 0, ri[KK] = {}, outs[NY] = {};
+    double A[KK][KK] = {}, B[NU][KK] = {}, C[KK][NY] = {}, D[NY][NU] = {}, st[KK] = {}, Cs[NY] = {};   // (2026-12-24, speed) A, B and C by columns: [state or input][row]
+    void R(int a, int b, double r) { el[ne++] = {0, a, b, -1, -1, r}; }
+    void Cap(int a, int b, double c) { el[ne++] = {1, a, b, -1, -1, c}; }
+    void L(int a, int b, double l) { el[ne++] = {2, a, b, -1, -1, l}; }
+    void G(int a, int b, int c, int d, double gm) { el[ne++] = {3, a, b, c, d, gm}; }
+    void E(int a, int b, int c, int d, double k) { el[ne++] = {4, a, b, c, d, k}; ++nv; }
+    void input(int node, int u, double g, double k) { in[ni++] = {node, u, g, k}; }
+    void build(double fs) {
+        const int n = NN + nv;
+        double M[NT][2 * NT] = {};
+        auto add = [&](int i, int j, double v) { if (i >= 0 && j >= 0) M[i][j] += v; };
+        auto stamp = [&](int a, int b, double g) { add(a, a, g); add(b, b, g); add(a, b, -g); add(b, a, -g); };
+        double g[EMAX] = {}; int v = 0; K = 0;
+        for (int e = 0; e < ne; ++e) {
+            const El& x = el[e];
+            if (x.type <= 2) { g[e] = x.type == 0 ? 1 / x.val : x.type == 1 ? 2 * x.val * fs : 1 / (2 * x.val * fs); stamp(x.a, x.b, g[e]); if (x.type) ri[K++] = e; }
+            else if (x.type == 3) { add(x.a, x.c, -x.val); add(x.a, x.d, x.val); add(x.b, x.c, x.val); add(x.b, x.d, -x.val); }
+            else { const int r = NN + v++; add(x.a, r, 1); add(x.b, r, -1); add(r, x.a, 1); add(r, x.b, -1); add(r, x.c, -x.val); add(r, x.d, x.val); }
+        }
+        for (int i = 0; i < ni; ++i) add(in[i].node, in[i].node, in[i].g);
+        for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) M[i][n + j] = (i == j);
+        for (int k = 0; k < n; ++k) {
+            int pr = k; for (int i = k + 1; i < n; ++i) if (std::abs(M[i][k]) > std::abs(M[pr][k])) pr = i;
+            if (pr != k) for (int j = 0; j < 2 * n; ++j) std::swap(M[k][j], M[pr][j]);
+            const double piv = M[k][k]; for (int j = 0; j < 2 * n; ++j) M[k][j] /= piv;
+            for (int i = 0; i < n; ++i) if (i != k) { const double f = M[i][k]; if (f != 0) for (int j = 0; j < 2 * n; ++j) M[i][j] -= f * M[k][j]; }
+        }
+        auto solve = [&](const double* rhs, double* X) { for (int i = 0; i < n; ++i) { double t = 0; for (int j = 0; j < n; ++j) t += M[i][n + j] * rhs[j]; X[i] = t; } };
+        auto vn = [&](const double* X, int a) { return a >= 0 ? X[a] : 0.0; };
+        auto next = [&](const double* X, int j, double sj) {   // part j's next history current (as Network's)
+            const El& x = el[ri[j]]; const double vv = vn(X, x.a) - vn(X, x.b);
+            return x.type == 1 ? -(2 * g[ri[j]] * vv + sj) : 2 * g[ri[j]] * vv + sj;
+        };
+        double rhs[NT], X[NT];
+        for (int u = 0; u < NU; ++u) {
+            for (auto& r : rhs) r = 0;
+            for (int i = 0; i < ni; ++i) if (in[i].u == u && in[i].node >= 0) rhs[in[i].node] += in[i].k;
+            solve(rhs, X);
+            for (int o = 0; o < NY; ++o) D[o][u] = vn(X, outs[o]);
+            for (int j = 0; j < K; ++j) B[u][j] = next(X, j, 0);
+        }
+        for (int k = 0; k < K; ++k) {
+            for (auto& r : rhs) r = 0;
+            const El& x = el[ri[k]]; if (x.a >= 0) rhs[x.a] -= 1; if (x.b >= 0) rhs[x.b] += 1;
+            solve(rhs, X);
+            for (int o = 0; o < NY; ++o) C[k][o] = vn(X, outs[o]);
+            for (int j = 0; j < K; ++j) A[k][j] = next(X, j, j == k ? 1 : 0);
+        }
+        for (int k = K; k < KK; ++k) st[k] = 0;
+    }
+    void reset() { for (auto& x : st) x = 0; }
+    // the outputs' state part (C s): once per sample, before the inputs are known
+    // (2026-12-24, speed) down the columns, at sizes the compiler knows, so the sums run in vectors; each is taken in the order it was
+    // row by row (the same values, to rounding). States past K are nil
+    inline void open() { double t[NY] = {}; for (int k = 0; k < KK; ++k) for (int o = 0; o < NY; ++o) t[o] += C[k][o] * st[k]; for (int o = 0; o < NY; ++o) Cs[o] = t[o]; }
+    inline double out(int o, const double* u) const { double t = Cs[o]; for (int j = 0; j < NU; ++j) t += D[o][j] * u[j]; return t; }
+    inline void commit(const double* u) {
+        double ns[KK] = {};
+        for (int k = 0; k < KK; ++k) for (int j = 0; j < KK; ++j) ns[j] += A[k][j] * st[k];
+        for (int q = 0; q < NU; ++q) for (int j = 0; j < KK; ++j) ns[j] += B[q][j] * u[q];
+        for (int j = 0; j < KK; ++j) st[j] = ns[j];
+    }
+};
+
 // ---------------------------------------------------------------- linear networks (tone stacks, speaker)
 // nodal analysis, trapezoidal companions for C and L; one voltage source with series resistance into node 0
 template <int N>
@@ -125,7 +200,7 @@ struct Network {
     std::vector<El> el, old; std::vector<char> used;
     double rs = 1;
     int out = N - 1, K = 0, ri[KMAX] = {};
-    double A[KMAX * KMAX] = {}, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
+    double A[KMAX * KMAX] = {} /* by columns */, Bv[KMAX] = {}, Cv[KMAX] = {}, D = 0, st[KMAX] = {};
     // up to two current ports: nodes where a nonlinear part draws current I to ground. A port's voltage is its open-circuit
     // value (portOpen) minus the drawn currents through the discretized network's port resistance matrix Z; commit()
     // then applies the currents. Exact for the discretized network (a companion-model solve).
@@ -185,7 +260,7 @@ struct Network {
         for (int k = 0; k < K; ++k) {
             nodes(0, k, V); Cv[k] = V[out];
             for (int p = 0; p < np; ++p) Pv[p][k] = V[pn[p]];
-            for (int j = 0; j < K; ++j) A[j * KMAX + k] = next(V, j, j == k ? 1 : 0);
+            for (int j = 0; j < K; ++j) A[k * KMAX + j] = next(V, j, j == k ? 1 : 0);
         }
         for (int q = 0; q < np; ++q) {
             nodes(0, -1, V, q); Oi[q] = V[out];
@@ -195,22 +270,30 @@ struct Network {
         for (int k = 0; k < K; ++k) st[k] = el[(size_t)ri[k]].s;
     }
     void reset() { for (auto& e : el) e.s = 0; for (auto& x : st) x = 0; }
-    inline double portOpen(int p, double vs) const { double v = Pd[p] * vs; for (int k = 0; k < K; ++k) v += Pv[p][k] * st[k]; return v; }
-    inline double commit(double vs, const double* I) {
-        double y = D * vs, ns[KMAX];
-        for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
-        for (int q = 0; q < np; ++q) y += Oi[q] * I[q];
-        for (int j = 0; j < K; ++j) { double t = Bv[j] * vs; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; for (int q = 0; q < np; ++q) t += Bi[q][j] * I[q]; ns[j] = t; }
-        for (int j = 0; j < K; ++j) st[j] = ns[j];
+    // v + c . st, in the states' order
+    inline double dot(double v, const double* c) const {
+        if (K > 0) v += c[0] * st[0]; if (K > 1) v += c[1] * st[1]; if (K > 2) v += c[2] * st[2];
+        if (K > 3) v += c[3] * st[3]; if (K > 4) v += c[4] * st[4]; if (K > 5) v += c[5] * st[5];
+        return v;
+    }
+    inline double portOpen(int p, double vs) const { return dot(Pd[p] * vs, Pv[p]); }
+    // one sample. (2026-12-24, speed) the numbers of states and ports are fixed at compile time in each branch and the matrix runs down its
+    // columns (the same values as row by row, to rounding)
+    template <int KK, int Q> inline double step(double vs, const double* I) {
+        double y = dot(D * vs, Cv), ns[KK + 1] = {};
+        for (int q = 0; q < Q; ++q) y += Oi[q] * I[q];
+        for (int j = 0; j < KK; ++j) ns[j] = Bv[j] * vs;
+        for (int k = 0; k < KK; ++k) for (int j = 0; j < KK; ++j) ns[j] += A[k * KMAX + j] * st[k];
+        for (int q = 0; q < Q; ++q) for (int j = 0; j < KK; ++j) ns[j] += Bi[q][j] * I[q];
+        for (int j = 0; j < KK; ++j) st[j] = ns[j];
         return y;
     }
-    inline double process(double vs) {
-        double y = D * vs, ns[KMAX];
-        for (int k = 0; k < K; ++k) y += Cv[k] * st[k];
-        for (int j = 0; j < K; ++j) { double t = Bv[j] * vs; for (int k = 0; k < K; ++k) t += A[j * KMAX + k] * st[k]; ns[j] = t; }
-        for (int j = 0; j < K; ++j) st[j] = ns[j];
-        return y;
+    template <int Q> inline double stepK(double vs, const double* I) {
+        switch (K) { case 0: return step<0, Q>(vs, I); case 1: return step<1, Q>(vs, I); case 2: return step<2, Q>(vs, I); case 3: return step<3, Q>(vs, I);
+            case 4: return step<4, Q>(vs, I); case 5: return step<5, Q>(vs, I); default: return step<6, Q>(vs, I); }
     }
+    inline double commit(double vs, const double* I) { return np == 0 ? stepK<0>(vs, I) : np == 1 ? stepK<1>(vs, I) : stepK<2>(vs, I); }
+    inline double process(double vs) { return stepK<0>(vs, nullptr); }
 };
 
 // ---------------------------------------------------------------- preamp triode stage (plate load, bypassed cathode)

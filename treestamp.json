@@ -1,0 +1,7 @@
+{
+  "builder_roots": ["hardware"],
+  "net_globs": ["hardware/*.py", "hardware/*.lib", "hardware/spice/**/*", "extern/rootstock/hardware/spice/**/*"],
+  "const_globs": ["hardware/*.json"],
+  "verify_globs": ["hardware/verify/**/*", "hardware/speaker_switch/**/*"],
+  "engine_spec": "hardware/engine_sources.json"
+}

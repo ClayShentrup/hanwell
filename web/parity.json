@@ -28,7 +28,7 @@
       "name": "Red Rocks",
       "knobs": {
         "gain": 6,
-        "clip": 6,
+        "clip": 4,
         "bass": 5,
         "middle": 7,
         "treble": 6,
@@ -62,7 +62,21 @@
         "echo": 3,
         "time": 380
       }
+    },
+    {
+      "name": "speaker out Line, Clip 1",
+      "knobs": {
+        "gain": 9.6,
+        "clip": 1,
+        "cabmode": 0
+      }
+    },
+    {
+      "name": "speaker out SM57",
+      "knobs": {
+        "cabmode": 3
+      }
     }
   ],
-  "strict_rule": "2026-11-29 (the coordinator's ruling): the strict no-FMA check (web_parity --limit -135 --floor) holds every setting to max(-135 dB, the native engine's own 1 ppm input-sensitivity floor + 6 dB). Measured on the 30 s CI recording: floors -112.7 (default), -113.2 (gain 10), -119.6 (clip 10), -116.6 (master 10, sag 10), -116.8 (Red Rocks), -104.3 (everything up), -111.3 dB (low input); wasm vs no-FMA native -148.6 / -149.3 / -150.0 / -140.1 / -146.4 / -131.7 / -148.3 dB. At 'everything up' the circuit is chaotic (with Sag 0 its floor is -77.1 dB; 75ef5fd's -87.5): last-bit differences between the builds grow as its own 1 ppm input change does, so a fixed -135 judged the circuit, not the build"
+  "strict_rule": "2026-11-29 (ruled): the strict no-FMA check (web_parity --limit -135 --floor) holds every setting to max(-135 dB, the native engine's own 1 ppm input-sensitivity floor + 6 dB). Measured on the 30 s CI recording: floors -112.7 (default), -113.2 (gain 10), -119.6 (clip 10), -116.6 (master 10, sag 10), -116.8 (Red Rocks), -104.3 (everything up), -111.3 dB (low input); wasm vs no-FMA native -148.6 / -149.3 / -150.0 / -140.1 / -146.4 / -131.7 / -148.3 dB. At 'everything up' the circuit is chaotic (with Sag 0 its floor is -77.1 dB; 75ef5fd's -87.5): last-bit differences between the builds grow as its own 1 ppm input change does, so a fixed -135 judged the circuit, not the build"
 }
