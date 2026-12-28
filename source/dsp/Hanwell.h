@@ -533,7 +533,7 @@ public:
         if (!rs::isFinite(wow.c + wow.s)) wow.set(0.27, fsFx);   // (1.4) and for the tape's wow (else it goes on from where it is)
         plate.reset(); echoLP.reset(); echoHP.reset(); echoSat.reset();
         for (auto& c : ch) {
-            c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.pa.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.at2(0, PI_VDD); c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); double k; c.q2a = CoupledGate::CGD0 * CoupledGate::DQ::q(Pq.qj(PI_VDD) - Pq.qb(PI_VDD), k); } c.vfb = c.vfbPrev = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
+            c.up.reset(); c.dn.reset(); c.ga.reset(pwS().vdd); c.gb.reset(pwS().vdd); c.pa.reset(); c.fbN.reset(); c.pin.reset(); c.g1q.q.at2(0, PI_VDD); c.g1q.reset(0); { const auto& Pq = stages().pi; c.dA.reset(Pq.qa(PI_VDD), Pq.qj(PI_VDD)); c.dB.reset(Pq.qb(PI_VDD), Pq.qj(PI_VDD)); double k; c.q2a = CoupledGate::CGD0 * CoupledGate::DQ::q(Pq.qj(PI_VDD) - Pq.qb(PI_VDD), k); } c.vfb = c.vfbPrev = c.vfbPrev2 = 0; c.iout = c.vspk = c.ipi = c.ipw = c.vg1 = 0; c.drop1 = 0; c.mPrev = 0; c.gaPrev = c.gbPrev = PW_BIAS;
             for (auto* b : {&c.hpA, &c.hpB, &c.hpC, &c.cab0, &c.cab1, &c.cab2, &c.cab3, &c.cab4, &c.cab5, &c.cab6}) b->reset();
             for (auto& b : c.dc) b.reset(); for (auto& b : c.d57) b.reset();
         }
@@ -550,7 +550,7 @@ public:
         for (auto& c : ch) { quiescent(c.qa0, c.qb0); c.jjd = c.ig1 = c.vcf = 0; }
         qjRest = qjV; wtS = wtV = wtV1 = 0;
         { double vd, vs; pwS().at(PW_BIAS, Vemu, vd, vs);   // (1.4) the LM3886 section's input couplings charged to the drains at rest
-          for (auto& c : ch) { c.hpA.z1 = -c.hpA.b0 * vd; c.hpB.z1 = -c.hpB.b0 * vd; c.paO1 = c.paDa = c.paIx = c.paDO = c.paDI = 0; } }
+          for (auto& c : ch) { c.hpA.z1 = -c.hpA.b0 * vd; c.hpB.z1 = -c.hpB.b0 * vd; c.paO1 = c.paDa = c.paIx = c.paDO = c.paDI = 0; c.paLin = true; } }
     }
     // before prepare() there is nothing to rebuild: the parameters are only stored, and prepare() applies them
     // a knob is a pot turned by a hand, not a switch: once audio runs, a new setting glides there over kGlide seconds, the
@@ -1392,6 +1392,10 @@ private:
     // at 384 kHz, -0.05 dB where the power section falls steeply); the parts that act on the treble there are scaled to be exact at 14 kHz
     // kBdf: the same for the junction charges' steps (BDF2: its capacitance reads (w T)^2 / 3 large, 1.7 % at 14 kHz)
     double kWarp = 1, kBdf = 1;
+    template <int N> static double* capState(Network<N>& n, int a, int b) {
+        for (int k = 0; k < n.K; ++k) { const auto& e = n.el[(size_t)n.ri[k]]; if (e.type == 1 && e.a == a && e.b == b) return &n.st[k]; }
+        return nullptr;
+    }
     double kOut = 0.014711;   // (1.3, decision 2026-11-29) full power held at +5.5 dBFS: the worst output peak over the corners (Gain / Master / Sag / Clip / Bright / Presence / Feedback / tone extremes), 300 fuzz settings and every rate was +12.03 dBFS (Gain 10, Master 10, Sag 0, Feedback 0, tone 10, a chord at 0.25), so kOut came down 6.53 dB from 0.031180 (which had kept 1.2.0's -21.3 LUFS at the defaults while full power ran about 7 dB over 1.2's)
     // 4x12 and a close mic, fitted (least squares, 1/6 octave, 70 Hz - 9 kHz, tone controls at noon, tools/fit/fitcab_refs.py)
     // to four captures of classic British amps playing the same guitar, each against Hanwell at its matched Gain/Master: HP2 (f, Q), four peaks (f, dB, Q), two LP2 (f, Q)
