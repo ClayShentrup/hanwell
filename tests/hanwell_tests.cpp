@@ -261,7 +261,9 @@ static void lowRates() {
         const double fsT = 48000; const int n = (int)(0.6 * fsT), at = (int)(0.25 * fsT);
         Params p = P({{"gain", 7}, {"jubilee", 5}, {"sag", 6}, {"master", 7}, {"echo", 4}, {"reverb", 4}});
         auto run = [&](const std::function<void(Engine&)>& poke, int& trips, double& tailDb, double& diffDb) {
-            Engine e; e.setParams(p); e.prepare(fsT); Engine ref; ref.setParams(p); ref.prepare(fsT); double s = 0, d = 0, r0 = 0;
+            auto pe = std::make_unique<Engine>(), pref = std::make_unique<Engine>();
+            Engine& e = *pe; Engine& ref = *pref;
+            e.setParams(p); e.prepare(fsT); ref.setParams(p); ref.prepare(fsT); double s = 0, d = 0, r0 = 0;
             for (int i = 0; i < n; ++i) {
                 if (i == at && poke) poke(e);
                 const double x = 0.2 * std::sin(2 * kPi * 196 * i / fsT) + 0.1 * std::sin(2 * kPi * 330 * i / fsT);

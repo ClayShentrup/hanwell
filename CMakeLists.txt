@@ -68,6 +68,10 @@ add_test(NAME hanwell_tests COMMAND hanwell_tests)
 add_executable(hanwell_tests_reference tests/hanwell_tests.cpp)
 target_compile_definitions(hanwell_tests_reference PRIVATE HW_REFERENCE=1)
 add_test(NAME hanwell_tests_reference COMMAND hanwell_tests_reference)
+if(MSVC)
+    target_link_options(hanwell_tests PRIVATE /STACK:8388608)
+    target_link_options(hanwell_tests_reference PRIVATE /STACK:8388608)
+endif()
 
 # (1.4) the circuit's tables, solved once while building and embedded; hanwell_tables_test holds them to this source
 include(cmake/HanwellTables.cmake)
