@@ -18,6 +18,7 @@ LIST = [
     (r"BJ2|BE2", "the second channel's quiescent load on the JFET rail"),
     (r"VSGAUX|VSGPC|SSGPU", "the Sag servo's auxiliary winding mean and the power-on sequence's timing"),
     (r"EDSP(_2)?", "the effects loop's DSP at unity: converters are full scale at a level the stages either side set"),
+    (r"EWTJ", "loop-out single-channel deck: mirrors ch1's tail junction onto ch2's Master load resistor (identical twin section)"),
 ]
 FORMS = [dict(jubilee=0), dict(jubilee=1), dict(jubilee=10, gain=10), dict(jubilee=4, sag_form="parts", sag=5), dict(jubilee=4, supply="mains", sag_form="parts"),
          dict(jubilee=0, supply="mains", sag_form="parts", mains_off=1.0)]

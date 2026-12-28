@@ -104,7 +104,7 @@ RCFT RCFL RCF2T RCF2L;part;var;Clip's switch, the drive's string, 2k, and the ho
 RCFC;part;var;Clip's switch, one a contact on the drive deck
 RCF2C;part;var;Clip's switch, one a contact on the hold deck
 RCF;part;130k;Clip's drive, feedback
-RCF2;part;25.8k;Clip's hold, from the switch's wiper
+RCF2;part;25.5k;Clip's hold, from the switch's wiper
 RCS;part;4.7k;into the strings
 DU1_* DD1_*;part;TLHR5400;strings, red LED
 DU2_* DU3_*;part;1N4007;strings

@@ -123,7 +123,7 @@ DECL = [
     (r"RPG[ALU]", "Pots", r"Gain: two modules", "Gain pot modules", False),
     (r"RK[EMP]M|RKP[12]", "Pots", r"two more P11A modules on the Gain shaft", "Clip's Gain-following stages' P11A modules", False),
     (r"RB", "Pots", r"Bass 100k \(a custom-taper P11A module", "Bass module", False),
-    (r"RM", "Pots", r"Middle 1k linear \+ 2\.2k log", "Middle modules", False),
+    (r"RM", "Pots", r"Middle 1k linear .*2\.2k log", "Middle modules", False),
     (r"RT[12]", "Pots", r"Treble 25k .*six modules", "Treble rheostat modules", False),
     (r"RPR", "Pots", r"Presence 50k dual \(a custom-taper P11A module", "Presence module", False),
     (r"RFP[12]", "Pots", r"Feedback 100k log \(dual\)", "Feedback module", False),

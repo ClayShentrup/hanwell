@@ -5,7 +5,8 @@ the effects DSP's name, and only the loop-in deck showed it). Fails on a shared 
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import netlist as N
 ALLOWED = {"bpo": "the + output rail", "bno": "the - output rail", "vop": "the + 15 V rail", "von": "the - 15 V rail", "vb": "the power stage's gate bias",
-           "vemu": "the emulated supply line", "vj": "the phase inverter's supply", "mw": "the Master's wiper, where the send leaves"}
+           "vemu": "the emulated supply line", "vj": "the phase inverter's supply",
+           "sndb": "the send buffer's output into the effects DSP", "wxa": "the second relay's tail-return contact (ch1)", "wxb": "the second relay's tail-return contact (ch2)"}
 PINS = {"R": 2, "C": 2, "L": 2, "D": 2, "V": 2, "I": 2, "B": 2, "Q": 3, "M": 3, "E": 4, "G": 4}
 def parts(t):
     out = {}

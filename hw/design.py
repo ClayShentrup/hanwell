@@ -486,10 +486,10 @@ _GA6 = round(10 ** (-7.55 / 20), 5)   # the pre-pot (1.3.1) Gain law's wiper at 
 # from Gain 1 to his, 0.28 dB at 10 (HOLD_*). Positions 2-11 (drive 22.25 dB at 11; 2026-12-26): every step from 1 to 9 is as large as the tick limit
 # lets it be, a late deck included, at Gain 2.5, 5, 9.6 and 10 on the four published DIs (0.95 of a plain 3.0 dB step of level at the speaker; worst @WORST@). The last two take what is left of the
 # travel. The hold's fall is set so that the played distortion stays within 0.20 dB of its target and the tone moves away from Clip 0 at every step. Post and its Gain-following stage: see _HPT.
-_DRIVE_DB = (8.53, 9.47, 10.5, 11.72, 13.05, 14.565, 16.2, 17.93, 19.605, 21.145, 22.25)   # dB, positions 1-11
-_HB = (0.021, -0.1266, -0.2627, -0.3358, -0.4834, -0.7374, -0.966, -1.1183, -1.297, -1.6825, -1.93)   # dB, positions 1-11 (at Gain 0; with HOLD_* the hold at his Gain is what the scans placed)
-_PB = (0.19, 0.2568, 0.3258, 0.3878, 0.3818, 0.4336, 0.36, 0.2, 0.18, -0.06, 0.422)   # dB, positions 1-11
-_HPT = (0, 0, 0, 0, 0, 0, 0.067, 0.242, 0.48, 0.9, 1)   # (2026-12-23: with _PB, each position's loudness against Clip 0 over Gain 2-10 and at the owner's knobs within 0.22 LU; positions 1-6 need no Gain following)
+_DRIVE_DB = (8.53, 9.496, 10.514, 11.665, 12.897, 14.139, 15.616, 17.378, 19.111, 20.667, 21.85)   # dB, positions 1-11
+_HB = (0.021, -0.1304, -0.2638, -0.3317, -0.4633, -0.6662, -0.8937, -1.07, -1.2325, -1.5559, -1.8433)   # dB, positions 1-11 (at Gain 0; with HOLD_* the hold at his Gain is what the scans placed)
+_PB = (0.19, 0.2586, 0.3266, 0.3876, 0.382, 0.4236, 0.396, 0.2366, 0.1875, -0.0073, 0.25)   # dB, positions 1-11
+_HPT = (0, 0, 0, 0, 0, 0, 0.033, 0.177, 0.396, 0.793, 1)   # (2026-12-23: with _PB, each position's loudness against Clip 0 over Gain 2-10 and at the owner's knobs within 0.22 LU; positions 1-6 need no Gain following)
 _NET_P = (0, 1, 568992.0, 1e12, 0.0, 550992.0, 0.5722)   # (top 0 rheo / 1 tee, taper 0 A / 1 L / 2 F, +3 = wired from the other end, r1, r2, r3, rin, a), unsnapped
 E96 = E192[::2]   # E192's every other value
 _NET_RM = 22e3   # the Gain-shaft stages' module, P11A 22k (2026-12-23, from 100k: with Gain at 0 the 100k networks' own noise is most of the Clip
@@ -510,15 +510,15 @@ CLIP_N = len(_DRIVE_DB)   # the positions above 0
 # drive and hold (2026-12-26): a string from the stage's own buffer to ground (the drive's 2k, the hold's 1k), a tap a position, a resistor from each tap to its contact (CLIP_RCA, CLIP_RCB), and from the wiper one fixed resistor into the
 # stage (the drive: the T network's Ra, CLIP_TRA1, with one fixed feedback resistor CLIP_RFD; the hold: CLIP_RHO). While the switch joins two contacts the wiper stands between the two taps, so
 # the gain moves in two smaller steps, up and down alike, at every pair; a contact that is lost leaves the stage silent, never louder.
-CLIP_STR_A = (54.9, 149, 332, 258, 213, 167, 133, 102, 79.6, 59.7, 49.9, 397)   # from the Clip buffer down: the first tap is the last position's
-CLIP_STR_B = (7.23, 124, 111, 106, 102, 102, 86.6, 70.6, 56.2, 47, 26.7, 162)  # from the strings' buffer down: the first tap is position 1's
-CLIP_RCA = (160, 200, 220, 220, 240, 220, 180, 180, 270, 680, 470)   # positions 1 and up
-CLIP_RCB = (634, 332, 200, 130, 97.6, 90.9, 91, 101, 110, 120, 240)   # graded, so that the bridged contacts stand near the middle of every step: a deck that is late leaves least there
-CLIP_RFD, CLIP_RHO, CLIP_TRA1 = 130e3, 25.8e3, 2100.0
+CLIP_STR_A = (83.5, 149, 261, 187, 152, 106, 75.9, 65.7, 53, 41.2, 35.2, 291)   # from the Clip buffer down: the first tap is the last position's
+CLIP_STR_B = (11.4, 127, 111, 98.8, 95.3, 85.6, 83.5, 76.8, 61.2, 48.1, 30.1, 169)  # from the strings' buffer down: the first tap is position 1's
+CLIP_RCA = (62, 62, 56, 51, 47, 39, 39, 51, 130, 620, 560)   # positions 1 and up
+CLIP_RCB = (820, 430, 240, 180, 130, 120, 110, 120, 120, 130, 270)   # graded, so that the bridged contacts stand near the middle of every step: a deck that is late leaves least there
+CLIP_RFD, CLIP_RHO, CLIP_TRA1 = 130e3, 25.5e3, 2100.0
 CLIP_CHAIN_HOLD = (5620, 1870, 10)   # node J to the tap of position 11; the last two in series from there to the tap of positions 1 to 10. (2026-12-27) 10 left the second tap: from 9 to 10 the whole 0.4 dB fell at one contact, on top of the hold's own step
-CLIP_CHAIN_POST = (44800, 336, 1540, 417, 437, 324, 332)
-CLIP_POST_TAP = (2, 3, 4, 5, 5, 6, 5, 2, 2, 1, 6)   # the tap of positions 1 and up (0 would be the one after the first resistor; the first two are one step)
-CLIP_POST_0 = (4320,)   # position 0's own, in series
+CLIP_CHAIN_POST = (44800, 657, 1210, 374, 493, 397, 226)
+CLIP_POST_TAP = (2, 3, 4, 5, 5, 6, 5, 3, 2, 1, 3)   # the tap of positions 1 and up (0 would be the one after the first resistor; the first two are one step)
+CLIP_POST_0 = (4370, 39.2)   # position 0's own, in series
 def _cum(c): return tuple(float(sum(c[:i + 1])) for i in range(len(c)))
 def _tap(st, k): a, b = float(sum(st[:k + 1])), float(sum(st[k + 1:])); return b / (a + b), a * b / (a + b)   # tap k (0 the top): its share of the buffer's voltage, its source resistance
 def _drive(s):   # the drive's gain at position s, 25 C
