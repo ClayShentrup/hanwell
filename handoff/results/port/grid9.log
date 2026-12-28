@@ -1,0 +1,11 @@
+RANGE H_land9 less H_13L25, master=7,feedback=10,presence=0: worst third within 20 dB +0.219 dB at 12699 Hz (within 40 dB +0.219 at 12699), distortion +0.08 points, loudness +0.102 LU -> FAIL
+RANGE H_land9 less H_13L25, master=7,feedback=10,presence=10: worst third within 20 dB +0.061 dB at 12699 Hz (within 40 dB +0.061 at 12699), distortion +0.03 points, loudness +0.026 LU -> pass
+RANGE H_land9 less H_13L25, master=7,feedback=0,presence=0: worst third within 20 dB -0.035 dB at 1000 Hz (within 40 dB -0.035 at 1000), distortion +0.03 points, loudness -0.026 LU -> pass
+RANGE H_land9 less H_13L25, master=7,feedback=0,presence=10: worst third within 20 dB -0.035 dB at 1000 Hz (within 40 dB -0.035 at 1000), distortion +0.03 points, loudness -0.026 LU -> pass
+RANGE H_land9 less H_13L25, master=7,feedback=6.6,presence=0: worst third within 20 dB +0.144 dB at 12699 Hz (within 40 dB +0.144 at 12699), distortion +0.07 points, loudness +0.055 LU -> FAIL
+RANGE H_land9 less H_13L25, master=7,feedback=6.6,presence=10: worst third within 20 dB +0.033 dB at 12699 Hz (within 40 dB +0.033 at 12699), distortion +0.03 points, loudness -0.006 LU -> pass
+RANGE H_land9 less H_13L25, master=8.5,feedback=10,presence=0: worst third within 20 dB +0.209 dB at 12699 Hz (within 40 dB +0.209 at 12699), distortion +0.07 points, loudness +0.098 LU -> FAIL
+RANGE H_land9 less H_13L25, master=8.5,feedback=10,presence=10: worst third within 20 dB +0.042 dB at 10079 Hz (within 40 dB +0.042 at 10079), distortion +0.02 points, loudness +0.012 LU -> pass
+RANGE H_land9 less H_13L25, master=8.5,feedback=0,presence=0: worst third within 20 dB +0.045 dB at 12699 Hz (within 40 dB +0.045 at 12699), distortion +0.03 points, loudness -0.024 LU -> pass
+RANGE H_land9 less H_13L25, master=8.5,feedback=0,presence=10: worst third within 20 dB +0.045 dB at 12699 Hz (within 40 dB +0.045 at 12699), distortion +0.03 points, loudness -0.024 LU -> pass
+RANGE H_land9 less H_13L25, master=8.5,feedback=6.6,presence=0: worst third within 20 dB +0.131 dB at 12699 Hz (within 40 dB +0.131 at 12699), distortion +0.06 points, loudness +0.048 LU -> pass

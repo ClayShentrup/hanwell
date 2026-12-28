@@ -1,0 +1,29 @@
+GROUP 1
+117 settings in the grid, 14 here
+middle=0,clip=10: 1.4 worst -0.554 (Cab), 0 over .7 | 1.3.2 at the same sound -0.436 (Cab), 0 over; 354 s
+middle=0,feedback=10: 1.4 worst -0.531 (SM57), 0 over .7 | 1.3.2 at the same sound -0.486 (Cab), 0 over; 259 s
+middle=0,presence=0,feedback=0: 1.4 worst -1.247 (Cab), 24 over .7 | 1.3.2 at the same sound -1.006 (Cab), 12 over; 260 s
+middle=0,presence=0,feedback=10: 1.4 worst -0.441 (SM57), 0 over .7 | 1.3.2 at the same sound -0.452 (Cab), 0 over; 257 s
+middle=0,presence=10,feedback=10: 1.4 worst -1.110 (Cab), 14 over .7 | 1.3.2 at the same sound -0.940 (Cab), 10 over; 245 s
+middle=5,presence=10,feedback=0: 1.4 worst -0.902 (Cab), 7 over .7 | 1.3.2 at the same sound -0.690 (Cab), 0 over; 215 s
+middle=5,presence=10: 1.4 worst -0.921 (Cab), 10 over .7 | 1.3.2 at the same sound -0.709 (Cab), 1 over; 249 s
+middle=5,presence=0,feedback=0: 1.4 worst -0.902 (Cab), 7 over .7 | 1.3.2 at the same sound -0.690 (Cab), 0 over; 216 s
+treble=9.5,middle=0,presence=10,feedback=0: 1.4 worst -1.061 (Cab), 13 over .7 | 1.3.2 at the same sound -0.790 (Cab), 2 over; 247 s
+treble=9.5,middle=0,feedback=0: 1.4 worst -1.061 (Cab), 13 over .7 | 1.3.2 at the same sound -0.790 (Cab), 2 over; 248 s
+treble=9.5,middle=0,presence=10: 1.4 worst -1.044 (Cab), 12 over .7 | 1.3.2 at the same sound -0.782 (Cab), 2 over; 252 s
+treble=9,middle=0,presence=10,feedback=0: 1.4 worst -0.905 (Cab), 8 over .7 | 1.3.2 at the same sound -0.697 (Cab), 0 over; 253 s
+treble=9,middle=0,feedback=0: 1.4 worst -0.905 (Cab), 8 over .7 | 1.3.2 at the same sound -0.697 (Cab), 0 over; 252 s
+treble=9,middle=0,presence=10: 1.4 worst -0.884 (Cab), 8 over .7 | 1.3.2 at the same sound -0.694 (Cab), 0 over; 249 s
+phm done
+engines run: cli_H_land9 d2f860e5bc5a, cli_H_rel132 c1027d15f906
+GROUP 2
+117 settings in the grid, 5 here
+HIS master=8,sag=3.1: 1.4 worst -0.150 (SM57), 0 over .7 | 1.3.2 at the same sound -0.063 (SM57), 0 over; 244 s
+HIS master=10,sag=3.1: 1.4 worst -0.283 (SM57), 0 over .7 | 1.3.2 at the same sound -0.176 (SM57), 0 over; 254 s
+HIS master=9: 1.4 worst -0.234 (SM57), 0 over .7 | 1.3.2 at the same sound -0.120 (Mic), 0 over; 256 s
+HIS master=4.3: 1.4 worst -0.124 (SM57), 0 over .7 | 1.3.2 at the same sound -0.053 (SM57), 0 over; 237 s
+HIS master=7: 1.4 worst -0.136 (SM57), 0 over .7 | 1.3.2 at the same sound -0.059 (SM57), 0 over; 232 s
+phm done
+engines run: cli_H_land9 d2f860e5bc5a, cli_H_rel132 c1027d15f906
+GROUP 3
+117 settings in the grid, 81 here

@@ -1,0 +1,9 @@
+  4-5 Bfirst down contact 1 at 4.48: netlist 0.834 (engine 0.94): -3:0.16 -2:0.17 -1:0.51 +0:0.69 +1:0.83 +2:0.78 +3:0.68
+  4-5 Bfirst down contact 1 at 7.96: netlist 0.783 (engine 0.89): -3:0.12 -2:0.13 -1:0.35 +0:0.65 +1:0.78 +2:0.66 +3:0.63
+  4-5 Bfirst down contact 3 at 7.78: netlist 0.866 (engine 0.97): -3:0.16 -2:0.16 -1:0.16 +0:0.39 +1:0.77 +2:0.87 +3:0.83
+  4-5 Bfirst up contact 1 at 4.49: netlist 0.846 (engine 0.94): -3:0.13 -2:0.14 -1:0.50 +0:0.74 +1:0.85 +2:0.84 +3:0.74
+  4-5 Bfirst up contact 1 at 7.97: netlist 0.853 (engine 0.89): -3:0.10 -2:0.10 -1:0.11 +0:0.46 +1:0.84 +2:0.85 +3:0.71
+  4-5 Bfirst up contact 3 at 7.79: netlist 0.899 (engine 0.98): -3:0.16 -2:0.16 -1:0.15 +0:0.28 +1:0.73 +2:0.88 +3:0.90 +4:0.83 +5:0.67
+  4-5 Bfirst up contact 3 at 2.90: netlist 0.834 (engine 0.85): -3:0.13 -2:0.14 -1:0.10 +0:0.41 +1:0.83 +2:0.80 +3:0.71
+PEAK2 land18 pair 4-5: 0.899 pass, over .87 (Bfirst, up, contact 3, at 7.79); 7 peaks of the engine's 584 instants read
+peak2 done

@@ -1,0 +1,18 @@
+  7-8 Afirst down contact 3 at 7.07: netlist 0.705 (engine 0.75): -3:0.05 -2:0.09 -1:0.28 +0:0.52 +1:0.63 +2:0.71 +3:0.70
+  7-8 Afirst up contact 1 at 3.77: netlist 0.779 (engine 0.82): -3:0.12 -2:0.43 -1:0.61 +0:0.71 +1:0.78 +2:0.76 +3:0.66
+  7-8 Alast down contact 1 at 3.81: netlist 0.840 (engine 0.82): -3:0.73 -2:0.78 -1:0.82 +0:0.84 +1:0.84 +2:0.84 +3:0.82
+  7-8 Alast down contact 1 at 5.44: netlist 0.756 (engine 0.75): -3:0.09 -2:0.24 -1:0.60 +0:0.74 +1:0.76 +2:0.75 +3:0.73
+  7-8 Alast down contact 3 at 7.11: netlist 0.837 (engine 0.85): -3:0.64 -2:0.72 -1:0.78 +0:0.83 +1:0.84 +2:0.83 +3:0.68
+  7-8 Alast up contact 1 at 3.83: netlist 0.860 (engine 0.86): -3:0.70 -2:0.77 -1:0.83 +0:0.86 +1:0.86 +2:0.80 +3:0.72
+  7-8 Alast up contact 1 at 5.46: netlist 0.770 (engine 0.77): -3:0.07 -2:0.22 -1:0.56 +0:0.71 +1:0.77 +2:0.77 +3:0.75
+  7-8 Alast up contact 3 at 7.15: netlist 0.848 (engine 0.84): -3:0.77 -2:0.82 -1:0.84 +0:0.85 +1:0.85 +2:0.85 +3:0.83
+  7-8 Bfirst down contact 1 at 3.82: netlist 0.877 (engine 0.86): -3:0.82 -2:0.86 -1:0.88 +0:0.88 +1:0.87 +2:0.78 +3:0.64
+  7-8 Bfirst down contact 1 at 5.45: netlist 0.776 (engine 0.78): -3:0.09 -2:0.19 -1:0.56 +0:0.73 +1:0.77 +2:0.78 +3:0.77
+  7-8 Bfirst down contact 3 at 7.11: netlist 0.828 (engine 0.83): -3:0.66 -2:0.73 -1:0.79 +0:0.82 +1:0.83 +2:0.82 +3:0.68
+  7-8 Bfirst up contact 1 at 3.82: netlist 0.846 (engine 0.85): -3:0.71 -2:0.78 -1:0.82 +0:0.85 +1:0.84 +2:0.78 +3:0.70
+  7-8 Bfirst up contact 1 at 5.45: netlist 0.760 (engine 0.76): -3:0.06 -2:0.24 -1:0.58 +0:0.72 +1:0.76 +2:0.76 +3:0.74
+  7-8 Bfirst up contact 3 at 7.15: netlist 0.849 (engine 0.87): -3:0.74 -2:0.80 -1:0.83 +0:0.84 +1:0.85 +2:0.85 +3:0.83
+  7-8 Blast down contact 3 at 7.07: netlist 0.729 (engine 0.76): -3:0.06 -2:0.11 -1:0.31 +0:0.55 +1:0.66 +2:0.73 +3:0.71
+  7-8 Blast up contact 1 at 3.77: netlist 0.792 (engine 0.82): -3:0.15 -2:0.46 -1:0.64 +0:0.73 +1:0.79 +2:0.76 +3:0.65
+PEAK2 land19 pair 7-8: 0.877 pass, over .87 (Bfirst, down, contact 1, at 3.82); 16 peaks of the engine's 584 instants read
+peak2 done

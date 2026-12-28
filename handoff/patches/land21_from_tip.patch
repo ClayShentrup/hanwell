@@ -1,0 +1,232 @@
+diff --git a/hw/README.md b/hw/README.md
+index dfa2138..19d4480 100644
+--- a/hw/README.md
++++ b/hw/README.md
+@@ -28,30 +28,12 @@ Each JFET stage handles a smaller voltage than its valve counterpart. The networ
+ 
+        | Deck | From | Steps, position 1 first | The wiper goes to |
+        | --- | --- | --- | --- |
+-       | A, drive | the Clip buffer | a string to ground, 2k in all, position 11's tap nearest the buffer: 54.9, 149, 332, 258, 213, 167, 133, 102, 79.6, 59.7, 49.9, 397. From the taps to their contacts, position 1 to 11: 160, 200, 220, 220, 240, 220, 180, 180, 270, 680, 470 | 2.1k, the first resistor of the drive's T network |
+-       | B, hold | the strings' buffer | a string to ground, 1k in all, position 1's tap nearest the buffer: 7.23, 124, 111, 106, 102, 102, 86.6, 70.6, 56.2, 47, 26.7, 162. From each tap to its contact, position 1 first: 634, 332, 200, 130, 97.6, 90.9, 91, 101, 110, 120, 240 | 25.8k, into the hold op-amp's summing node |
++       | A, drive | the Clip buffer | a string to ground, 2k in all, position 11's tap nearest the buffer: 54.9, 149, 332, 258, 213, 167, 133, 102, 79.6, 59.7, 49.9, 397. From the taps to their contacts, position 1 to 11: 160, 200, 220, 220, 240, 220, 180, 180, 270, 680, 470 | 2.1k, the first resistor of the drive's T network | its output, and the chain's far end |
++       | B, hold | the strings' buffer | a string to ground, 1k in all, position 1's tap nearest the buffer: 7.23, 124, 111, 106, 102, 102, 86.6, 70.6, 56.2, 47, 26.7, 162. From each tap to its contact, position 1 first: 634, 332, 200, 130, 97.6, 90.9, 91, 101, 110, 120, 240 | 25.8k, into the hold op-amp's summing node | the strings' buffer, and the chain's far end |
+        | D, the hold's Gain following | node J | 5.62k to position 11, 1.87k + 10 more to positions 1-10 (one tap) | ground, and the chain's far end |
+        | E, post | the follower divider | the taps in another order: 44.8k + 336 to 10, 1.54k to 1, 8 and 9, 417 to 2, 437 to 3, 324 to 4, 5 and 7, 332 to 6 and 11 | the chain's far end, and TR-CLIP to ground. Position 0's contact: 4.32k to ground |
+ 
+-       The wiper of decks A and B stands on position n's contact, and position n's gain is the tap's share of the string. Between two positions the wiper joins both contacts and stands between the two taps, so the gain goes over in two smaller moves; the resistors at the contacts are chosen so that these two weigh about the same to the ear, up and down alike, whichever deck comes first. A contact that wears out or gets dirty leaves the stage silent at that position, never louder. A string resistor that comes loose is another matter: from one position on the amp is suddenly louder and the positions beyond it are silent (on deck B the lower positions are the loud ones, on deck A the higher). It harms neither the amp nor the speaker; repair it. On decks D and E the wiper stands on position n's tap, at the end of step n (deck F, the post tap, was a string already), and a lost contact leaves the whole chain in: positions 1-10's Gain following, the post of positions 6 and 11 (up to 0.6 dB louder; with separate resistors it would be 26 dB). Position 0's contact joins position 1's on decks A, B and D, and the string's top on F. At position 0 the post's whole chain is in, with 4.32k beside TR-CLIP: 50.5k with the trimmer at its middle, and from one end of the trimmer to the other -0.4 to +0.1 dB. The first-build list measures the bridged positions.
+-
+-       **Wires.** The switch has solder lugs. Every string and chain, the resistors at the contacts and TR-CLIP sit on a small board beside it, so only the taps and one common a deck run to the switch as wires, and any one of them that breaks acts like a lost contact: on decks A and B the stage falls silent, on D and E the amp gets up to 0.6 dB louder, on F up to 2.1 dB quieter. Three leads from that board to the main board would make the amp louder if they broke, by up to 2.4 dB (node J), 2.1 dB (the straight path into deck F's string) and 26 dB (the follower divider's node), and its ground lead would change the level by up to 19 dB, so each of these four runs twice, from its own pad to its own pad: one of the two can break without a change (at most 0.002 dB in the circuit's simulation).
+-
+-       **Check the switch's board before its leads go to the main board**, with an ohmmeter, one position after the other: from the deck's common lug to the end named. All readings within 1 %, 1 Ω more or less on the smallest. A reading that is off names the tap; no reading at all is an open tap wire or contact.
+-
+-       | Position | A to the string's ground end | A to its signal end | B to its ground end | B to its signal end | D to node J | E to the follower divider | F to the straight path's end |
+-       | --- | --- | --- | --- | --- | --- | --- | --- |
+-       | 1 | 557 Ω | 1.76k | 1.63k | 641 Ω | 7.50k | 46.68k | 0 |
+-       | 2 | 647 Ω | 1.75k | 1.20k | 463 Ω | 7.50k | 47.09k | 0 |
+-       | 3 | 727 Ω | 1.71k | 959 Ω | 442 Ω | 7.50k | 47.53k | 0 |
+-       | 4 | 806 Ω | 1.63k | 783 Ω | 478 Ω | 7.50k | 47.85k | 0 |
+-       | 5 | 928 Ω | 1.55k | 649 Ω | 548 Ω | 7.50k | 47.85k | 0 |
+-       | 6 | 1.04k | 1.39k | 540 Ω | 643 Ω | 7.50k | 48.19k | 0 |
+-       | 7 | 1.17k | 1.19k | 454 Ω | 730 Ω | 7.50k | 47.85k | 671 Ω |
+-       | 8 | 1.38k | 974 Ω | 393 Ω | 810 Ω | 7.50k | 46.68k | 2.43k |
+-       | 9 | 1.73k | 806 Ω | 346 Ω | 876 Ω | 7.50k | 46.68k | 4.79k |
+-       | 10 | 2.47k | 884 Ω | 309 Ω | 933 Ω | 7.50k | 45.14k | 9.00k |
+-       | 11 | 2.41k | 525 Ω | 402 Ω | 1.08k | 5.62k | 48.19k | 10.00k |
++       The wiper of decks A and B stands on position n's contact, and position n's gain is the tap's share of the string. Between two positions the wiper joins both contacts and stands between the two taps, so the gain goes over in two smaller moves; the resistors at the contacts are chosen so that these two weigh about the same to the ear, up and down alike, whichever deck comes first. A contact that wears out or gets dirty leaves the stage silent at that position, never louder. A string resistor that comes loose is another matter: from one position on the amp is suddenly louder and the positions beyond it are silent (on deck B the lower positions are the loud ones, on deck A the higher). It harms neither the amp nor the speaker; repair it. On decks D and E the wiper stands on position n's tap, at the end of step n (deck F, the post tap, was a string already), and a lost contact leaves the whole chain in: positions 1-10's Gain following, the post of positions 6 and 11 (at most 0.5 dB louder; with separate resistors it would be 26 dB). Position 0's contact joins position 1's on decks A, B and D, and the string's top on F. At position 0 the post's whole chain is in, with 4.32k beside TR-CLIP: 50.5k with the trimmer at its middle, and from one end of the trimmer to the other -0.4 to +0.1 dB. The first-build list measures the bridged positions.
+      - **Drive** (deck A): the Clip buffer, then an inverting stage (one OPA2182, DC-coupled at the Gain wiper), gain -G = -RF / Zt, with one fixed feedback resistor of 130k: deck A gives the stage a share of the buffer's signal (design.py's CLIP_RF is the resistor that would do the same from the whole signal), Zt is the input leg's T network (temperature tracking, below), 10.0k at 25 °C. The positions walk the strings' clip level from above anything the wiper carries at Gain 6 (position 1) down to the JFET stages' knee (position 11): drives of 8.53, 9.47, 10.50, 11.72, 13.05, 14.57, 16.20, 17.93, 19.61, 21.15 and 22.25 dB at positions 1 to 11. Position 1 is 1.3.1's Clip 4.7 at Gain 9.5, the setting 1.4 was built around; the steps from 1 to 9 are each as large as a turn may be without a tick. At a lead or crunch setting the step from 0 to 1 is hard to hear.
+      - **Diode strings**: 4.7k into five strings in parallel to ground. Each string (1.4, JL, decided 2026-12-15): up, a red LED (Vishay TLHR5400) and two silicon diodes (1N4007) in series; down, one red LED alone. With the five sharing 1 mA that is 1.90 V against 1.42 V: a hard, lopsided edge, with even harmonics. It starts from the Marshall Jubilee 2555's lead clipper (a red LED and two silicon diodes one way, a red LED and one the other) and drops the down side's silicon diode. A unity buffer reads their node. No LED bin: the build trimmer TR-CLIP (post makeup, below) takes out a lot's forward-voltage offset from one meter reading.
+      - **Temperature tracking** (1.4): the drive's input leg and the hold's feedback are each an identical T network in place of a 10k resistor: Ra 2800 Ω and Rb 6083 Ω in series, and from their middle a shunt to ground of 5250 Ω, and an NTC (TDK B57330V2103F260: 10k 1 %, B25/85 3435 K 1 %, 0603). Its transfer impedance Ra + Rb + Ra Rb / Rc is 10.0k at 25 °C. The drive is RF / Zt and the hold Zt / RHIN, so their product (the clean path) is free of the NTC; as the board warms the NTC falls, Zt rises, the drive falls and the hold rises by the strings' own drift. The drive's Ra is at its input, 2.34k with the rest made up by deck A's contact resistor and string; the hold's is at its output. Layout: each NTC beside the strings, within 1 °C of them (the side-by-side rule; the first-build list checks it). The NTC is sole-sourced: another maker's part needs its own refit. Its life drift (2 %) is the data sheet's typical figure, the one typical term in the tolerance stack.
+@@ -64,7 +46,7 @@ Each JFET stage handles a smaller voltage than its valve counterpart. The networ
+      - **What you hear**: the same amount of distortion moving step by step from the JFET stages' soft squash to the strings' hard edge, at the same loudness and with the same tone balance. The steps are small on purpose, so that a turn while you play makes no tick: at the released amp's best-loved setting the likeness from one position to the next goes from R 0.996 (1 to 2) down to 0.978 (8 to 9), and 0.985 or less is heard, so single steps are heard from about 6 up, and below that it takes two or three. 0 to 1 is heard there (0.976). At Gain 5 a single step is hard to hear nearly everywhere (R 0.983 at the most different). Every quarter of the travel is heard. (R is a computed likeness, not a listening test.) @LOUD@ The suite's `clip_character` and `clip_wide` checks measure it.
+      - **Retired in 1.4: the emphasis pair.** Until 2026-12-12 positions 1-5 carried the walk and 6-10 kept the full drive with a matched pre- and de-emphasis pair around the strings (two more switch decks: a divider of Ra, 10k and 11 nF before the drive, its op-amp twin after them, -2.4 to -12 dB above 1.45 kHz), so the strings clipped the bass harder: a thick, furry chord grind. It was retired for a tone-neutral Clip: with the walk spread over all the positions the travel is heard without it, it cost two decks, 12 resistors, two caps and an OPA2134, Clip now does one job, the last position sits closer to the Jubilee's own balance, and it reads the same with the cab on or off.
+      - Until 1.3 Clip sat after the cold clipper as a drive stage with a fixed makeup: a boost, a full crunch at Gain 4 and barely anything at Gain 10. 1.3's Clip was a two-gang digital pot set from the Clip and Gain knobs together; 1.4 replaced it with the switch.
+-4. **V2a**, a DC-coupled J201 source follower, the follower's divider and its buffer (the Clip post deck's leg, above), the **tone stack** and the 100k **Master** (a custom-taper P11A module; its taper table below: 1.3's law). The stack is the 2203's, impedance-scaled: 25k Treble, 100k Bass, 2.5k Middle, 3.3k slope, 4.7 nF and two 220 nF. In 1.4 the knobs are plain pots (`design.py`, the pots block): Treble 25k, each part a 10k + 5k linear and a 10k log rheostat in series (six modules, a constant 25k at a 0.6 linear / 0.4 log law), Middle a 1k linear module with 3.01k across it and a 2.2k log module in series, 16.2k across both. Bass and Master: a custom-taper P11A module; its taper table below (see Pots below). A 1.3 project loads at its old pot positions (source/dsp/HanwellMigrate.h).
++4. **V2a**, a DC-coupled J201 source follower, the follower's divider and its buffer (the Clip post deck's leg, above), the **tone stack** and the 100k **Master** (a custom-taper P11A module; its taper table below: 1.3's law). The stack is the 2203's, impedance-scaled: 25k Treble, 100k Bass, 2.5k Middle, 3.3k slope, 4.7 nF and two 220 nF. In 1.4 the knobs are plain pots (`design.py`, the pots block): Treble 25k, each part a 10k + 5k linear and a 10k log rheostat in series (six modules, a constant 25k at a 0.6 linear / 0.4 log law), Middle a 1k linear and a 2.2k log module in series with 11.5k across them. Bass and Master: a custom-taper P11A module; its taper table below (see Pots below). A 1.3 project loads at its old pot positions (source/dsp/HanwellMigrate.h).
+ 5. **Effects loop**: a small DSP (Daisy Seed class) runs the echo and plate. It is in the loop's wet path only: no amp knob's law, no bias, no switching and no protection depends on it, and with the loop out the amp is complete without it. The send buffer and the return stages are always in the path, loop in or out, so the amp sounds the same either way: with both effects at 0 a relay takes the board out by putting the return stages' inputs straight on the send buffer. The relay's coil is wired through the Echo pot's switch and the Reverb pot's switch in parallel, so either pot turned up closes it; there is no logic in the path.
+    - **Send:** the Master's wiper → an OPA2182 half, unity, with 345 pF (330 + 15) at its input. 430 Ω sits inside the buffer's feedback (680 Ω, 180 pF C0G from its pin), so the relay's and the board's wiring can't upset it.
+    - **The Master's load** goes back to the phase inverters, as it does in an amp without a loop. There the wiper feeds the gates straight, and each gate's 100k leak ends at the tail junction, where the speaker's feedback is, so the wiper's own resistance (about 9k at Master 4.3, 25k at 7 to 8.5) and the leak are a small second feedback path, largest at the speaker's resonance. Behind a buffer it would be gone, and with the wiper loaded to ground instead the lows fell by up to 0.39 dB at Master 7 to 8.5. So, for each power section: the wiper → 200k → a contact of a second relay → 100 nF polypropylene → that section's tail junction, with 1M from the capacitor's contact side to ground, so the contact rests at 0 V. Against the amp without a loop: @@RANGE@@.
+@@ -159,7 +141,7 @@ Every knob is a plain pot (Vishay P11A modules, up to six on a shaft, with 0.1 %
+ |---|---|---|
+ | Gain | 10 | Gain 100k: two modules on one shaft (220k linear, both sections; 220k log) with fixed resistors |
+ | Clip / interstage | 4.7 | the interstage network; Clip is a 12-position switch whose decks carry the stage's parts, after the Gain pot |
+-| Tone stack + Master | 10 | Treble 25k (linear + log rheostat pairs), Bass 100k (a custom-taper P11A module; its taper table below), Middle 2.5k (1k linear with 3.01k across it, 2.2k log, 16.2k across both), Master 100k (a custom-taper P11A module; its taper table below) |
++| Tone stack + Master | 10 | Treble 25k (linear + log rheostat pairs), Bass 100k (a custom-taper P11A module; its taper table below), Middle 2.5k (1k linear + 2.2k log, 11.5k across), Master 100k (a custom-taper P11A module; its taper table below) |
+ | Feedback / Presence | — | Feedback 100k log with 150k wiper-to-top (a divider from node F instead of a 4.7M series pot); Presence 50k (a custom-taper P11A module; its taper table below) |
+ 
+ SPICE check of each scaled network against its original, at every setting tried:
+@@ -382,7 +364,7 @@ The table names the parts by section. [`order_codes.csv`](order_codes.csv) gives
+ |---|---|
+ | Input | 100 nF film, 1.1M (to ground), 10M, 0.82 µF 5 % film, 8.2k, 1.2k, 1k, 2.0 nF C0G (the buffer: an OPA2134 half, below) |
+ | Preamp | PN4338 × 4 (InterFET, TO-92; SMP4338 in SOT-23: the J201's own die, N0016SH, sorted for 50 V instead of 40, and for a pinch-off of 0.3 to 1.0 V instead of 0.3 to 1.5; this guide calls the stages J201 after the circuit's model; V1, cold clipper, V2a, follower; measured to the window under Bench checks; 270 Ω + 2k and 220 Ω + 2k cermet trimmers in V1's and the cold clipper's sources), each drain through its own 220 Ω / 470 µF feed from the +30 V; OPA2134 × 2 (the input buffer and V1's; the cold clipper's and the follower divider's) and the follower divider's C_B3IN 0.47 µF polypropylene, 1M and 50.5k; 47 pF C0G at the Gain wiper (C_WIPER); R_GATESER 15.0k 0.1 % into the cold clipper's gate; 5.11k, 18.2k, C1 470 nF polypropylene and 97.6k ahead of the Gain pot, 3.32k / 10k for the Clip buffer's x1.332, at the cold clipper's buffer 5.11M / 3.24M with 15 pF and 18 pF C0G, 15.8k / 10k, and its reference (an NPN, 2.67k + 348 Ω, 33.2k, 1.8k + the 1k multi-turn trimmer TR-BU2, 10k and 47 µF); for Clip an OPA2134 (post Gain-pot stage and post crossfade buffer) and OPA2182 × 2 (Clip buffer and drive; strings' buffer and hold: see Clip DC) and an OPA2140 half (the hold's Gain-divider follower; the other half unused, its + input to ground and its output to its - input); dual-cell vactrol × 2 (VTL5C3/2, Clip's bypass crossfade) and a VTL5C3 (Bright), each LED on an OPA2134 half + 2N3904 V-to-I driver (100 Ω sense, 47k + 1 µF RC; Bright's: the other OPA2134 half as a 100 ms integrator, clamped, into a matched NPN pair exponential converter, 60 mV a decade); Clip strings (five, JL): red LED (Vishay TLHR5400) × 10, 1N4007 × 10 (up: an LED and two 1N4007; down: an LED alone); 4.7k into the strings; two T networks (the drive's input leg, the hold's feedback), each 2800 Ω, 6083 Ω (6.04k + 43.2 Ω), 5250 Ω (5.23k + 20 Ω), an NTC TDK B57330V2103F260 (10k 1 %, B25/85 3435 K 1 %, 0603; sole-sourced, mounted beside the strings) |
+-| Pots | Gain: two modules (220k linear, 220k log) and five resistors; Clip: a 12-position rotary switch, 6 decks (bypass, drive, hold, the hold's Gain following, post, post tap), of the shorting type (make-before-break, with a fixed stop: Grayhill 71B30-06-1-12S-F; an opening one gives full-power bursts), its 0.1 % resistors wired as chains (above), the post deck the follower divider's lower leg with TR-CLIP (10k cermet multi-turn trimmer, set once at the bench) in series at positions 1-11, and two more P11A modules on the Gain shaft for the Gain following (the hold's 47k linear with 1.87k, the post's 22k log around an OPA2134 half with 127k, 121k and a 4.32k / 5.76k divider), four modules on the Gain shaft in all; Treble 25k (per part 10k + 5k linear and 10k log rheostats: six modules), Bass 100k (a custom-taper P11A module; its taper table below), Middle 1k linear (3.01k across it) + 2.2k log with 16.2k across both, Master 100k (a custom-taper P11A module; its taper table below), Presence 50k dual (a custom-taper P11A module; its taper table below), Feedback 100k log (dual) P11A module with 150k wiper-to-top, Sag 22k linear dual (stock P11A module, one section per rail, 100k across each; sets the droop's sense gain); a vactrol (Bright) |
++| Pots | Gain: two modules (220k linear, 220k log) and five resistors; Clip: a 12-position rotary switch, 6 decks (bypass, drive, hold, the hold's Gain following, post, post tap), of the shorting type (make-before-break, with a fixed stop: Grayhill 71B30-06-1-12S-F; an opening one gives full-power bursts), its 0.1 % resistors wired as chains (above), the post deck the follower divider's lower leg with TR-CLIP (10k cermet multi-turn trimmer, set once at the bench) in series at positions 1-11, and two more P11A modules on the Gain shaft for the Gain following (the hold's 47k linear with 1.87k, the post's 22k log around an OPA2134 half with 127k, 121k and a 4.32k / 5.76k divider), four modules on the Gain shaft in all; Treble 25k (per part 10k + 5k linear and 10k log rheostats: six modules), Bass 100k (a custom-taper P11A module; its taper table below), Middle 1k linear + 2.2k log with 11.5k across, Master 100k (a custom-taper P11A module; its taper table below), Presence 50k dual (a custom-taper P11A module; its taper table below), Feedback 100k log (dual) P11A module with 150k wiper-to-top, Sag 22k linear dual (stock P11A module, one section per rail, 100k across each; sets the droop's sense gain); a vactrol (Bright) |
+ | Clip DC (1.4) | the post only: 47 µF 25 V (its string's module end) and 470 µF 25 V (its module leg), bipolar electrolytics, millivolts across each. The Clip buffer, the drive, the strings' buffer and the hold must be OPA2182s, not OPA2134s: their offsets reach the gate DC-coupled (see No capacitor in the Clip path). C1, C_BU1, C_B3IN and C_PI must be polypropylene. The small capacitors across the feedbacks (3.3 to 33 pF, C0G) and the 220 Ω at the outputs of the Clip buffer, the strings' buffer and the hold keep those op-amps stable with the wiring's capacitance on them: leave none out |
+ | Phase inverter + power character | PN4338 × 4 per channel (pair + pair, matched), OPA2134 × 2 per channel (the two drain buffers and the difference amplifier; the fourth half is spare, its + input to ground and its output to its − input), a 1k cermet trimmer in the phase inverter's tail (nominal 430 Ω); the power-character gate bias 100k / 3.09k with 47 µF from the +30 V |
+ | Power amp | LM3886T per channel (the bare-tab package, 1.0 °C/W junction to case; its tab is at the negative rail. The isolated LM3886TF is about 2.0 and does not fit this sum), each on an aluminum nitride washer (28 × 22 × 1 mm, 140 W/mK or more, such as Innovacera's TO-264 size) with a thin coat of a good compound on both faces (DOWSIL TC-5121C LV, 2.8 W/mK, or better; washer and compound 0.15 °C/W by arithmetic at 50 µm a coat; 0.20 at the most, measured at calibration) and an insulating bush under its screw. Mica (0.4) is not enough here. **Each chip on its own earthed heatsink:** a Wakefield 125619 (extrusion 17099, 11.875 × 2.594 in), one uncut bar for each chip, two in all, fins vertical, outside the box in free air; the box needs a face or two that can take them. Its catalog gives 0.40 °C/W for a 3 in length; 0.29 for the whole bar is an estimate, checked on the first board. Before the first power, an ohmmeter from each tab to its heatsink must read open. In the hardest playing without end (8 Ω, 132 V mains, a 40 °C room) a chip makes 39 to 41 W and the pass device beside it 2: the heatsink at 53 °C, the case at 61, the junction at 102 (sheet limit 150); 0.1 Ω 3 W sense resistor, OPA1612 sense amp; output coil 100 µH air-cored (Jantzen Audio 000-L-0010, 0.09 Ω, 15 AWG litz) with 47 Ω 3 W flameproof metal-oxide across it; Zobel 10 Ω 3 W flameproof metal-oxide + 470 nF, after the coil; 1.4: feedback 24.9k from the chip's output, 14.3k + C_G to ground, 698 Ω + C_C from the sense amp; the + input returned through C_BLK's 23.7k, which with the 1k ahead of the pin equals the feedback resistor, so its bias currents cancel. C_BLK and C_G are 4.7 µF (KEMET R60DN44704030K, 7 × 16 × 26.5 mm, leads 22.5 mm apart) and C_C 22 µF (KEMET R60DR52204030J, 13 × 22 × 32 mm, leads 27.5 mm apart), all 63 V polyester film: the bias current stands on these capacitors, and an electrolytic's leakage would pass it to the speaker; an output stuck at a rail (up to 38 V) stands across them in either direction, which film takes. No DC servo: the speaker's DC is the chip's own offset plus its offset current in the 24.9k. At the LM3886's data-sheet limits it rests at 15 mV before TR-OUT is set, 2.4 at most after it, whatever the temperature. That 15 mV is a thirtieth of a milliwatt in the speaker and a sixtieth of the 1.0 V that trips the DC detector. Per channel for the output's DC: a 100k 25-turn cermet trimmer (TR-OUT), two 39.2k 1 % and a 10M 1 % resistor |
+diff --git a/hw/design.py b/hw/design.py
+index a3a11f6..a0056f5 100644
+--- a/hw/design.py
++++ b/hw/design.py
+@@ -637,9 +637,9 @@ D.update(CLIP_RPD=_RPD, CLIP_RPOST=tuple(D["CLIP_RGP"] * ((r + D["TR_CLIP"] / 2)
+ # down for as long as the knob rests between two positions). So the values above are totals of chains:
+ #   drive (deck A) and hold (deck B): the two strings above, CLIP_STR_A and CLIP_STR_B. A string resistor that opens is a fault to repair: the positions beyond it are silent, the ones before it
+ #     louder (the hold by 15 dB at the last position), no harm to the amp.
+-#   the hold's Gain following (deck D): 5.62k from node J to position 11's tap, then 1.88k to the one tap of positions 1-10, the wiper (ground) at the far end too.
+-#   post (deck E): a chain from the divider, its taps in the order of their totals (positions 10; 1, 8 and 9; 2; 3; 4, 5 and 7; 6 and 11), the wiper at its far end, and from the wiper TR-CLIP to
+-#     ground. A lost contact gives position 6's value (at most 0.5 dB louder), where separate resistors opened the divider's lower leg: 26 dB. Position 0's contact goes to ground through
++#   the hold's Gain following (deck D): 5.62k from node J, then position 1's rest; positions 2-10 share the tap between them, the wiper (ground) at the far end too.
++#   post (deck E): a chain from the divider, its taps in the order of their totals (positions 9 and 10, 1, 2, 3, 4 and 5, 6 and 11, 8, 7), the wiper at its far end, and from the wiper TR-CLIP to
++#     ground. A lost contact gives position 6's value (at most 0.8 dB louder), where separate resistors opened the divider's lower leg: 26 dB. Position 0's contact goes to ground through
+ #     CLIP_POST_0 beside TR-CLIP, with the whole chain in: R_B3B with the trimmer at its middle; from end to end the trimmer moves position 0 by -0.4 / +0.1 dB.
+ #   post tap (deck F): the 10k string, as it was. Position 0's contact is tied to position 1's on decks A, B and D, and to the string's top on deck F.
+ # Each step is one 0.1 % resistor or two in series; the sums are the totals above to the last digit (position 0's post within one in a million), so the netlist and the engine use the totals.
+@@ -922,13 +922,11 @@ D.update(L131_FB_LAW=(0.0375, 0.15, 0.45))
+ #     and tilt the other further, so the 61.4 % stands; no quarter is dead at any of the six
+ #     Bass: its share of 100k through BASS_LAW at BASS_LAW_X, a monotone
+ #     cubic in log(share / BASS_LAW_C + 1); the quarters are 1.75 / 3.5 / 5.5 of 1.3.1's track (was 1 / 2.8 / 4.5), the point at 0.875 keeps the last quarter even.
+-#   Middle: a 1k linear module with R_MIDAP across it and a 2.2k L module in series as a rheostat, R_MIDPAR across both, plus R_MIDMIN (2.5k at 10).
+-#     (2026-12-27) R_MIDAP is new and R_MIDPAR was 11.5k: with the modules at their 20 % ends, the capacitor at 5 % and the law 3 % off the last quarter moved 0.86 dB
+-#     (0.96 as drawn); now no quarter moves less than 1.07 dB as drawn, 1.04 with the law 3 % off, 0.98 with everything at its ends.
++#   Middle: a 1k linear and a 2.2k L module in series as a rheostat with R_MIDPAR across them, plus R_MIDMIN (2.5k at 10).
+ #   Sag: (1.4) a stock 22k linear module with SAG_RPAR across it as the rheostat in the droop amplifier's gain leg, so the emulated source
+ #     resistance is SAG_REFF x its share at the knob (until 2026-12-14 a 10k linear module with R_SAGPAR 15k across it).
+ D.update(POT_LK=81.0, R_GUP=220e3, R_GQ=2.74e3, R_GLP=220e3, R_GLA=221.0, R_GLPAR=162e3, R_GUS=9.53e3, R_GUPAR=187e3, R_FBT=150e3,
+-         R_TA=15e3, R_TL=10e3, R_MIDA=1e3, R_MIDAP=3.01e3, R_MIDL=2.2e3, R_MIDPAR=16.2e3,
++         R_TA=15e3, R_TL=10e3, R_MIDA=1e3, R_MIDL=2.2e3, R_MIDPAR=11.5e3,
+          BASS_LAW_X=(0.25, 0.5, 0.75, 0.875, 1.0), BASS_LAW=(0.021, 0.0486, 0.1125, 0.2, 1.0), BASS_LAW_C=0.02, PRES_LAW=(0.3375, 0.4625, 0.600))
+ D.update(CLIP_NET_CHK_P=tuple(_netdb(D["CLIP_NET_P"], i / 10) for i in range(11)), HOLD_CHK_1=tuple(_holddb(D["HOLD_RB"][0], i / 10) for i in range(11)), HOLD_CHK_N=tuple(_holddb(D["HOLD_RB"][-1], i / 10) for i in range(11)))   # (after POT_LK)
+ SCALES = dict(a_v1=V1["a"], b_v1=V1["b"], a_cold=COLD["a"], b_cold=COLD["b"], a_v2a=V2A["a"], b_v2a=V2A["b"], a_pi=PI["a"], b_pi=PI["b"], a_pw=PW["a"], b_pw=PW["b"],
+diff --git a/hw/netlist.py b/hw/netlist.py
+index aee2c7c..d3553b8 100644
+--- a/hw/netlist.py
++++ b/hw/netlist.py
+@@ -49,7 +49,7 @@ def pots(k):
+     return dict(gA=gain_f(k.get("gain", 4)), mA=soft_ends(_custom([0, *D["L131_MASTER_LAW_X"]], [0, *D["L131_MASTER_LAW"]])(clamp(k.get("master", 5) / 10, 0, 1)), 0.0005, 0.9995), fa=soft_ends(pot_l(k.get("feedback", 5) / 10), 2e-5, 0.9995),
+                 t=soft_ends((D["R_TA"] * xt + D["R_TL"] * pot_l(xt)) / (D["R_TA"] + D["R_TL"]), 0.002, 0.998),
+                 b=soft_ends(bass_law(k.get("bass", 5) / 10), 0.001, 0.999),
+-                rmid=par(par(D["R_MIDA"] * xm, D["R_MIDAP"]) + D["R_MIDL"] * pot_l(xm), D["R_MIDPAR"]) + D["R_MIDMIN"],
++                rmid=par(D["R_MIDA"] * xm + D["R_MIDL"] * pot_l(xm), D["R_MIDPAR"]) + D["R_MIDMIN"],
+                 rpres=D["R_PRESPOT"] * (D["L131_PRES_K"] ** (1 - pr) - 1) / (D["L131_PRES_K"] - 1) + D["R_PRESMIN"],
+                 reff=D["SAG_REFF"] * sag_share(sg / 10) if sg >= 0.05 else 0.0)
+ 
+diff --git a/hw/values.json b/hw/values.json
+index d38cc89..d6c17af 100644
+--- a/hw/values.json
++++ b/hw/values.json
+@@ -632,9 +632,8 @@
+   "R_TA": 15000.0,
+   "R_TL": 10000.0,
+   "R_MIDA": 1000.0,
+-  "R_MIDAP": 3010.0,
+   "R_MIDL": 2200.0,
+-  "R_MIDPAR": 16200.0,
++  "R_MIDPAR": 11500.0,
+   "BASS_LAW_X": [
+    0.25,
+    0.5,
+diff --git a/source/Presets.h b/source/Presets.h
+index 98f806b..9b150fc 100644
+--- a/source/Presets.h
++++ b/source/Presets.h
+@@ -35,13 +35,13 @@ namespace hw {
+ struct Preset { const char* name; std::vector<std::pair<const char*, float>> v; };
+ inline const std::vector<Preset>& presets() {
+     static const std::vector<Preset> p = {
+-        {"Hanwell", {{"gain", 6.78f}, {"jubilee", 0}, {"bass", 7.11f}, {"middle", 8.32f}, {"treble", 7.66f}, {"presence", 5.11f}, {"master", 4.46f}, {"sag", 0.67f}, {"feedback", 5.69f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+-        {"Clean, blooming", {{"gain", 0.07f}, {"jubilee", 0}, {"bass", 7.11f}, {"middle", 8.32f}, {"treble", 7.66f}, {"presence", 5.11f}, {"master", 6.2f}, {"sag", 0.95f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
+-        {"Edge of breakup", {{"gain", 1.f}, {"jubilee", 0}, {"bass", 7.11f}, {"middle", 8.73f}, {"treble", 7.66f}, {"presence", 7.19f}, {"master", 6.f}, {"sag", 1.23f}, {"feedback", 3.29f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
+-        {"Crunch", {{"gain", 2.5f}, {"jubilee", 0}, {"bass", 6.5f}, {"middle", 8.32f}, {"treble", 8.38f}, {"presence", 7.19f}, {"master", 4.52f}, {"sag", 0.95f}, {"feedback", 5.69f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+-        {"Singing lead", {{"gain", 7.4f}, {"jubilee", 5}, {"bass", 7.11f}, {"middle", 9.23f}, {"treble", 7.66f}, {"presence", 7.19f}, {"master", 4.2f}, {"sag", 0.95f}, {"feedback", 5.69f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
+-        {"Full gain", {{"gain", 9.62f}, {"jubilee", 0}, {"bass", 8.31f}, {"middle", 6.77f}, {"treble", 7.66f}, {"presence", 7.19f}, {"master", 4.58f}, {"sag", 0.67f}, {"feedback", 6.79f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
+-        {"Heavy crunch", {{"gain", 6.53f}, {"jubilee", 0}, {"bass", 6.5f}, {"middle", 8.32f}, {"treble", 8.38f}, {"presence", 7.19f}, {"master", 4.3f}, {"sag", 0.95f}, {"feedback", 5.69f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
++        {"Hanwell", {{"gain", 6.78f}, {"jubilee", 0}, {"bass", 7.11f}, {"middle", 8.13f}, {"treble", 7.66f}, {"presence", 5.11f}, {"master", 4.46f}, {"sag", 0.67f}, {"feedback", 5.69f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
++        {"Clean, blooming", {{"gain", 0.07f}, {"jubilee", 0}, {"bass", 7.11f}, {"middle", 8.13f}, {"treble", 7.66f}, {"presence", 5.11f}, {"master", 6.2f}, {"sag", 0.95f}, {"feedback", 0}, {"bright", 1}, {"echo", 2}, {"time", 420}, {"reverb", 3}}},
++        {"Edge of breakup", {{"gain", 1.f}, {"jubilee", 0}, {"bass", 7.11f}, {"middle", 8.58f}, {"treble", 7.66f}, {"presence", 7.19f}, {"master", 6.f}, {"sag", 1.23f}, {"feedback", 3.29f}, {"bright", 0}, {"echo", 0}, {"reverb", 2}}},
++        {"Crunch", {{"gain", 2.5f}, {"jubilee", 0}, {"bass", 6.5f}, {"middle", 8.13f}, {"treble", 8.38f}, {"presence", 7.19f}, {"master", 4.52f}, {"sag", 0.95f}, {"feedback", 5.69f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
++        {"Singing lead", {{"gain", 7.4f}, {"jubilee", 5}, {"bass", 7.11f}, {"middle", 9.13f}, {"treble", 7.66f}, {"presence", 7.19f}, {"master", 4.2f}, {"sag", 0.95f}, {"feedback", 5.69f}, {"bright", 0}, {"echo", 3}, {"time", 380}, {"reverb", 3}}},
++        {"Full gain", {{"gain", 9.62f}, {"jubilee", 0}, {"bass", 8.31f}, {"middle", 6.47f}, {"treble", 7.66f}, {"presence", 7.19f}, {"master", 4.58f}, {"sag", 0.67f}, {"feedback", 6.79f}, {"bright", 0}, {"echo", 0}, {"reverb", 1}}},
++        {"Heavy crunch", {{"gain", 6.53f}, {"jubilee", 0}, {"bass", 6.5f}, {"middle", 8.13f}, {"treble", 8.38f}, {"presence", 7.19f}, {"master", 4.3f}, {"sag", 0.95f}, {"feedback", 5.69f}, {"bright", 1}, {"echo", 0}, {"reverb", 1}}},
+     };
+     return p;
+ }
+diff --git a/source/dsp/Hanwell.h b/source/dsp/Hanwell.h
+index e1a7641..9f5f6aa 100644
+--- a/source/dsp/Hanwell.h
++++ b/source/dsp/Hanwell.h
+@@ -244,8 +244,8 @@ struct Pots {
+         using namespace hwc;
+         static const rs::CustomTaper<5> t = [] { const double xs[5] = {0, 0.25, 0.5, 0.75, 1}, ys[5] = {0, PRES_LAW[0], PRES_LAW[1], PRES_LAW[2], 1}; return rs::CustomTaper<5>(xs, ys); }();
+         return R_PRESPOT * (std::pow(L131_PRES_K, 1 - t(clampd(k / 10, 0, 1))) - 1) / (L131_PRES_K - 1) + R_PRESMIN; }
+-    static double middleR(double k) {   // ohms: a 1k linear rheostat with R_MIDAP across it and a 2.2k L one in series, R_MIDPAR across both, then R_MIDMIN
+-        using namespace hwc; const double x = softEnds(clampd(k / 10, 0, 1), 0.0005, 0.999); return par(par(R_MIDA * x, R_MIDAP) + R_MIDL * potL(x), R_MIDPAR) + R_MIDMIN; }
++    static double middleR(double k) {   // ohms: a 1k linear and a 2.2k L rheostat in series, R_MIDPAR across, then R_MIDMIN
++        using namespace hwc; const double x = softEnds(clampd(k / 10, 0, 1), 0.0005, 0.999); return par(R_MIDA * x + R_MIDL * potL(x), R_MIDPAR) + R_MIDMIN; }
+     static double sagR(double k) {   // the emulated source resistance (ohms): (1.4) a 22k linear rheostat, SAG_RPAR across it, in the droop
+         if (k < 0.05) return 0;      // amplifier's gain leg; below 0.05 its end: D = 0 (1.4: no relay, the servo stays in)
+         using namespace hwc; return SAG_REFF * par(SAG_RMOD * clampd(k / 10, 0, 1), SAG_RPAR) / par(SAG_RMOD, SAG_RPAR);
+@@ -364,7 +364,7 @@ struct Hall {
+ 
+ // (1.4) the defaults on the plain pots: 1.4's pre-pot 6 / 7.7 / 8.3 / 7.5 / 4.8 / 5.6 / 0.5 / 4.3 at the same pot positions, on the final laws (Presets.h)
+ struct Params {
+-    double gain = 6.78, bass = 7.11, middle = 8.32, treble = 7.66, presence = 5.11, feedback = 5.69, sag = 0.71, jubilee = 0, master = 4.3;
++    double gain = 6.78, bass = 7.11, middle = 8.13, treble = 7.66, presence = 5.11, feedback = 5.69, sag = 0.71, jubilee = 0, master = 4.3;
+     bool bright = false;
+     double reverb = 0, echo = 0, echoMs = 350;   // reverb mix 0..10, echo 0..10 (level and repeats), echo time in ms
+     double inputVolts = 1.6, trimDb = 0;
+diff --git a/source/dsp/HanwellCircuit.h b/source/dsp/HanwellCircuit.h
+index e77a000..b07e00c 100644
+--- a/source/dsp/HanwellCircuit.h
++++ b/source/dsp/HanwellCircuit.h
+@@ -350,9 +350,8 @@ constexpr double R_FBT = 150000.0;
+ constexpr double R_TA = 15000.0;
+ constexpr double R_TL = 10000.0;
+ constexpr double R_MIDA = 1000.0;
+-constexpr double R_MIDAP = 3010.0;
+ constexpr double R_MIDL = 2200.0;
+-constexpr double R_MIDPAR = 16200.0;
++constexpr double R_MIDPAR = 11500.0;
+ constexpr double BASS_LAW_X[5] = {0.25, 0.5, 0.75, 0.875, 1.0};
+ constexpr double BASS_LAW[5] = {0.021, 0.0486, 0.1125, 0.2, 1.0};
+ constexpr double BASS_LAW_C = 0.02;
+diff --git a/tests_add/clip_sym_test.cpp.txt b/tests_add/clip_sym_test.cpp.txt
+index 4508edf..29109c6 100644
+--- a/tests_add/clip_sym_test.cpp.txt
++++ b/tests_add/clip_sym_test.cpp.txt
+@@ -1,8 +1,8 @@
+-    {   // (2026-12-15) the suite's symmetric-strings counterfactual must act: clip_sym=1 changes the output at Clip 11 (it once did nothing,
++    {   // (2026-12-15) the suite's symmetric-strings counterfactual must act: clip_sym=1 changes the output at Clip 10 (it once did nothing,
+         // the solver reading the strings' sides built only in prepare(); clip_wide's ev_sym read the asymmetric amp twice)
+-        Params a = P({{"gain", 7.7}, {"master", 5}, {"jubilee", 11}}); Params b = a; b.clipSym = 1;
++        Params a = P({{"gain", 7.7}, {"master", 5}, {"jubilee", 10}}); Params b = a; b.clipSym = 1;
+         const auto x = sine(196, -10, 1.0); const Out oa = render(a, x), ob = render(b, x);
+         std::vector<double> ta(oa.L.begin() + (long)(FS / 2), oa.L.end()), tb(ob.L.begin() + (long)(FS / 2), ob.L.end());
+         const double r = residualDb(ta, tb);
+-        check(r > -40, "clip_sym=1 (test only) changes the output at Clip 11", "%.1f dB residual (limit > %.0f)", r, -40.0);
++        check(r > -40, "clip_sym=1 (test only) changes the output at Clip 10", "%.1f dB residual (limit > %.0f)", r, -40.0);
+     }
+diff --git a/tests_add/pair_table_test.cpp b/tests_add/pair_table_test.cpp
+index b5ec972..daaa082 100644
+--- a/tests_add/pair_table_test.cpp
++++ b/tests_add/pair_table_test.cpp
+@@ -42,7 +42,7 @@ int main() {
+       std::printf("%s  slope along the rail, largest jump at a row or between two: the pair %.1e, the power stage %.1e, the cold clipper %.1e V/V (under 1e-4)\n", ok ? "PASS" : "FAIL", jp, jw, jc); }
+     // hard playing: a full-scale chord, the knobs at their ends
+     for (double fb : {10.0, 0.0}) for (double pr : {0.0, 10.0}) for (double sag : {0.0, 10.0}) {
+-        static hw::Engine e; hw::Params p; p.gain = p.bass = p.middle = p.treble = p.master = 10; p.jubilee = 11; p.feedback = fb; p.presence = pr; p.sag = sag; e.setParams(p); e.prepare(48000);
++        static hw::Engine e; hw::Params p; p.gain = p.bass = p.middle = p.treble = p.master = 10; p.jubilee = 10; p.feedback = fb; p.presence = pr; p.sag = sag; e.setParams(p); e.prepare(48000);
+         double g1 = 0, lo = 0, hi = 0, g2 = 0;
+         for (int i = 0; i < 48000; ++i) { const double t = i / 48000.0, x = std::exp(-1.5 * t) * (std::sin(6.2832 * 82.4 * t) + std::sin(6.2832 * 123.5 * t) + std::sin(6.2832 * 164.8 * t)) / 1.5; double l, r; e.tick((float)x, l, r);
+             g1 = e.ch[0].mPrev; lo = std::min(lo, g1); hi = std::max(hi, g1); g2 = std::max(g2, std::abs(e.ch[0].vfb)); }
+diff --git a/tests_add/session_map_test.cpp.txt b/tests_add/session_map_test.cpp.txt
+index 314cc85..208da88 100644
+--- a/tests_add/session_map_test.cpp.txt
++++ b/tests_add/session_map_test.cpp.txt
+@@ -6,7 +6,7 @@
+         const double ge = std::abs(hw::migrate::now(hw::migrate::Gain, p.gain) - hw::migrate::old131(hw::migrate::Gain, 9.5));
+         check(ge < 1e-9, "1.3 session: Gain is converted once, after the map reads 1.3's number", "%.2g off (max %.0g)", ge, 1e-9);
+         double most = 0; int bad = 0, zero = 0;
+-        for (int g = 0; g <= 100; ++g) for (int c = 0; c <= 100; ++c) { const auto s = hw::migrate::clip131(g / 10.0, c / 10.0); if (s.pos < 0 || s.pos > 11) ++bad; most = std::max(most, std::abs(s.trimDb)); if (c == 0 && s.pos != 0) ++zero; }
++        for (int g = 0; g <= 100; ++g) for (int c = 0; c <= 100; ++c) { const auto s = hw::migrate::clip131(g / 10.0, c / 10.0); if (s.pos < 0 || s.pos > 10) ++bad; most = std::max(most, std::abs(s.trimDb)); if (c == 0 && s.pos != 0) ++zero; }
+         check(bad == 0 && zero == 0, "1.3 session: every Clip value has a position, and Clip 0 stays Clip 0", "%.0f wrong (max %.0f)", (double)(bad + zero), 0.0);
+         check(most < 6, "1.3 session: the Output trim is a trim", "%.1f dB at most (max %.0f)", most, 6.0);
+     }

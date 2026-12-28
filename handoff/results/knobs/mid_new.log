@@ -1,0 +1,12 @@
+HWSC MLP_M=.00301,MIDPAR=1.408696
+quarters: every knob, every quarter, every context: an audible effect (shape in its band, PDL, THD soft/medium/hard, attack/decay); no half carries over 60%
+  PASS  contexts (roles): clean, crunch, lead and hot contexts declared: clean M3 (clean); clean M6.5 (clean); clean M9.5 (clean); crunch (crunch); lead (lead); lead M9.5 (hot)
+  PASS  knob classes: middle tone
+  FAIL  monotone netlist reference (declaration): 'presence' is not a tone knob the quarters check judges here (those are: middle): every tone knob is judged on the generic monotone rule
+  PASS  middle (clean M3): shape in band (22 third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): 1.4/0.4/0.5/PDL 0.0, 1.1/0.5/0.5/PDL 0.0, 1.1/0.8/0.6/PDL 0.0, 1.1/1.0/0.7/PDL 0.0; in-band shape by half 53%/47% of 4.7; att to 0.5 dB of max (ms): 10/10/10/10/10
+  PASS  middle (clean M6.5): shape in band (22 third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): 1.4/0.5/0.5/PDL 0.0, 1.1/0.6/0.5/PDL 0.0, 1.1/0.8/0.6/PDL 0.0, 1.1/1.1/0.7/PDL 0.0; in-band shape by half 52%/48% of 4.7; att to 0.5 dB of max (ms): 10/10/10/10/10
+  PASS  middle (clean M9.5): shape in band (22 third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): 1.4/0.6/0.7/PDL 0.0, 1.1/0.7/0.6/PDL 0.0, 1.2/1.0/0.8/PDL 0.0, 1.4/1.4/1.1/PDL 0.1; in-band shape by half 49%/51% of 5.1; att to 0.5 dB of max (ms): 10/10/10/10/10
+  PASS  middle (crunch): shape in band (22 third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): 1.4/1.3/0.1/PDL 0.0, 1.1/1.2/0.1/PDL 0.0, 1.1/1.3/0.2/PDL 0.0, 1.1/1.4/0.3/PDL 0.0; in-band shape by half 53%/47% of 4.7; att to 0.5 dB of max (ms): 10/10/10/10/10
+  PASS  middle (lead): shape in band (22 third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): 1.4/1.2/0.1/PDL 0.0, 1.1/1.1/0.1/PDL 0.0, 1.1/1.2/0.2/PDL 0.0, 1.1/1.2/0.3/PDL 0.0; in-band shape by half 53%/47% of 4.7; att to 0.5 dB of max (ms): 10/10/10/10/10
+  PASS  middle (lead M9.5): shape in band (22 third octaves)/THD soft-medium-hard/attack-or-decay by quarter (dB): 1.4/1.2/0.1/PDL 0.1, 1.1/1.0/0.1/PDL 0.1, 1.2/1.2/0.2/PDL 0.1, 1.1/1.6/0.2/PDL 0.1; in-band shape by half 53%/47% of 4.8; att to 0.5 dB of max (ms): 10/10/10/10/10
+engines run: cli_pot21 4039fe5c0cf7

@@ -1,0 +1,5 @@
+# the owner's table: 1 = rows over .7 or within .1 of it before, 2 = his setting at Master 8 to 10, 3 = the rest
+cd ~/hanwell-work; P="venv/bin/python harder/phm.py land9 harder/phm4a.json"
+echo "GROUP 1"; $P bass=0,middle=0 middle=0,presence=10,feedback=0 middle=0,feedback=0 middle=0,presence=10 middle=0,presence=0 middle=0,clip=0 middle=0,clip=4 middle=5,feedback=0 treble=9.5,middle=0 middle=0,gain=8 middle=0,master=9 treble=9,middle=0 bass=0,middle=5 middle=0,clip=10 middle=0,feedback=10 middle=0,presence=0,feedback=0 middle=0,presence=0,feedback=10 middle=0,presence=10,feedback=10 middle=5,presence=10,feedback=0 middle=5,presence=10 middle=5,presence=0,feedback=0 treble=9.5,middle=0,presence=10,feedback=0 treble=9.5,middle=0,feedback=0 treble=9.5,middle=0,presence=10 treble=9,middle=0,presence=10,feedback=0 treble=9,middle=0,feedback=0 treble=9,middle=0,presence=10 || exit 1
+echo "GROUP 2"; $P HIS\ master=8,sag=3.1 HIS\ master=9,sag=3.1 HIS\ master=10,sag=3.1 HIS\ master=8 HIS\ master=9 HIS\ master=10 HIS\ master=4.3 HIS\ master=7 || exit 1
+echo "GROUP 3"; $P

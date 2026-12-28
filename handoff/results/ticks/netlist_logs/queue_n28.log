@@ -1,0 +1,20 @@
+gain 5 master 10:   9-10 Afirst down contact 3 at 7.33: netlist 0.863 (engine 0.87): -3:0.68 -2:0.73 -1:0.78 +0:0.82 +1:0.84 +2:0.86 +3:0.84
+gain 5 master 10:   9-10 Afirst up contact 1 at 4.03: netlist 0.881 (engine 0.87): -3:0.69 -2:0.74 -1:0.82 +0:0.86 +1:0.88 +2:0.85 +3:0.79
+gain 5 master 10:   9-10 Alast down contact 1 at 4.04: netlist 0.874 (engine 0.87): -3:0.70 -2:0.77 -1:0.81 +0:0.86 +1:0.87 +2:0.86 +3:0.82
+gain 5 master 10:   9-10 Alast down contact 1 at 6.68: netlist 0.733 (engine 0.80): -3:0.32 -2:0.50 -1:0.62 +0:0.69 +1:0.73 +2:0.73 +3:0.72
+gain 5 master 10:   9-10 Alast down contact 3 at 7.34: netlist 0.815 (engine 0.82): -3:0.64 -2:0.71 -1:0.74 +0:0.77 +1:0.80 +2:0.81 +3:0.80
+gain 5 master 10:   9-10 Alast up contact 1 at 4.05: netlist 0.857 (engine 0.87): -3:0.73 -2:0.77 -1:0.79 +0:0.82 +1:0.84 +2:0.86 +3:0.84
+gain 5 master 10:   9-10 Alast up contact 1 at 6.70: netlist 0.775 (engine 0.82): -3:0.38 -2:0.55 -1:0.63 +0:0.70 +1:0.76 +2:0.77 +3:0.77
+gain 5 master 10:   9-10 Alast up contact 3 at 7.35: netlist 0.895 (engine 0.91): -3:0.69 -2:0.74 -1:0.77 +0:0.81 +1:0.85 +2:0.89 +3:0.89 +4:0.88 +5:0.85
+gain 5 master 10:   9-10 Alast up contact 3 at 7.35: netlist 0.897 (engine 0.79): -9:0.85 -8:0.89 -7:0.90 -6:0.88 -5:0.85 -4:0.81 -3:0.79 -2:0.77 -1:0.77 +0:0.78 +1:0.78 +2:0.78 +3:0.77
+gain 5 master 10:   9-10 Bfirst down contact 1 at 4.04: netlist 0.886 (engine 0.88): -3:0.70 -2:0.77 -1:0.82 +0:0.86 +1:0.89 +2:0.87 +3:0.83
+gain 5 master 10:   9-10 Bfirst down contact 1 at 6.68: netlist 0.746 (engine 0.81): -3:0.30 -2:0.49 -1:0.62 +0:0.69 +1:0.74 +2:0.75 +3:0.73
+gain 5 master 10:   9-10 Bfirst down contact 3 at 7.34: netlist 0.839 (engine 0.85): -3:0.63 -2:0.70 -1:0.74 +0:0.78 +1:0.82 +2:0.84 +3:0.82
+gain 5 master 10:   9-10 Bfirst up contact 1 at 4.05: netlist 0.876 (engine 0.89): -3:0.75 -2:0.77 -1:0.81 +0:0.86 +1:0.88 +2:0.86 +3:0.84
+gain 5 master 10:   9-10 Bfirst up contact 1 at 6.70: netlist 0.806 (engine 0.84): -3:0.35 -2:0.52 -1:0.61 +0:0.71 +1:0.78 +2:0.81 +3:0.80
+gain 5 master 10:   9-10 Bfirst up contact 3 at 7.35: netlist 0.890 (engine 0.91): -3:0.73 -2:0.76 -1:0.80 +0:0.84 +1:0.88 +2:0.89 +3:0.87
+gain 5 master 10:   9-10 Bfirst up contact 3 at 7.35: netlist 0.892 (engine 0.80): -9:0.84 -8:0.88 -7:0.89 -6:0.87 -5:0.85 -4:0.81 -3:0.79 -2:0.77 -1:0.77 +0:0.78 +1:0.78 +2:0.78 +3:0.77
+gain 5 master 10:   9-10 Blast down contact 3 at 7.33: netlist 0.856 (engine 0.87): -3:0.66 -2:0.70 -1:0.76 +0:0.80 +1:0.83 +2:0.86 +3:0.84
+gain 5 master 10:   9-10 Blast up contact 1 at 4.03: netlist 0.904 (engine 0.90): -3:0.67 -2:0.73 -1:0.82 +0:0.87 +1:0.90 +2:0.88 +3:0.82
+gain 5 master 10: PEAK2 land21 pair 9-10: 0.904 pass, over .87 (Blast, up, contact 1, at 4.03); 18 peaks of the engine's 584 instants read
+gain 5 master 10: peak2 done

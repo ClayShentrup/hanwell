@@ -1,0 +1,3 @@
+RESULT land9 second relay +0 ms, bounce 0, feedback 0 master 10 input currents + offsets +1 DSP 20 mV: in 7.277 mV, out 5.148 mV; contacts before: send 0.0370 mV, DSP side 0.0000 mV
+RuntimeError: dead run: timed out (/var/folders/3l/4d7q3xmd4zn2_cy4p1tvxr_40000gn/T/hw__su74_uf)
+RESULT land9 second relay -2 ms, bounce 0.4-0.4, feedback 0 master 10 input currents + offsets +1 DSP 20 mV: in 7.429 mV, out 3.578 mV; contacts before: send 0.0370 mV, DSP side 0.0000 mV

@@ -1,0 +1,33 @@
+* Hanwell power amp parts (SPDX-License-Identifier: AGPL-3.0-or-later): the op-amp macromodel and the LM3886, as in Rickhouse
+* (hardware/spice/models.lib there, the same author): built from the data sheets (gain-bandwidth, slew rate, open-loop gain, output
+* swing, supply current); ngspice has no transistor-level LM3886 that runs a long transient. The supply pins here are ideal copies
+* of the rails (the netlist loads the reservoirs with the speaker current itself, BIP / BIN).
+.model DMACRO D(IS=1e-15 N=0.2)
+* OPAMP inp inn out vcc vee: gbw gain-bandwidth (Hz), sr slew (V/s), a0 open-loop DC gain, p2 second pole (Hz), dhi / dlo swing
+* short of V+ / V- (V), ro open-loop output resistance, renn input noise as a resistor, iq quiescent current. A slew-limited (tanh)
+* transconductance into C1 || R1 (the dominant pole), a second pole, an output that saturates over a 0.15 V softplus knee inside the
+* live supply pins; the integrator clamped 1 V outside the rails, so the part recovers from overdrive in microseconds.
+.subckt OPAMP inp inn out vcc vee params: gbw=8e6 sr=20e6 a0=1e6 p2=30e6 dhi=1.2 dlo=0.5 ro=40 renn=3.86k iq=2.5m
+Ren inp in1 {renn}
+.param c1=1n
+.param gm={2*3.14159265*gbw*c1}
+.param imax={sr*c1}
+B1 0 x I={imax}*tanh({gm}*(V(in1)-V(inn))/{imax})
+C1 x 0 {c1}
+R1 x 0 {a0/gm}
+Bxh xh 0 V=V(vcc)+1
+Bxl xl 0 V=V(vee)-1
+Dxh x xh DMACRO
+Dxl xl x DMACRO
+G2 0 y x 0 1
+R2 y 0 1
+C2 y 0 {1/(2*3.14159265*p2)}
+Bo o1 0 V=V(y) - 0.15*ln(1+exp((V(y)-V(vcc)+{dhi})/0.15)) + 0.15*ln(1+exp((V(vee)+{dlo}-V(y))/0.15))
+Ro o1 o2 {ro}
+Vis o2 out 0
+Bsp vcc 0 I={iq} + 0.5*(i(Vis)+abs(i(Vis)))
+Bsn 0 vee I={iq} + 0.5*(abs(i(Vis))-i(Vis))
+.ends
+* The LM3886 (TI SNAS091C: GBWP 8 MHz, slew 19 V/us, AVOL 115 dB, dropout 1.6 V (+) / 2.5 V (-) at 100 mA rising with current, a
+* 0.25 ohm output resistance behind it) is an OPAMP instance in netlist.py, its parameters design.py LM_* (Rickhouse's: the 1 MHz
+* second pole gives 45 degrees of margin at noise gain 8; here the noise gain is 56).

@@ -1,0 +1,5 @@
+t9: 51 settings, 25 to do
+T9 bass=0,middle=5: worst -0.565 phon (-0.52 dB, puzzle lead 8.66 s held -6); over .7: 0 rows, 0 of them falling .3 dB or less
+T9 bass=5,middle=0: worst -0.438 phon (-0.57 dB, shape rhythm 21.41 s 20-100 ms -6); over .7: 0 rows, 0 of them falling .3 dB or less
+T9 bass=5,middle=10: worst -0.339 phon (-0.28 dB, shape rhythm 21.41 s 20-100 ms -6); over .7: 0 rows, 0 of them falling .3 dB or less
+T9 bass=10,middle=5: worst -0.329 phon (-0.31 dB, shape rhythm 21.41 s 20-100 ms -6); over .7: 0 rows, 0 of them falling .3 dB or less

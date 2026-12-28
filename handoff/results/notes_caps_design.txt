@@ -1,0 +1,19 @@
+FOR DESIGN.md (goes in with the port commit). CAPACITORS THE ENGINE LEAVES OUT, AND WHY
+Every capacitor of the netlist was looked up in the engine (capmap.txt: 128). These have no place there. Read in the netlist: as drawn less with the part held by a battery at its rest voltage.
+Hard picks (three levels, the hardest against the loudest softer one, first 20 ms / 20-100 ms / to .5 s, dB; engine beside):
+  puzzle lead 8.66 s, Clip 1, Sag 0:   as drawn +1.239 -.363 -.863 | held +1.239 -.363 -.862 | engine +1.229 -.367 -.859
+  shape rhythm 21.41 s, Clip 1, Sag 0: as drawn -.021 -.886 -.276 | held -.021 -.886 -.276 | engine -.040 -.888 -.285
+  red rocks riff 12.36 s, Clip 0, Sag 10: as drawn +.199 -.904 -.535 | held +.200 -.904 -.534 | engine +.194 -.912 -.535
+(all at Gain 10, Master 10, Bass 0, Middle 0, Treble 10, Presence 5, Feedback 5). No third within 60 dB of the loudest moves by more than .017 dB; the difference is 62 dB under the sound.
+  CDF1 CDF2 CDF3 CDF4  470 uF   drain feeds of the four single J201 stages (V1, cold clipper, V2a, follower)   small signal .004 .002 .002 .000 dB at 5 Hz
+  CREF  47 uF   bias reference of the cold clipper's buffer (TR-BU2's node)    .000
+  CVB   47 uF   gate bias of the power-character stage                         .000
+  CKPG  470 uF  the Clip stage's gain leg to ground (not in the circuit at Clip 0)   .000
+  CPB   47 uF   the post divider's return (not in the circuit at Clip 0)       .000
+  COPP COPN  1000 uF  op-amp rails, +15 V and -15 V                            .000
+  CORPRE CORP15 CORN15  10 uF  regulator outputs, +30, +15, -15 V              .000
+Their neighbors CARPRE CARP15 CARN15 (10 uF, regulator adjust pins) and Cdp Cdn (1 uF) act only on those same rails: .000, Cdp .002 dB at 5 Hz.
+Feedback capacitors of the op-amps, pF, small signal at 20 kHz: CFBU1 .002 CFBU5 .001 CFOA .002 CFBK .000 CFOH .009 CFBU2 .002 CFKP .000 CFSND .000 CFRT .000 CFDA .031 dB.
+CEMU (47 uF, the drivers' rail) IS in the engine (EMU_DIV_C) and must be: held, the 20-100 ms fall changes by .04 dB. CS1 is in the engine as V1_CS. CES is the speaker model's own resonance. The CSG.. parts are the Sag servo, in the netlist only when it is built from parts; the engine and the reduced deck use the droop they are set to make.
+Rest voltages, engine and netlist: V1 22.520/22.520, V2a 21.097/21.097, follower 21.161/21.161, phase splitter 19.530/19.531 and 18.235/18.234, power gates 16.323/16.323 V: within 1 mV. NOT the cold clipper's drain: 18.630 in the engine, 18.387 in the circuit. The divider behind it (R_B2T + R_B2B, 8.35M) ends at the -11.68 V reference and draws 3.6 uA through the 68k; the engine takes the divider as a loss only. Built exactly (study engine evn/cli_H_tb_cold 94cbab42dbda: 18.388 V) no third from 100 Hz to 20 kHz moves by more than .01 dB, none below by more than .03, the hard-pick falls by .001 dB: left as it is.
+Engine against netlist on whole excerpts of 3 s around two of the picks (lowlong.py, Gain 10, Master 10, windows of .5, 1 and 2 s): within .05 dB from 79 Hz to 10 kHz, .08 at 50 and 62 Hz; 20 to 40 Hz within .21 dB, where the sound is 38 to 47 dB under its loudest band. (Read on .5 s of a single pick the same bands showed up to .45 and once .89 dB: the reading, not the amp.) Absolute small-signal gain, the same volts into both, no fitted factor: within .1 dB at every stage at 1 kHz (ssabs.py). Small-signal null .10 dB at 25 Hz, +.26 at 12.5 Hz.

@@ -1,0 +1,11 @@
+engine less netlist, dB; Hz                           40     63     80    125    250   1000   4000   8000  10000  12700  16000
+H_lb_new4 Master 4.3  Feedback 6.79 Presence 7.19  -0.02  -0.07  -0.05  -0.06  -0.04  +0.00  -0.04  -0.06  -0.07  -0.08  -0.13   worst -0.130 at 16000 -> FAIL
+H_lb_new4 Master 7    Feedback 0    Presence 0     -0.01  -0.01  +0.02  -0.03  -0.04  -0.02  -0.05  -0.07  -0.07  -0.09  -0.15   worst -0.148 at 16000 -> FAIL
+H_lb_new4 Master 7    Feedback 0    Presence 10    -0.01  -0.01  +0.02  -0.03  -0.04  -0.02  -0.05  -0.07  -0.07  -0.09  -0.15   worst -0.148 at 16000 -> FAIL
+H_lb_new4 Master 7    Feedback 10   Presence 0     -0.02  -0.05  -0.03  -0.05  -0.06  -0.03  -0.04  -0.03  -0.03  -0.04  -0.06   worst -0.080 at 198 -> pass
+H_lb_new4 Master 7    Feedback 10   Presence 10    -0.02  -0.05  -0.03  -0.05  -0.05  -0.01  -0.04  -0.06  -0.06  -0.08  -0.14   worst -0.137 at 16000 -> FAIL
+H_lb_new4 Master 7    Feedback 6.79 Presence 7.19  -0.03  -0.07  -0.06  -0.06  -0.04  -0.00  -0.04  -0.06  -0.06  -0.08  -0.15   worst -0.150 at 16000 -> FAIL
+H_lb_new4 Master 10   Feedback 10   Presence 0     -0.02  -0.05  -0.03  -0.05  -0.05  -0.03  -0.03  -0.04  -0.04  -0.05  -0.04   worst -0.078 at 198 -> pass
+H_lb_new4 Master 10   Feedback 6.79 Presence 7.19  -0.04  -0.08  -0.05  -0.06  -0.04  -0.00  -0.04  -0.06  -0.07  -0.08  -0.13   worst -0.129 at 16000 -> FAIL
+SUMMARY small-signal null H_lb_new4 against land9: 6 FAIL of 8, largest 0.150 dB (limit .1)
+engines run: cli_H_lb_new4 ddd2da4f5481

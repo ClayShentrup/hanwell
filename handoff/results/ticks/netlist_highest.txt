@@ -1,0 +1,30 @@
+Every netlist reading of the switch ticks kept in clipsw/ps_*.log and the queue logs (limit .943). File: ps_GAIN_PAIR.log = Master 4.3, ps_GAINM10_PAIR.log = Master 10. Pair N = turning between N and N+1.
+
+ps_0_10.log            PEAK2 land21 pair 10-11: 0.887 pass, over .87 (Blast, down, contact 3, at 3.18); 10 peaks of the engine's 584 instants read
+ps_0_6.log             PEAK2 land21 pair 6-7: 0.856 pass (Blast, down, contact 3, at 3.18); 13 peaks of the engine's 584 instants read
+ps_0_7.log             PEAK2 land21 pair 7-8: 0.889 pass, over .87 (Blast, down, contact 3, at 3.18); 11 peaks of the engine's 584 instants read
+ps_0_8.log             PEAK2 land19 pair 8-9: 0.877 pass, over .87 (Blast, down, contact 3, at 3.18); 11 peaks of the engine's 584 instants read
+ps_0_9.log             PEAK2 land19 pair 9-10: 0.874 pass, over .87 (Blast, down, contact 3, at 3.18); 15 peaks of the engine's 584 instants read
+ps_10_10.log           PEAK2 land21 pair 10-11: 0.879 pass, over .87 (Alast, up, contact 3, at 2.63); 15 peaks of the engine's 584 instants read
+ps_2M10_10.log         PEAK2 land21 pair 10-11: 0.901 pass, over .87 (Blast, down, contact 3, at 0.05); 11 peaks of the engine's 584 instants read
+ps_2M10_7.log          PEAK2 land21 pair 7-8: 0.941 pass, over .87 (Afirst, down, contact 3, at 0.05); 8 peaks of the engine's 584 instants read
+ps_2M10_8.log          PEAK2 land21 pair 8-9: 0.925 pass, over .87 (Blast, down, contact 3, at 0.07); 7 peaks of the engine's 584 instants read
+ps_2M10_9.log          PEAK2 land21 pair 9-10: 0.918 pass, over .87 (Blast, down, contact 3, at 0.07); 12 peaks of the engine's 584 instants read
+ps_3M10_9.log          PEAK2 land21 pair 9-10: 0.958 FAIL (Blast, up, contact 1, at 6.74); 10 peaks of the engine's 584 instants read
+ps_5M10_5.log          PEAK2 land21 pair 5-6: 0.959 FAIL (Alast, up, contact 3, at 3.08); 14 peaks of the engine's 584 instants read
+ps_5M10_9.log          PEAK2 land21 pair 9-10: 0.904 pass, over .87 (Blast, up, contact 1, at 4.03); 18 peaks of the engine's 584 instants read
+ps_7M10_5.log          PEAK2 land21 pair 5-6: 1.004 FAIL (Alast, up, contact 3, at 2.99); 18 peaks of the engine's 584 instants read
+ps_9.6151M10_1.log     PEAK2 land21 pair 1-2: 0.849 pass (Bfirst, down, contact 1, at 4.51); 6 peaks of the engine's 584 instants read
+ps_9.6151M10_2.log     PEAK2 land21 pair 2-3: 0.914 pass, over .87 (Bfirst, down, contact 1, at 4.51); 6 peaks of the engine's 584 instants read
+ps_9.6151M10_5.log     PEAK2 land21 pair 5-6: 0.942 pass, over .87 (Alast, up, contact 3, at 7.78); 6 peaks of the engine's 584 instants read
+ps_9.6151M10_6.log     PEAK2 land21 pair 6-7: 0.910 pass, over .87 (Bfirst, down, contact 1, at 3.79); 7 peaks of the engine's 584 instants read
+ps_9.6151_1.log        PEAK2 land21 pair 1-2: 0.856 pass (Bfirst, up, contact 1, at 4.51); 4 peaks of the engine's 584 instants read
+ps_9.6151_10.log       PEAK2 land21 pair 10-11: 0.823 pass (Alast, up, contact 3, at 2.64); 20 peaks of the engine's 584 instants read
+ps_9.6151_2.log        PEAK2 land21 pair 2-3: 0.892 pass, over .87 (Bfirst, up, contact 3, at 7.81); 4 peaks of the engine's 584 instants read
+ps_9.6151_3.log        PEAK2 land17 pair 3-4: 0.896 pass, over .87 (Bfirst, up, contact 1, at 4.51); 6 peaks of the engine's 584 instants read
+ps_9.6151_4.log        PEAK2 land18 pair 4-5: 0.899 pass, over .87 (Bfirst, up, contact 3, at 7.79); 7 peaks of the engine's 584 instants read
+ps_9.6151_5.log        PEAK2 land21 pair 5-6: 0.908 pass, over .87 (Bfirst, up, contact 3, at 7.78); 11 peaks of the engine's 584 instants read
+ps_9.6151_6.log        PEAK2 land19 pair 6-7: 0.882 pass, over .87 (Bfirst, down, contact 1, at 3.81); 31 peaks of the engine's 584 instants read
+ps_9.6151_7.log        PEAK2 land19 pair 7-8: 0.877 pass, over .87 (Bfirst, down, contact 1, at 3.82); 16 peaks of the engine's 584 instants read
+ps_9.6151_8.log        PEAK2 land18 pair 8-9: 0.866 pass (Alast, up, contact 3, at 7.24); 8 peaks of the engine's 584 instants read
+ps_9.6151_9.log        PEAK2 land18 pair 9-10: 0.875 pass, over .87 (Bfirst, up, contact 1, at 3.96); 15 peaks of the engine's 584 instants read

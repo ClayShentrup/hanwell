@@ -1,0 +1,1 @@
+cd ~/hanwell-work; for j in "$@"; do g=${j%%:*}; n=${j#*:}; L=clipsw/ps_${g}M10_$n.log; REL=${REL:-.85} GAIN=$g MS=10 MT=Z$g TREE=land21 venv/bin/python clipsw/peak4.py $n > $L 2>&1; sed "s/^/gain $g master 10: /" $L; done; echo part done

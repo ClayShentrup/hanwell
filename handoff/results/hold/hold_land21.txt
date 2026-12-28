@@ -1,0 +1,67 @@
+HOLD land21 gain 10 master 4.3 his, 1: distortion -0.149 dB mean, -0.24 single pass (travel counted from position 1: -0.251); loudness +0.04 LU, largest +0.15
+HOLD land21 gain 10 master 4.3 his, 2: distortion -0.162 dB mean, -0.26 single pass (travel counted from position 1: -0.257); loudness +0.08 LU, largest +0.21
+HOLD land21 gain 10 master 4.3 his, 3: distortion -0.167 dB mean, -0.27 single pass (travel counted from position 1: -0.254); loudness +0.13 LU, largest +0.27
+HOLD land21 gain 10 master 4.3 his, 4: distortion -0.155 dB mean, -0.26 single pass (travel counted from position 1: -0.233); loudness +0.16 LU, largest +0.31
+HOLD land21 gain 10 master 4.3 his, 5: distortion -0.147 dB mean, -0.26 single pass (travel counted from position 1: -0.215); loudness +0.12 LU, largest +0.29
+HOLD land21 gain 10 master 4.3 his, 6: distortion -0.152 dB mean, -0.29 single pass (travel counted from position 1: -0.209); loudness +0.13 LU, largest +0.37
+HOLD land21 gain 10 master 4.3 his, 7: distortion -0.168 dB mean, -0.31 single pass (travel counted from position 1: -0.213); loudness +0.11 LU, largest +0.36
+HOLD land21 gain 10 master 4.3 his, 8: distortion -0.199 dB mean, -0.34 single pass (travel counted from position 1: -0.231); loudness +0.04 LU, largest +0.22
+HOLD land21 gain 10 master 4.3 his, 9: distortion -0.179 dB mean, -0.32 single pass (travel counted from position 1: -0.199); loudness +0.09 LU, largest +0.24
+HOLD land21 gain 10 master 4.3 his, 10: distortion -0.118 dB mean, -0.26 single pass (travel counted from position 1: -0.127); loudness +0.03 LU, largest +0.17
+HOLD land21 gain 10 master 4.3 his, 11: distortion -0.057 dB mean, -0.22 single pass (travel counted from position 1: -0.057); loudness +0.00 LU, largest -0.28
+SUMMARY hold land21 gain 10 master 4.3 his: 0 of 11 positions FAIL; parts at no positions
+HOLD land21 gain 9.6151 master 4.3 his, 1: distortion -0.115 dB mean, -0.18 single pass (travel counted from position 1: -0.217); loudness +0.04 LU, largest +0.16
+HOLD land21 gain 9.6151 master 4.3 his, 2: distortion -0.131 dB mean, -0.20 single pass (travel counted from position 1: -0.226); loudness +0.11 LU, largest +0.29
+HOLD land21 gain 9.6151 master 4.3 his, 3: distortion -0.138 dB mean, -0.21 single pass (travel counted from position 1: -0.225); loudness +0.16 LU, largest +0.35
+HOLD land21 gain 9.6151 master 4.3 his, 4: distortion -0.126 dB mean, -0.21 single pass (travel counted from position 1: -0.205); loudness +0.19 LU, largest +0.39
+HOLD land21 gain 9.6151 master 4.3 his, 5: distortion -0.118 dB mean, -0.21 single pass (travel counted from position 1: -0.187); loudness +0.15 LU, largest +0.37
+HOLD land21 gain 9.6151 master 4.3 his, 6: distortion -0.120 dB mean, -0.23 single pass (travel counted from position 1: -0.177); loudness +0.14 LU, largest +0.38
+HOLD land21 gain 9.6151 master 4.3 his, 7: distortion -0.132 dB mean, -0.25 single pass (travel counted from position 1: -0.177); loudness +0.13 LU, largest +0.38
+HOLD land21 gain 9.6151 master 4.3 his, 8: distortion -0.161 dB mean, -0.28 single pass (travel counted from position 1: -0.193); loudness +0.09 LU, largest +0.33
+HOLD land21 gain 9.6151 master 4.3 his, 9: distortion -0.156 dB mean, -0.28 single pass (travel counted from position 1: -0.176); loudness +0.13 LU, largest +0.29
+HOLD land21 gain 9.6151 master 4.3 his, 10: distortion -0.105 dB mean, -0.23 single pass (travel counted from position 1: -0.113); loudness +0.05 LU, largest +0.19
+HOLD land21 gain 9.6151 master 4.3 his, 11: distortion -0.042 dB mean, -0.19 single pass (travel counted from position 1: -0.042); loudness +0.09 LU, largest +0.33
+SUMMARY hold land21 gain 9.6151 master 4.3 his: 0 of 11 positions FAIL; parts at no positions
+HOLD land21 gain 5 master 4.3 his, 1: distortion -0.033 dB mean, -0.08 single pass (travel counted from position 1: -0.134); loudness +0.10 LU, largest +0.17
+HOLD land21 gain 5 master 4.3 his, 2: distortion -0.073 dB mean, -0.14 single pass (travel counted from position 1: -0.168); loudness +0.14 LU, largest +0.22
+HOLD land21 gain 5 master 4.3 his, 3: distortion -0.109 dB mean, -0.18 single pass (travel counted from position 1: -0.196); loudness +0.18 LU, largest +0.28
+HOLD land21 gain 5 master 4.3 his, 4: distortion -0.117 dB mean, -0.20 single pass (travel counted from position 1: -0.195); loudness +0.21 LU, largest +0.32
+HOLD land21 gain 5 master 4.3 his, 5: distortion -0.130 dB mean, -0.22 single pass (travel counted from position 1: -0.199); loudness +0.17 LU, largest +0.29
+HOLD land21 gain 5 master 4.3 his, 6: distortion -0.154 dB mean, -0.26 single pass (travel counted from position 1: -0.211); loudness +0.15 LU, largest +0.37
+HOLD land21 gain 5 master 4.3 his, 7: distortion -0.149 dB mean, -0.26 single pass (travel counted from position 1: -0.194); loudness +0.12 LU, largest +0.34
+HOLD land21 gain 5 master 4.3 his, 8: distortion -0.134 dB mean, -0.23 single pass (travel counted from position 1: -0.166); loudness +0.08 LU, largest +0.29
+HOLD land21 gain 5 master 4.3 his, 9: distortion -0.143 dB mean, -0.23 single pass (travel counted from position 1: -0.163); loudness +0.21 LU, largest +0.36
+HOLD land21 gain 5 master 4.3 his, 10: distortion -0.169 dB mean, -0.26 single pass (travel counted from position 1: -0.177); loudness +0.10 LU, largest +0.35
+HOLD land21 gain 5 master 4.3 his, 11: distortion -0.115 dB mean, -0.27 single pass (travel counted from position 1: -0.115); loudness +0.33 LU, largest +0.71
+SUMMARY hold land21 gain 5 master 4.3 his: 0 of 11 positions FAIL; parts at no positions
+HOLD land21 gain 2 master 4.3 his, 1: distortion -0.049 dB mean, -0.15 single pass (travel counted from position 1: -0.151); loudness +0.10 LU, largest +0.20
+HOLD land21 gain 2 master 4.3 his, 2: distortion -0.131 dB mean, -0.30 single pass (travel counted from position 1: -0.226); loudness +0.10 LU, largest +0.21
+HOLD land21 gain 2 master 4.3 his, 3: distortion -0.207 dB mean, -0.43 single FAIL (travel counted from position 1: -0.295); loudness +0.13 LU, largest +0.24
+HOLD land21 gain 2 master 4.3 his, 4: distortion -0.244 dB mean, -0.50 single FAIL (travel counted from position 1: -0.322); loudness +0.15 LU, largest +0.27
+HOLD land21 gain 2 master 4.3 his, 5: distortion -0.321 dB mean, -0.64 single FAIL (travel counted from position 1: -0.389); loudness +0.09 LU, largest +0.21
+HOLD land21 gain 2 master 4.3 his, 6: distortion -0.457 dB mean, -0.90 single FAIL (travel counted from position 1: -0.514); loudness +0.04 LU, largest +0.26
+HOLD land21 gain 2 master 4.3 his, 7: distortion -0.560 dB mean, -1.13 single FAIL (travel counted from position 1: -0.605); loudness -0.03 LU, largest -0.32
+HOLD land21 gain 2 master 4.3 his, 8: distortion -0.617 dB mean, -1.28 single FAIL (travel counted from position 1: -0.649); loudness -0.07 LU, largest -0.35
+HOLD land21 gain 2 master 4.3 his, 9: distortion -0.680 dB mean, -1.43 single FAIL (travel counted from position 1: -0.699); loudness +0.13 LU, largest +0.39
+HOLD land21 gain 2 master 4.3 his, 10: distortion -0.869 dB mean, -1.80 single FAIL (travel counted from position 1: -0.877); loudness +0.14 LU, largest +0.46
+HOLD land21 gain 2 master 4.3 his, 11: distortion -0.908 dB mean, -1.86 single FAIL (travel counted from position 1: -0.908); loudness +0.47 LU, largest +0.86
+SUMMARY hold land21 gain 2 master 4.3 his: 9 of 11 positions FAIL; parts at no positions
+HOLD land21 gain 0 master 4.3 his, 1: distortion +0.806 dB mean, +2.08 single FAIL (travel counted from position 1: +0.704); loudness +0.20 LU, largest +0.20
+HOLD land21 gain 0 master 4.3 his, 2: distortion +0.786 dB mean, +2.09 single FAIL (travel counted from position 1: +0.691); loudness +0.12 LU, largest +0.13
+HOLD land21 gain 3 master 4.3 his, 1: distortion -0.040 dB mean, -0.12 single pass (travel counted from position 1: -0.141); loudness +0.11 LU, largest +0.19
+HOLD land21 gain 3 master 4.3 his, 2: distortion -0.102 dB mean, -0.22 single pass (travel counted from position 1: -0.197); loudness +0.12 LU, largest +0.22
+HOLD land21 gain 3 master 4.3 his, 3: distortion -0.159 dB mean, -0.31 single pass (travel counted from position 1: -0.246); loudness +0.15 LU, largest +0.25
+HOLD land21 gain 3 master 4.3 his, 4: distortion -0.185 dB mean, -0.36 single pass (travel counted from position 1: -0.263); loudness +0.17 LU, largest +0.28
+HOLD land21 gain 3 master 4.3 his, 5: distortion -0.236 dB mean, -0.46 single FAIL (travel counted from position 1: -0.304); loudness +0.12 LU, largest +0.23
+HOLD land21 gain 3 master 4.3 his, 6: distortion -0.325 dB mean, -0.63 single FAIL (travel counted from position 1: -0.382); loudness +0.06 LU, largest +0.20
+HOLD land21 gain 3 master 4.3 his, 7: distortion -0.381 dB mean, -0.76 single FAIL (travel counted from position 1: -0.426); loudness +0.02 LU, largest +0.23
+HOLD land21 gain 3 master 4.3 his, 8: distortion -0.396 dB mean, -0.81 single FAIL (travel counted from position 1: -0.429); loudness -0.01 LU, largest -0.25
+HOLD land21 gain 3 master 4.3 his, 9: distortion -0.426 dB mean, -0.86 single FAIL (travel counted from position 1: -0.445); loudness +0.19 LU, largest +0.51
+HOLD land21 gain 3 master 4.3 his, 10: distortion -0.532 dB mean, -1.04 single FAIL (travel counted from position 1: -0.541); loudness +0.18 LU, largest +0.59
+HOLD land21 gain 3 master 4.3 his, 11: distortion -0.507 dB mean, -0.98 single FAIL (travel counted from position 1: -0.507); loudness +0.48 LU, largest +0.98
+SUMMARY hold land21 gain 3 master 4.3 his: 7 of 11 positions FAIL; parts at no positions
+HOLD land21 gain 4 master 4.3 his, 1: distortion -0.036 dB mean, -0.09 single pass (travel counted from position 1: -0.137); loudness +0.09 LU, largest +0.15
+HOLD land21 gain 4 master 4.3 his, 2: distortion -0.086 dB mean, -0.17 single pass (travel counted from position 1: -0.181); loudness +0.12 LU, largest +0.20
+HOLD land21 gain 4 master 4.3 his, 3: distortion -0.131 dB mean, -0.24 single pass (travel counted from position 1: -0.219); loudness +0.16 LU, largest +0.26
+HOLD land21 gain 4 master 4.3 his, 4: distortion -0.147 dB mean, -0.27 single pass (travel counted from position 1: -0.225); loudness +0.19 LU, largest +0.30
+HOLD land21 gain 4 master 4.3 his, 5: distortion -0.178 dB mean, -0.32 single pass (travel counted from position 1: -0.246); loudness +0.14 LU, largest +0.26

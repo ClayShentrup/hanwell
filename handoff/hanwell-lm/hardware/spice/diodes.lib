@@ -1,0 +1,8 @@
+* red indicator LED (Vf ~1.5 V at 1 mA, ~1.9 V at 10 mA) and 1N4007 (widely circulated models)
+* (1.4, 2026-12-10) the Clip strings' red LED: Vishay TLHR5400 (red GaAsP on GaP), datasheet rev. 2.7 (25-Jan-2024) Fig. 5 as
+* digitized by the suite owner (1.47 V at 0.2 mA, 1.50 V at 1 mA, 1.76 V at 10 mA, 1.90 V at 20 mA): N 2, IS 2.5e-16, RS 12 ohm, within
+* 0.03 V from 1 to 50 mA (amp-sanity/work/jubilee_review/led_models_table.py). The circulated LEDRED (N 3.63) was about 1.8x too soft
+* at the knee (0.216 V a decade against about 0.12) and 0.18 V low at 10 uA. (2026-12-12) The shared card, the same in every amp:
+* CJO 50 pF from Vishay doc 83012 rev. 2.7; TT 90 ns from HP HLMP-0301 / C215 tau_s (the same GaAsP-on-GaP chip); BV 15 V
+.model TLHR5400 D(IS=2.5e-16 N=2 RS=12 BV=15 IBV=10u CJO=50p VJ=.75 M=.333 TT=90n)
+.model D1N4007 D(IS=7.02767n RS=0.0341512 N=1.80803 EG=1.05743 XTI=5 BV=1000 IBV=5e-08 CJO=1e-11 VJ=0.7 M=0.5 FC=0.5 TT=1e-07)
