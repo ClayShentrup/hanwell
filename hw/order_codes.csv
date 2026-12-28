@@ -1,0 +1,46 @@
+# Order codes, each looked up one by one, 25 December 2026. confidence: maker = the maker's data sheet or product page; listing = a distributor's listing, read; snippet = a distributor's listing, seen in search results only: check it again before ordering.
+part;order code;source;confidence
+560 uF 50 V (JFET rail);EEU-FR1H561;Panasonic FR-A sheet, 1 Sep 2025 (RDF0000/ABA0000C1259.pdf): +/-20 %, 12.5 x 25 mm, 5 mm pitch, 2.66 A, 18 mohm, 10000 h at 105 C;maker
+470 uF 50 V;EEU-FR1H471;same sheet, 12.5 x 20;maker
+47 uF 50 / 63 V;EEU-FR1H470 / EEU-FR1J470;same sheet;maker
+1000 uF 25 V;EEU-FR1E102;same sheet;maker
+10 uF 50 V;EEU-FR1H100;same sheet;maker
+100 uF 25 V;EEU-FR1E101;same sheet;maker
+470 ohm 3 W;PR03000204700JAC00;RS listing + Vishay 28729;listing
+1 uF 5 % film;MKS2B041001C00JSSD;WIMA, findchips;snippet
+10 mF 63 V;LGU1J103MELC;Nichicon CAT.8100M, 35 x 50 mm;maker
+1000 uF 100 V;ECA-2AHG102;Arrow. Leakage: NHG-A series, 100 uA at 100 uF, 100 V, by the maker's product page;snippet
+10 uF 100 V;EEU-FC2A100;Panasonic FC-A series (ABA0000C1209), DigiKey;snippet
+4.7 uF 63 V;EEU-EB1J4R7S;Arrow;snippet
+47 / 470 uF 25 V bipolar;UES1E470MPM / UES1E471MHM;Nichicon CAT.8100N;maker
+OPA2134;OPA2134PA;TI, PDIP-8, active;maker
+OPA2140;OPA2140AID;TI, SOIC-8, no DIP;snippet
+OPA2182;OPA2182ID;TI, SOIC-8, no DIP, DigiKey and Octopart list it active;listing
+0.47 uF 63 V or more polypropylene, 5 mm (C1, C_B3IN, C_BU1);MKP2D034701M00KSSD;WIMA MKP 2, 100 V, 10 %, DigiKey;listing
+0.1 uF 100 V polypropylene, 5 %, 5 mm (C_WT);MKP2D031001F00JSSD;WIMA MKP 2, an aggregator's listing: +/-5 %, through-hole; stock to be checked;snippet
+loop relays, 2 changeover, 24 V coil;TQ2-24V;Panasonic TQ, the maker's product page: 2 form C, Ag + Au clad, 24 V DC, least load 10 uA 10 mV DC, PC board terminals; coil 2.88k, 8.3 mA (listings);maker
+0.22 uF 63 V polypropylene, 5 mm (C_PI);MKP2C032201K00JC00;WIMA MKP 2, 5 %, DigiKey, its lead spacing to be checked on the listing;snippet
+OPA1612;OPA1612AID;TI, SOIC-8, no DIP;snippet
+LM3886T;LM3886T/NOPB;TI active;maker
+LM317HV / LM317 / LM337;LM317HVT/NOPB / LM317T/NOPB / LM337T/NOPB;TI active (LM317KCS is NRND);maker
+Linear FET;IPB017N10N5LFATMA1;DigiKey;snippet
+bridge;GBU8D-E3/45;DigiKey;snippet
+clamp;SMCJ43CA-E3/57T;RS;snippet
+zeners;BZX79C12-T50A / BZX79C15-T50A;onsemi, DigiKey;snippet
+BAV199;BAV199LT1G;listing;snippet
+1N4007;1N4007G;onsemi active (plain 1N4007 obsolete);maker
+BC556B;BC556BTA;active (BC556B, BC556BG obsolete);maker + snippet
+2N5551;2N5551TA;onsemi active (2N5551G obsolete);maker
+2N5401;2N5401YBU;active (2N5401, 2N5401G obsolete);snippet
+MMBT5551;MMBT5551LT1G;onsemi;snippet
+0.43 ohm 10 W;AC10000004307JAB00 (Vishay AC10;0.43 is E24, in the sheet's range, 28730, 5 Dec 2024), or Ohmite TWW10JR43E (10 W, 5 %, 400 ppm), Vishay's code follows the scheme and has no listing found;Octopart lists the Ohmite, Ohmite listing, Vishay by scheme
+transformer;AN-3225;AnTek sheet antekinc.com/content/AN-3225.pdf read 25 Dec 2026: 300 VA, 2 x 115 V, 2 x 25 V, 25.4 V no load, 24.1 V at 11.8 A, short circuit 6.3 V 2.63 A 17 W = design.py. Stock not checked;maker
+thermal cutoff;SF94R0;SCHOTT: Tf 99 C, 94 +/-2 operating, 250 V 10 A;maker
+fuses;0273004.V, 0218008.MXP, 0218005.MXP;Octopart, Littelfuse;snippet
+NTC;B57330V2103F260;10k 1 %, B25/85 3435;snippet
+pots;Vishay Sfernice P11A modules;every value used is in the sheet's table of standard elements: 1k, 5k, 10k, 22k, 47k, 220k linear; 2.2k, 10k, 22k, 100k, 220k log (51031, 19 Jun 2026, page 4). Bass, Presence and Master: custom tapers, made to order (hardware/README.md);maker
+0.1 % resistors;Vishay TNPW0805 e3 (code: TNPW0805 + value + BEEA, 12.1k = TNPW080512K1BEEA);the sheet lists every E24 and E192 value from 3.5 ohm to 1M at 0.1 %, 25 ppm (28758): every 0.1 % value in the amp is one of those, the Clip chains' steps included. With leads: Vishay Dale RN55C, 27.7k seen as RN55C2772BBSL (LCSC C1432453), the other codes by the same scheme;maker
+film caps;R60DR52204030J 22 uF, R60DN44704030K 4.7 uF;KEMET;maker
+1 % resistors;Vishay CRCW0805 e3 (code: CRCW0805 + value + FKEA, 5.11M = CRCW08055M11FKEA);the sheet lists E24 and E96 values from 1 ohm to 10M at 1 % (20035): 3.24M, 5.11M and 10M, the largest in the amp, included;maker
+Clip switch;Grayhill 71B30-06-1-12S-F;series 71 sheet, ordering chart: 71B (1/4 in shaft, solder lugs), 30 = degrees a position, 06 = decks, 1 = pole a deck, 12 = positions, S = shorting (make-before-break), F = fixed stop (without it a 12-position switch turns on from 11 to 0); the chart allows 1 to 12 decks and 2 to 12 positions. The code ending in N is the opening type: not to be fitted;maker's scheme, not seen in stock
+0.82 uF 5 % film (input coupling);ECQE1824JF;Panasonic ECQE(F) sheet, 1 Sep 2025 (RDI0000/ABD0000C179.pdf): 100 V DC, J = +/-5 %, 12 x 6 x 13.5 mm, 10 mm lead spacing. Second choice, same sheet: ECQE2824JF, 250 V, 18.5 x 6.5 x 14.5 mm, 15 mm. The sheet's first page says some part numbers are discontinued, without naming them;maker

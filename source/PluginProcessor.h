@@ -13,6 +13,10 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // (1.4) a host's reset (VST3 setProcessing, AU Reset, CLAP reset) and the end of a bypass: the amp starts from rest at the next block.
+    // Only marked here, since a host may call it off the audio thread. Until 1.4 neither cleared anything
+    void reset() override { clear.store(true); }
+    void processBlockBypassed(juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override { clear.store(true); AudioProcessor::processBlockBypassed(b, m); }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -38,6 +42,7 @@ public:
 
 private:
     hw::Engine engine;
+    std::atomic<bool> clear{false};
     std::vector<float> mono, outR;
     int program = 0;
     double meter = 0, meterCoef = 0.001;

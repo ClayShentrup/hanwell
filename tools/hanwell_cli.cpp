@@ -2,16 +2,24 @@
 // one-channel file as L, R pairs)
 // hanwell_cli --probe [key=value ...]           (stepped sines: compression and THD per input level, as measured on the captures)
 // hanwell_cli --presets                         (the factory presets as JSON: [{"name", "knobs"}])
-// hanwell_cli --defaults                        (the engine's, and so the plug-in's, defaults as JSON)
+// hanwell_cli --map131                          (1.4: the 1.3 -> 1.4 knob map at 1.3's 0.1 steps, JSON)
+// hanwell_cli --defaults                        (the engine's, and so the plug-in's, defaults as JSON; the knobs: Speaker out's
+//                                                default, Mic (classic), is 1.3's sound and stays out of it)
+// cabmode=0..3: Speaker out (0 Line, 1 Cab, 2 Mic (classic), the default, 3 Mic (SM57)); cab=0 / cab=1 is the old switch (Line /
+// Mic (classic)). snap=1 applies every setting and move at once (no 30 ms knob glide, no Speaker out glide: the sanity suite's
+// knob_snap). from131=1 reads the eight pot knobs as 1.3 numbers (HanwellMigrate.h); session131=1 reads Clip and Output as 1.3's too (the plug-in loading a 1.3 project). An unknown key, or an argument that is not exactly key=value with one whole number (tools/cli_args.h), is an error (exit 2), not a silent default; every render prints the settings it applied on stderr ("settings {...}", JSON).
 // a knob move during the render: key@seconds=value (applied at the start of the first block at or after that time, as a
 // host does between blocks); block=N renders in N-sample blocks (default 64), calling setParams before every block as the
 // plug-in's processBlock does
 #include "../source/dsp/Hanwell.h"
+#include "../source/dsp/HanwellMigrate.h"
 #include "../source/Presets.h"
+#include "cli_args.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -63,26 +71,36 @@ static bool setKey(hw::Params& p, const std::string& k, double v) {
         {"presence", &p.presence}, {"feedback", &p.feedback}, {"sag", &p.sag}, {"jubilee", &p.jubilee}, {"clip", &p.jubilee}, {"master", &p.master},
         {"involts", &p.inputVolts}, {"trim", &p.trimDb}, {"output", &p.trimDb}, {"reverb", &p.reverb}, {"echo", &p.echo}, {"time", &p.echoMs}};
     if (k == "bright") p.bright = v > 0.5;
-    else if (k == "cab") p.cabOn = v > 0.5; else if (m.count(k)) *m[k] = v; else return false;
+    else if (k == "cabmode") p.cabMode = (int)std::lround(std::min(3.0, std::max(0.0, v)));
+    else if (k == "clip_sym") p.clipSym = v > 0.5 ? 1 : 0;   // TEST ONLY (the suite's symmetric_arg): symmetric strings
+    else if (k == "clip_strings") p.clipStrings = v > 0.5 ? 1 : 0;   // TEST ONLY (the suite's clip_strings_off gate): 0 lifts the strings out
+    else if (k == "cab") p.cabMode = v > 0.5 ? 2 : 0; else if (m.count(k)) *m[k] = v; else return false;
     return true;
 }
 
 static hw::Params parse(int argc, char** argv, int from, std::vector<Move>* moves = nullptr) {
     hw::Params p;
-    for (int i = from; i < argc; ++i) {
-        std::string a = argv[i]; const auto eq = a.find('='); if (eq == std::string::npos) continue;
-        std::string k = a.substr(0, eq); const double v = std::atof(a.c_str() + eq + 1);
-        const auto at = k.find('@');
-        if (at != std::string::npos) {
-            const std::string key = k.substr(0, at); hw::Params q;
-            if (!setKey(q, key, v)) { std::fprintf(stderr, "unknown param %s\n", key.c_str()); continue; }
-            if (moves) moves->push_back({std::atof(k.c_str() + at + 1), key, v});
+    for (int i = from; i < argc; ++i) {   // (1.4) strict: an argument that is not exactly key=value (cli_args.h) is fatal
+        hwcli::Arg g; std::string err;
+        if (!hwcli::parseArg(argv[i], g, err)) { std::fprintf(stderr, "bad argument: %s\n", err.c_str()); std::exit(2); }
+        if (g.move) {
+            hw::Params q;
+            if (!setKey(q, g.key, g.value)) { std::fprintf(stderr, "unknown param %s\n", g.key.c_str()); std::exit(2); }
+            if (moves) moves->push_back({g.at, g.key, g.value});
             continue;
         }
-        if (k != "interleaved" && k != "block" && !setKey(p, k, v)) std::fprintf(stderr, "unknown param %s\n", k.c_str());
+        if (g.key != "interleaved" && g.key != "block" && g.key != "snap" && g.key != "from131" && g.key != "session131" && !setKey(p, g.key, g.value)) { std::fprintf(stderr, "unknown param %s\n", g.key.c_str()); std::exit(2); }
     }
+    for (int i = from; i < argc; ++i) { if (!std::strcmp(argv[i], "from131=1")) hw::migrate::from131(p); else if (!std::strcmp(argv[i], "session131=1")) hw::migrate::session131(p); }
     if (moves) std::stable_sort(moves->begin(), moves->end(), [](const Move& a, const Move& b) { return a.t < b.t; });
     return p;
+}
+
+// (1.4) the settings a render actually applied, one JSON line on stderr ("settings {...}"), so a driving script can check them
+static void printSettings(const hw::Params& d, size_t nMoves) {
+    std::fprintf(stderr, "settings {\"gain\": %.17g, \"clip\": %.17g, \"bass\": %.17g, \"middle\": %.17g, \"treble\": %.17g, \"presence\": %.17g, \"feedback\": %.17g, \"sag\": %.17g, "
+        "\"master\": %.17g, \"bright\": %d, \"echo\": %.17g, \"time\": %.17g, \"reverb\": %.17g, \"trim\": %.17g, \"involts\": %.17g, \"cabmode\": %d, \"moves\": %zu}\n",
+        d.gain, d.jubilee, d.bass, d.middle, d.treble, d.presence, d.feedback, d.sag, d.master, d.bright ? 1 : 0, d.echo, d.echoMs, d.reverb, d.trimDb, d.inputVolts, d.cabMode, nMoves);
 }
 
 static void printPresets() {
@@ -100,6 +118,9 @@ static void printPresets() {
     std::printf("\n]\n");
 }
 
+static int unsolvedExit() {   // a render with a solve that ran out of steps is no result
+    const long n = jk::unsolved().load(); if (n) std::fprintf(stderr, "ERROR: %ld solves ran out of steps\n", n); return n ? 3 : 0;
+}
 int main(int argc, char** argv) {
     if (argc >= 2 && !std::strcmp(argv[1], "--presets")) { printPresets(); return 0; }
     if (argc >= 2 && !std::strcmp(argv[1], "--defaults")) {   // the engine's defaults (the plug-in's), as JSON
@@ -108,8 +129,18 @@ int main(int argc, char** argv) {
                     d.gain, d.jubilee, d.bass, d.middle, d.treble, d.presence, d.feedback, d.sag, d.master, d.bright ? 1 : 0, d.echo, d.echoMs, d.reverb, d.trimDb, d.inputVolts);
         return 0;
     }
+    if (argc >= 2 && !std::strcmp(argv[1], "--map131")) {   // (1.4) the 1.3 -> 1.4 knob map at 1.3's 0.1 steps, as JSON (the web player's table)
+        std::printf("{");
+        for (int w = 0; w < hw::migrate::NKnobs; ++w) {
+            std::printf("%s\"%s\": [", w ? ", " : "", hw::migrate::knobId(w));
+            for (int i = 0; i <= 100; ++i) std::printf("%s%.6f", i ? ", " : "", hw::migrate::from131(w, i / 10.0));
+            std::printf("]");
+        }
+        std::printf("}\n");
+        return 0;
+    }
     if (argc >= 2 && !std::strcmp(argv[1], "--probe")) {
-        const hw::Params p = parse(argc, argv, 2); const int sr = 48000;
+        const hw::Params p = parse(argc, argv, 2); const int sr = 48000; printSettings(p, 0);
         double g36 = 0; int trips = 0;
         for (double db = -36; db <= -5.9; db += 6) {
             hw::Engine e; e.setParams(p); e.prepare(sr);
@@ -125,16 +156,18 @@ int main(int argc, char** argv) {
         }
         std::printf("\n");
         std::fprintf(stderr, "guard_trips=%d\n", trips);
-        return 0;
+        return unsolvedExit();
     }
     if (argc < 3) { std::fprintf(stderr, "usage: hanwell_cli in.wav out.wav [key=value...]\n"); return 1; }
     std::vector<float> x; int sr = 48000;
     if (!readWav(argv[1], x, sr)) { std::fprintf(stderr, "cannot read %s\n", argv[1]); return 1; }
     std::vector<Move> moves;
     hw::Params p = parse(argc, argv, 3, &moves);
+    printSettings(p, moves.size());
     for (int i = 3; i < argc; ++i) if (!std::strcmp(argv[i], "interleaved=1")) {   // a one-channel file holding L, R pairs: take L
         std::vector<float> l(x.size() / 2); for (size_t k = 0; k < l.size(); ++k) l[k] = x[2 * k]; x.swap(l); }
     hw::Engine e; e.setParams(p); e.prepare(sr);
+    for (int i = 3; i < argc; ++i) if (!std::strncmp(argv[i], "snap=", 5)) e.setSnap(std::atof(argv[i] + 5) > 0.5);
     size_t block = 64;
     for (int i = 3; i < argc; ++i) if (!std::strncmp(argv[i], "block=", 6)) block = (size_t)std::max(1, std::atoi(argv[i] + 6));
     const size_t tail = (size_t)(sr * 4);
@@ -152,5 +185,5 @@ int main(int argc, char** argv) {
     // output guard's resets (the circuit put back to rest) plus the input samples the engine sanitized (non-finite)
     size_t bad = 0; for (float v : x) bad += !std::isfinite(v);
     std::fprintf(stderr, "guard_trips=%d\n", e.guardTrips() + (int)bad);
-    return 0;
+    return unsolvedExit();
 }

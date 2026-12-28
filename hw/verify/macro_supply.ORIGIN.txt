@@ -1,0 +1,3 @@
+macro_supply.py (sha256 02758addf85ee750d785ddb0e3017f38e4d2924bf3c74e0c5c0d1c60688f291f) and iq_vs_supply.txt (0deff36f21f378bf2fc27b28feda9a6504fbed6c51eef3d4d1037cd5729c2d10): the family macro checker and its sheet readings, UH-20s, copied unedited 2026-12-16 from UH-20's notes. Do not edit here.
+(2026-12-16 later) macro_supply.py retaken at 02758add (adds: every solved operating point must come with no singular-matrix message).
+(2026-12-24) names and role words taken out of both files' comments, the code and the readings as copied.

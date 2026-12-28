@@ -1,0 +1,1 @@
+hw/leak.py: copied unedited 2026-12-16 from UH-20's hardware/spice/leak.py (UH-20, the family leakage table), sha256 2df7fd6738c80d0188aef440b801e170bc999d5d062bb6dcb2f03e0852ac84d1 (v3). (2026-12-24) role words taken out of its first comment, the code as copied. Do not edit here; changes go to UH-20's tree.

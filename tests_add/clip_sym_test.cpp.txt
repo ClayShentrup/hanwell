@@ -1,0 +1,8 @@
+    {   // (2026-12-15) the suite's symmetric-strings counterfactual must act: clip_sym=1 changes the output at Clip 11 (it once did nothing,
+        // the solver reading the strings' sides built only in prepare(); clip_wide's ev_sym read the asymmetric amp twice)
+        Params a = P({{"gain", 7.7}, {"master", 5}, {"jubilee", 11}}); Params b = a; b.clipSym = 1;
+        const auto x = sine(196, -10, 1.0); const Out oa = render(a, x), ob = render(b, x);
+        std::vector<double> ta(oa.L.begin() + (long)(FS / 2), oa.L.end()), tb(ob.L.begin() + (long)(FS / 2), ob.L.end());
+        const double r = residualDb(ta, tb);
+        check(r > -40, "clip_sym=1 (test only) changes the output at Clip 11", "%.1f dB residual (limit > %.0f)", r, -40.0);
+    }

@@ -1,0 +1,5 @@
+            // replaces the CLIP_NET_M / CLIP_NET_E entries of the Gain-shaft module check: the hold's one divider module, at both of deck D's values
+            const std::pair<const double*, const double*> pots[] = {{hwc::CLIP_NET_P, hwc::CLIP_NET_CHK_P}};
+            const std::pair<double, const double*> hold[] = {{hwc::HOLD_RB[0], hwc::HOLD_CHK_1}, {hwc::HOLD_RB[1], hwc::HOLD_CHK_N}};
+            for (auto [rb, y] : hold) for (int i = 0; i <= 10; ++i) knot = std::max(knot, std::abs(Engine::holdLawDb(rb, 0.1 * i) - y[i]));
+            for (auto [rb, y] : hold) for (int i = 1; i < 100; ++i) cont = std::max(cont, std::abs(Engine::holdLawDb(rb, 0.01 * i - 1e-9) - Engine::holdLawDb(rb, 0.01 * i + 1e-9)));

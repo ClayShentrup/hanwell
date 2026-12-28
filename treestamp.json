@@ -1,0 +1,7 @@
+{
+  "builder_roots": ["hw"],
+  "net_globs": ["hw/*.py", "hw/*.lib", "hw/spice/*.lib", "hw/spice/*.json", "extern/rootstock/hardware/spice/*.lib", "extern/rootstock/hardware/spice/*.py", "extern/rootstock/hardware/spice/data/*.json"],
+  "const_globs": ["hw/*.json"],
+  "verify_globs": ["hw/verify/**/*", "hw/speaker_switch/**/*"],
+  "engine_spec": "hw/engine_sources.json"
+}

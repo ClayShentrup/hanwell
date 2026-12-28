@@ -1,0 +1,1 @@
+opamp_macro.lib: the family op-amp macro (owner Rickhouse), copied unedited 2026-12-16 by hash 8562de12698a403ffc7d7f6c5ddfae52a4af25371d432564f788fd8e95c6daff. Do not edit here; changes go to its owner. Hanwell supplies only its part cards (design.py OP_TABLES).

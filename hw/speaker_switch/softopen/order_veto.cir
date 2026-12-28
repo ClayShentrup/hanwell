@@ -1,0 +1,108 @@
+* (scratch_softopen) UH-20 softsw b4795fd, supply.py protection(): the veto and the latch, added to the existing
+* switch drive (BZX79C18 -> RZR 10k -> prq1b; RQ1B 100k; Darlington QR1 / QR2, collector prc sinking the VOM1271's LED through RLED
+* from the + reservoir rp). Nodes: dd the 18 V supply, m8p the LM3886's pin 8 (RMUTE to the - reservoir, the mute J177 to ground),
+* prt the timing node. Models: Q2N5551 (Fairchild card), Q2N5401 (below), D1N4148
+* (softsw) the switch opens only through the mute, by construction:
+*   the veto QMV (MMBT5551) shorts the Darlington's base whenever the LM3886 is muted. It reads the mute at its own output, pin 8:
+*   unmuted, pin 8 sources its current and sits 2.6 V below ground (SNAS091C: RM <= (|VEE| - 2.6 V) / I8), which holds QMV's base
+*   at -0.5 V through RMV2; muted, pin 8 carries nothing and the J177 holds m8p within 0.3 V of ground, and RMV1 (866k from the 18 V
+*   supply, held up by DMV / CMV) turns QMV on (base 11 uA: 0.9 mA at hFE 80 against the 0.2 mA it must sink). It turns on only once
+*   m8p has risen 1.1 V above pin 8's sourcing level, so only once pin 8's current, and with it the LM3886's gain, is gone (QMV stays
+*   off with pin 8 as high as -1.5 V while sourcing). Its divider puts 21 uA into m8p: pin 8 then sources 0.80 mA at rest, 0.71 mA at
+*   -10 % mains (0.5 mA unmutes). DMV / CMV hold the veto's supply for seconds (19 uA from 10 uF: 2 V/s): at a power-off at full
+*   power the reservoirs fall under the 18 V regulator within 30 ms and the J177 mutes 110 ms later, when the 18 V supply itself is
+*   down to 7 V, too little to turn QMV on through the divider
+DMV dd prmvs D1N4148
+CMV prmvs 0 10u
+RMV1 prmvs prmvb 866k
+RMV2 prmvb m8p 100k
+QMV prq1b prmvb 0 Q2N5551
+*   the latch QH (MMBT5401): once the switch has closed (the Darlington's collector prc low), QH feeds its base from prt through 330k
+*   past the BZX79C18, so the switch stays closed as prt falls until the veto opens it. Without the veto it lets go only when prt is
+*   under 6.3 V (330k into the Darlington's 16 uA; power_thump.py with QMV removed), and the mute is at -60 dB from prt 12.4 V: every
+*   opening, the veto's and the latch's, is with the amp muted (the latch's 20 ms behind the mute, prt's dump from 12.4 to 6.3 V).
+*   DH keeps the open switch's prc (the + reservoir) off QH's base-emitter junction (VEBO -5 V)
+QH prhc prhb prt Q2N5401
+DH prhb prhd D1N4148
+RHB prhd prc 1Meg
+RHC prhc prq1b 330k
+.model Q2N5401 PNP(Is=10f Bf=50 Br=2 Vaf=100 Ikf=0.2 Rb=10 Rc=1 Cjc=6p Mjc=0.33 Cje=20p Mje=0.33 Tf=1.6n)
+
+* ---- (softsw follow-up, UH-20 82d26a9) RQAC is now 470 ohm (Q_A's collector to prt), for the dump latch:
+* (softsw, recovery) the dump completes once the amp has muted: QL (MMBT5401) reads Q_A's current on RQAC and, through RLC, turns on
+*   QLS (MMBT5551), which takes Q_B's base current as the DC detector does, so Q_A keeps dumping whatever the mains or the detector
+*   do: regenerative, it holds while Q_A carries more than about 0.85 mA (0.4 V on 470 ohm) and lets go once prt is down to about
+*   2 V, where RLC (1M) no longer turns QLS on. QLE (MMBT5551, emitter on pin 8, base 1M to ground) holds QLS's base down while
+*   the LM3886 plays: pin 8 sits 2.6 V below ground while it sources, so QLE is on; muted (pin 8 within 0.3 V of ground) it is off
+*   and the latch can fire. A dump that mutes the amp is still running when the mute lands (the mute is what the falling prt does),
+*   so it completes; a dip the amp rides through (no mute) cannot fire it. After any interruption long enough to mute, prt starts
+*   again from about 2 V: the power-on sequence, once. QLE's collector takes at most RLC's 30 uA from pin 8, and only while Q_A
+*   dumps
+QL prlc prqac prt Q2N5401
+RLC prlc prlsb 1Meg
+RLS prlsb 0 1Meg
+QLS prqbb prlsb 0 Q2N5551
+QLE prlsb prleb m8p Q2N5551
+RLE prleb 0 1Meg
+* ---- the mirror half: the hold and its four stages (QFS: UH-20's J177 fast start, absent where the amp has none)
+* (softsw, the mirror half) the mute never begins to release unless the switch has closed. The hold CHH (6.8 uF film) charges
+*   through RHH1 and DHH from the VOM1271 LED's anode prla, which sits at the + reservoir while the switch is commanded open and at
+*   about 2 V while the LED carries its 17 mA (so nothing is drawn through the LED itself: the VOM1271's turn-off circuit needs it
+*   at zero), and runs down through RHH2 and four base dividers (tau 1.68 s) once the switch is commanded closed. Four MMBT5551s
+*   read the one falling node, each letting go at its divider's threshold, in this order:
+*   QFS (1M / 62k, about 8.6 V) holds the reference's fast start on (through RFSC 4.7M, so the J177's gate junction, forward
+*     while held, takes under 1 uA from the reference): it tracks drain 2 until it lets go, so the reference is set from the
+*     pair's state of the moment, with the pair's input held at ground (QB3 below), and the loop closes on it without a step
+*   QB3 (1M / 82k, about 7.8 V) keeps the pair's input held at ground (B3): through QB3D (MMBT5401) it lights a TCET1100 (2.2k from
+*     the 18 V supply, 7.6 mA), whose phototransistor pulls the two J113s' gates (rhythm.py: JB3A at d3b, JB3B at mw) to ground;
+*     let go, the gates fall to -15 V through 1M with 220 nF (0.22 s); what the music left on C4 / C5 while they
+*     were on settles in the pair under the mute, about 0.9 s before QMG lets go
+*   QMG (1M / 150k, about 4.4 V) holds a second J177 (JMH, beside JMU on pin 8; gate 1M from the 18 V supply, CMH 1 uF film: the
+*     un-mute takes about 7 ms, not 0.3), so the amp stays muted whatever prt says
+*   QVI (1M / 220k, about 3.1 V) holds the veto QMV off, so the switch can close with the amp muted; while it does, the latch QH's
+*     threshold (prt 6.3 V, under the mute's 12.4 V on the same node) still keeps every opening behind the mute
+*   The closed LED's 2 V leaves the node under all four. The hold runs down for at least 3.5 times the switch's slowest closing
+*   (spk_switch_check.py check 7); every opening brings it back (tau 0.68 s
+*   through RHH1, long before prt has come back up)
+RHH1 prla prha 100k
+DHH prha prh D1N4148
+CHH prh 0 6.8u
+RHH2 prh 0 2.2Meg
+RFSB prh prfsb 1Meg
+RFSE prfsb 0 62k
+RFSC prjg prfsc 4.7Meg
+QFS prfsc prfsb 0 Q2N5551
+RB3B prh prb3b 1Meg
+RB3E prb3b 0 82k
+QB3 prb3c prb3b 0 Q2N5551
+RB3P dd prb3p 100k
+RB3Q prb3p prb3c 220k
+QB3D prb3a prb3p dd Q2N5401
+* the TCET1100 (Vishay doc 83503 rev 2.5): its LED (DB3, model TCETLED) and its
+*   phototransistor as a current source CTR x IF, collector at ground, emitter on the J113s' gates (CTR 50-600 % at 5 mA, VCE 5 V:
+*   the minimum here, 0.5; saturating at VCE 0.3 V, VCEsat's maximum). At 0.5 it takes 3.8 mA against RB3G's 15 uA
+VB3L prb3a prb3l DC 0
+DB3 prb3l prb3k TCETLED
+RB3L prb3k 0 2.2k
+BB3 0 gb3 I=0.5*max(I(VB3L),0)*min(max(-V(gb3)/0.3,0),1)
+RMGB prh prmgb 1Meg
+RMGE prmgb 0 150k
+QMG prmh prmgb 0 Q2N5551
+RMH dd prmh 1Meg
+JMH m8p prmh 0 J177
+CMH prmh 0 1u
+RVIB prh prvib 1Meg
+RVIE prvib 0 220k
+QVI prmvb prvib 0 Q2N5551
+* ---- B3: the pair's input shunts (UH-20 rhythm.py; d3b / mw are 4.7k-fed nodes ahead of the pair; vee15 the -15 V supply)
+* (softsw, B3) the pair's input held at ground while the amp comes back muted: JB3A at d3b and JB3B at mw (J113, 100 ohm on against
+*   4.7k each: -33 dB apiece), their gates at -15 V through RB3G (off: VGS(off) -3 V at worst, so a drain swing of 12 V still leaves them
+*   off) unless supply.protection()'s TCET1100 pulls them to ground, which it does only while the switch's hold is up (after any opening,
+*   until about 0.3 s before the un-mute)
+JB3A d3b gb3 0 J113X
+JB3B mw gb3 0 J113X
+RB3G gb3 vee15 1Meg
+CB3G gb3 0 220n
+* (softsw, B3) the TCET1100's LED: Vishay TCET1100 doc 83503 rev 2.5 (14-Apr-2026), VF 1.25 V typ / 1.6 V max at IF 50 mA; the card
+*   gives 1.28 V at 50 mA, 1.17 V at the 7.6 mA it carries here (a generic IR LED's N 1.4)
+.model TCETLED D(IS=1e-16 N=1.4 RS=1)
