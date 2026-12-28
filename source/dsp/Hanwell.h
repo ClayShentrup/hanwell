@@ -468,7 +468,7 @@ public:
         { OSUp u; OSDown d; u.prepare(OS, lin); d.prepare(OS, lin); double num = 0, den = 0, b[kMaxOS];
           for (int n = 0; n < 4096; ++n) { u.process(n == 0 ? 1.0 : 0.0, b); const double h = d.process(b); num += n * h; den += h; }
           latency = den != 0 ? num / den : 0.0; }
-        { const double x = kPi * std::min(14000.0, 0.1 * FSI) / FSI; kWarp = x / std::tan(x); kBdf = 1 / (1 + 4 * x * x / 3); }
+        { const double x = kPi * std::min(20000.0, 0.1 * FSI) / FSI; kWarp = x / std::tan(x); kBdf = 1 / (1 + 4 * x * x / 3); }
         for (auto& c : ch) { c.up.prepare(OS / fxK, lin && fxK == 1); c.dn.prepare(OS, lin); for (auto* g : {&c.ga, &c.gb}) { g->rsrc = (g == &c.ga ? PI_RDA : PI_RDB) + R_PWSER; g->c = C_PW; g->rg = R_PWLEAK; g->vb = PW_BIAS; g->qT = &stages().pwQ; g->setLag(stages().pw, LM_CIN * LM_CDIV / (2 * LM_CIN + LM_CDIV), FSI); g->build(FSI, FSI * kBdf); g->reset(stages().pw.vdd); } }   // (1.4) each gate behind its own drain's resistor (until 1.4 both had drain A's 56k: side B, 62k, ran 0.16 % hot)
         v2aq.fs = FSI;
         v1.rd = V1_RD; v1.rs = V1_RS; v1.cs = V1_CS; v1.vdd = stages().vddV1; v1.rload = R_B1IN; v1.build(FSI);
@@ -968,13 +968,12 @@ private:
     // against 32x got worse (-0.25 dB at 20 kHz, against +-0.2), so it stays.
     struct Loop { double m = 0, v0 = 0, v = 0, oa = 0, ob = 0, sa = 0, sb = 0, vda = 0, vdb = 0, sda = 0, sdb = 0, ga = 0, gb = 0, vta = 0, vtb = 0, sga = 0, sgb = 0, dA = 0, dB = 0, xa = 0, xb = 0; };   // xa, xb: what the gates' coupling sees beside the drains' swing (closeLoop)
     // (2026-12-24, speed) in three pieces, so that two channels' (power2) run side by side: the pair, the gates and drains, the amp and the step
-    HW_INLINE inline void closeLoop(Channel& c, double m, Loop& L) { loopPair(c, m, L); loopGates(c, L); loopAmp(c, L); }
-    HW_INLINE inline void loopPair(Channel& c, double m, Loop& L) {
+    HW_INLINE inline void closeLoop(Channel& c, double m, Loop& L) { loopPair(c, m, L); loopGates(c, L); loopAmp(c, L); loopRefine(c, m, L); }
+    HW_INLINE inline void loopPairAt(Channel& c, double m, double v0, const Tab3::At& at, Loop& L) {
         const auto& S = stages();
-        const double v0 = 2 * c.vfb - c.vfbPrev;   // the prediction: the feedback's last two samples, extrapolated
         L.v0 = v0; L.m = m;
         double dra, drb;   // the drains' slopes along the rail
-        { const auto& at = c.g1q.q.at; const double a = c.mPrev - v0, b = m - v0;   // the pair reads u = gate 1 - gate 2: moving gate 2 shifts both ends (its place (v0, Vj) is gate 1's charge's with the loop in: gate1Solve, the same grid; with it out gate 1 is solved a host sample's steps ahead, in the preamp)
+        { const double a = c.mPrev - v0, b = m - v0;   // the pair reads u = gate 1 - gate 2: moving gate 2 shifts both ends (its place (v0, Vj) is gate 1's charge's with the loop in: gate1Solve, the same grid; with it out gate 1 is solved a host sample's steps ahead, in the preamp)
           L.oa = S.pi.ta.meanShift(at, a, b, L.sa, dra); L.ob = S.pi.tb.meanShift(at, a, b, L.sb, drb); L.sa = -L.sa; L.sb = -L.sb; }
         { double qa, qb; quiescent(qa, qb); const double j0 = qjV;
           // (1.4) the coupling sees the drains themselves: their rest slides with the rail (its current through C_PW moves both gates), and a
@@ -985,6 +984,25 @@ private:
             // the drains' capacitance (gate 1 at m, gate 2 at the loop's prediction)
           c.dA.prepare(j0 + m, qa); c.dB.prepare(j0 + v0, qb); }
         c.ga.prepare(pwS(), Vemu); c.gb.prepare(pwS(), Vemu);   // the gates' junction charges linearized for this sample
+    }
+    HW_INLINE inline void loopPair(Channel& c, double m, Loop& L) { loopPairAt(c, m, 2 * c.vfb - c.vfbPrev, c.g1q.q.at, L); }
+    // (1.4) if the 2-point extrapolation overshoots a sharp knee (e.g. mid-Feedback pot at 176.4 kHz / OS=2), refine with damped Newton
+    // so a 1-step overshoot cannot seed a period-3 limit cycle that charges C_FB2 and latches the pair off
+    HW_INLINE inline void loopRefine(Channel& c, double m, Loop& L) {
+        if (!(std::abs(L.v - L.v0) > 0.02)) return;
+        const auto& S = stages();
+        const double p1 = c.vfbPrev, p2 = c.vfbPrev2;
+        double v = L.v;
+        for (int it = 0; it < 6; ++it) {
+            const double vc = clampd(v, -DiffPair::C_SPAN, DiffPair::C_SPAN);
+            const auto at = S.pi.ta.place(vc, Vj);
+            loopPairAt(c, m, vc, at, L); loopGates(c, L); loopAmp(c, L);
+            const double vn = L.v;
+            if (!rs::isFinite(vn)) { v = vn; break; }
+            if (std::abs(vn - vc) < 1e-4) { v = vn; break; }
+            v = 0.5 * (vc + vn);
+        }
+        L.v = v; c.vfbPrev2 = p2; c.vfbPrev = p1; c.vfb = v;
     }
     HW_INLINE inline void loopGates(Channel& c, Loop& L) {
         const double oa = c.dA.b0 * L.oa + c.dA.z1 + L.xa, sa = L.sa * c.dA.b0, ob = c.dB.b0 * L.ob + c.dB.z1 + L.xb, sb = L.sb * c.dB.b0;
@@ -1106,6 +1124,7 @@ private:
     HW_INLINE inline void power2(double ma, double mb, double& ya, double& yb) {
         double qa, qb; quiescent(qa, qb);
         Loop La, Lb; loopPair(ch[0], ma, La); loopPair(ch[1], mb, Lb); loopGates(ch[0], La); loopGates(ch[1], Lb); loopAmp(ch[0], La); loopAmp(ch[1], Lb);
+        loopRefine(ch[0], ma, La); loopRefine(ch[1], mb, Lb);
         double va0, vb0, va1, vb1; commitLoop(ch[0], ma, qa, qb, La, va0, vb0); commitLoop(ch[1], mb, qa, qb, Lb, va1, vb1);
         const double y0 = ampOut(ch[0], va0, vb0), y1 = ampOut(ch[1], va1, vb1);
         HW_PROF(CAB); ya = cab(ch[0], y0); yb = cab(ch[1], y1);
@@ -1362,21 +1381,21 @@ private:
                 // and the global feedback hang there; RF takes the LM3886's own output, node 2)
                 // inputs: 0 the difference amplifier's output, 1 the output stage o1 (behind LM_RO), 2 the integrator clamp's current
                 const double gm = 2 * kPi * LM_GBW * LM_C1OP, Res = SPK_RE * SPK_QMS / SPK_QES, w = 2 * kPi * SPK_FS;
-                N.input(0, 0, 1 / LM_RP, 1 / LM_RP); N.Cap(0, -1, kWarp * LM_CP);
+                N.input(0, 0, 1 / LM_RP, 1 / LM_RP); N.Cap(0, -1, LM_CP);
                 N.R(2, 1, LM_RF); N.R(1, 9, LM_RG); N.Cap(9, -1, LM_CG);
                 N.input(2, 1, 1 / LM_RO, 1 / LM_RO);
                 N.L(2, 12, L_OUT); N.R(12, 13, R_LDCR); N.R(2, 13, R_LOUT);
                 N.R(13, 3, SPK_RE); N.L(3, 4, SPK_LE); N.R(4, 5, Res); N.L(4, 5, Res / (w * SPK_QMS)); N.Cap(4, 5, SPK_QMS / (w * Res));
-                N.R(13, 6, R_ZOB); N.Cap(6, 5, kWarp * C_ZOB); N.R(5, -1, LM_RS);
+                N.R(13, 6, R_ZOB); N.Cap(6, 5, C_ZOB); N.R(5, -1, LM_RS);
                 N.E(7, -1, 5, -1, LM_AS); N.Cap(7, 8, LM_CC); N.R(8, 1, LM_RC);
                 N.G(10, -1, 0, 1, gm); N.Cap(10, -1, LM_C1OP); N.R(10, -1, LM_A0 / gm); N.input(10, 2, 0, -1);
                 N.G(11, -1, 10, -1, 1); N.R(11, -1, 1); N.Cap(11, -1, 1 / (2 * kPi * LM_P2));
                 N.outs[0] = 11; N.outs[1] = 10; N.outs[2] = 13; N.outs[3] = 5; N.outs[4] = 1; N.outs[5] = 2;   // outs[2]: the speaker's hot end (1.4: the coil's far side); outs[5]: the chip's output
-                N.build(FSI);
+                N.build(FSI * kWarp);
             }
             if (all || p.feedback != was.feedback || p.presence != was.presence) { c.fbN.clear(); c.fbN.rs = R_NFB;
             c.fbN.R(0, -1, R_FBSHUNT); c.fbN.R(0, -1, Pots::feedbackZ(p.feedback)); c.fbN.C(0, 1, C_PRES); c.fbN.R(1, -1, rpres); c.fbN.R(0, 2, R_STEP); c.fbN.C(2, -1, C_STEP);
-            c.fbN.out = 0; c.fbN.build(FSI); }
+            c.fbN.out = 0; c.fbN.build(FSI * kWarp); }
             if (all) setCab(c);
         }
         if (fxOn && !wasLoop) {   // the second speaker's section comes in where the first one is
