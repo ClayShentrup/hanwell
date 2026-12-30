@@ -52,17 +52,18 @@ DM8R mn mc D1N4148
 QM8U mn mc me BC556B
 RM8U m8y me {M['R_U']:g}
 RM8U2 m8x me {M['R_U']:g}""" + t[m.end():]
-    # the speaker switch, between the feedback's take-off and the speaker
+    # the speaker switch, between the feedback's take-off and the speaker (UH-20 R186/softsw family block: CSD19536KCS x 2, VOM1271, RGX 30k / CGX 0.47u, RLDK 47k, SMCJ43CA)
     t = _one(t, r"^RSE spa n1 (\S+)$", "RSE spkh n1 " + re.search(r"^RSE spa n1 (\S+)$", t, re.M)[1]); t = _one(t, r"^BSPK spk 0 .*$", "BSPK spk 0 V=V(spkh)-V(sk)")
-    sw = SW.subckt(RAIL_HI); mdl, rt = SW.tvs_model(SMCJ43CA); old = SW.tvs_for(RAIL_HI)[0]; sw = re.sub(rf"(?m)^\.model D{old} .*\n", mdl, sw).replace(old, SMCJ43CA[0]); sw = _one(sw, r"^RTV .*$", f"RTV t1 t2 {rt}")
-    des = SW.design(RAIL_NOM, RAIL_HI); det = re.sub(r"\bvp\b", "bp", SW.detector("rickhouse", rled=des["rled"]))
+    sw = SW.subckt(RAIL_HI)
+    des = SW.design(RAIL_NOM, RAIL_HI); det = re.sub(r"\bvp\b", "bp", SW.detector("rickhouse", rled=des["rled"])).replace(" Q2N5551\n", " BC846B\n")
     have = {x.lower() for x in re.findall(r"(?mi)^\.model\s+(\S+)", t + open(os.path.join(H, "sag.lib")).read() + open(os.path.join(H, "spice", "diodes.lib")).read())}
     sup, keep = [], True
     for l in SW.support_models().splitlines():
         if not l.startswith("+"): keep = not (l.startswith(".model") and l.split()[1].lower() in have)
         if keep: sup.append(l)
+    bc846 = ".model BC846B NPN(Is=16.4f Xti=3 Eg=1.11 Xtb=1.5 Vaf=100 Bf=350 Ne=1.5 Ise=54f Ikf=0.1 Br=4 Rb=10 Rc=1 Cjc=11.4p Mjc=0.35 Vjc=0.75 Cje=12p Mje=0.35 Vje=0.75 Tf=1.6n)\n"
     return t + "\n" + lm3886p() + "\n* BC556B: no maker's card at hand; the 2N3906's stands in (its leakage and gain at microamps do not decide the delay: 1M into 10 uF)\n.model BC556B PNP(Is=1.41f Xti=3 Eg=1.11 Vaf=18.7 Bf=180.7 Ne=1.5 Ise=0 Ikf=80m Xtb=1.5 Br=4.977 Nc=2 Isc=0 Ikr=0 Rc=2.5 Cjc=9.728p Mjc=.5776 Vjc=.75 Fc=.5 Cje=8.063p Mje=.3677 Vje=.75 Tr=33.42n Tf=179.3p Itf=.4 Vtf=4 Xtf=6 Rb=10)\n" \
-        + SW.models("typ", des["i_nom"]) + "\n".join(sup) + "\n" + sw + det + "XSPK la lk spa spkh SPKSW\n"
+        + bc846 + SW.models("typ", des["i_nom"]) + "\n".join(sup) + "\n" + sw + det + "XSPK la lk spa spkh SPKSW\n"
 def parts(t):
     """the deck's elements for parts_check: everything outside a subcircuit, and the switch's own inside its"""
     out, sub = [], None

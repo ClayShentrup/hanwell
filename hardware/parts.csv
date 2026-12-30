@@ -296,18 +296,21 @@ RM8D;part;1M;mute hold
 CM8D;part;10u;mute hold, 50 V or more
 QM8U;part;BC556B;mute hold
 RM8U RM8U2;part;15k;mute hold, one per LM3886
-XSPK;why;;the speaker switch's block; its parts are XDRV, MA, MB and the clamp
+XSPK;why;;the speaker switch's block; its parts are XDRV, RGX, CGX, MA, MB and the clamp
 XDRV;part;VOM1271;speaker switch, VOM1271T
-MA MB;part;IRLB4030;speaker switch, IRLB4030PBF
+RGX;part;30k;speaker switch soft gate
+CGX;part;470n;speaker switch soft gate, polyester film 63 V
+MA MB;part;CSD19536;speaker switch, CSD19536KCS
 DTA DTB;part;SMCJ43CA;speaker switch's clamp, one part
 RTV;why;;the clamp's own series resistance
-RPDF;part;47k;DC detector
-CPDF;part;22u;DC detector, bipolar
-QPD1 QPD2 QPDR QPDS;part;2N5551;DC detector and driver, MMBT5551
+RPDF;part;22k;DC detector
+CPDF;part;47u;DC detector, bipolar
+QPD1 QPD2 QPDR QPDS;part;BC846B;DC detector and driver, BC846B
 DPD1;part;1N4148;DC detector
-RPDL;part;100k;speaker switch's delay
-CPDL;part;22u;speaker switch's delay
-RPDB;part;2.2M;DC detector
+RPDL;part;243k;speaker switch's delay
+CPDL;part;3.9u;speaker switch's delay, film
+RPDB;part;221k;DC detector
 RLED;part;1.8k;speaker switch's LED, 1 W
 VLED;why;;current probe, 0 V
+RLDK;part;47k;speaker switch's LED leakage shunt
 RPDE;part;100k;speaker switch's driver
